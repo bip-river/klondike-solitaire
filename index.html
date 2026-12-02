@@ -106,6 +106,19 @@
     </div>
   </dialog>
 
+  <dialog id="stuck-dialog" class="win-dialog menu-dialog stuck-dialog" aria-labelledby="stuck-title" aria-describedby="stuck-summary">
+    <div class="win-symbol" aria-hidden="true">♣&#xFE0E;</div>
+    <p class="eyebrow">END OF THE ROAD</p>
+    <h2 id="stuck-title">No moves left</h2>
+    <p id="stuck-summary">Nothing more can be played, even after going through the stock again.</p>
+    <div class="menu-actions">
+      <button class="primary-button" id="stuck-undo" type="button">Undo last move</button>
+      <button class="secondary-button" id="stuck-restart" type="button">Restart this deal</button>
+      <button class="secondary-button" id="stuck-new" type="button">New game</button>
+      <button class="text-button" id="stuck-close" type="button">Keep looking at the table</button>
+    </div>
+  </dialog>
+
   <dialog id="win-dialog" class="win-dialog" aria-labelledby="win-title">
     <div class="win-symbol" aria-hidden="true">✦</div>
     <p class="eyebrow">WELL PLAYED</p>

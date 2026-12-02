@@ -17,6 +17,7 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Optional tap-to-select mode (Settings → Tapping a card): tap a card, then tap where it goes, or tap it again to move it to the best spot
 - Clear feedback when a move isn't allowed, explaining what the card needs
 - Legal destination highlighting and move hints that skip moves which change nothing
+- Clear "No moves left" notice when nothing useful can be played, even after cycling the stock (Draw Three accounts for which cards actually come up), with Undo, Restart this deal, and New game options
 - Unlimited undo, pause, and "Restart this deal" to replay the same cards from the start
 - Optional hints and automatic completion of straightforward endings
 - Local save and restore of the current game, opening deal, move history, score, timer, mode, and preferences

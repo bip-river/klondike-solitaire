@@ -60,6 +60,9 @@
   let layout = { cardW: 44, cardH: 63, indexSize: 13, stackRoom: Infinity };
   const revealed = new Set(); // ids of cards turned face up by the latest move, animated with a flip
   let winTimer = null;
+  let stuckTimer = null;
+  let stuckShownFor = ""; // the board the "no moves left" notice was last shown for
+  let stuckDismissed = false; // "Keep looking" silences the dialog until an undo or a new deal
 
   function defaultPreferences() {
     return {
@@ -451,6 +454,10 @@
         case "invalid": // a soft, low "not there" bump
           tone(ctx, { freq: 196, endFreq: 147, start: t, duration: 0.16, peak: 0.16, attack: 0.01 });
           tone(ctx, { freq: 147, endFreq: 123, start: t + 0.09, duration: 0.18, peak: 0.1, attack: 0.01 });
+          break;
+        case "stuck": // two soft falling notes: "that's all"
+          tone(ctx, { freq: 392, start: t, duration: 0.5, peak: 0.1, attack: 0.02 });
+          tone(ctx, { freq: 311, start: t + 0.22, duration: 0.8, peak: 0.1, attack: 0.02 });
           break;
         case "win": // a rising arpeggio that settles on a warm chord
           [0, 4, 7, 12, 16].forEach((semi, i) => {
@@ -969,6 +976,7 @@
     startClock();
     checkWin();
     autoCompleteIfReady();
+    checkStuck();
   }
 
   function moveToColumn(source, col) {
@@ -1034,6 +1042,7 @@
       playSound("draw");
       setStatus(count === 1 ? "One card drawn. Play it to a column or foundation." : `${count} cards drawn. Play the top waste card.`);
       startClock();
+      checkStuck();
     } else if (state.waste.length) {
       snapshot();
       // Turning the waste pile over keeps the draw order: the first card drawn comes up first again.
@@ -1044,6 +1053,7 @@
       playSound("shuffle");
       setStatus("Stock recycled. Draw again when ready.");
       startClock();
+      checkStuck();
     }
   }
 
@@ -1060,6 +1070,7 @@
     setStatus("A hidden card has been turned over.");
     startClock();
     autoCompleteIfReady();
+    checkStuck();
   }
 
   function undo() {
@@ -1072,6 +1083,7 @@
     clearHint();
     render();
     playSound("undo");
+    stuckDismissed = false;
     setStatus("Last move undone.");
     startClock();
   }
@@ -1163,8 +1175,53 @@
     return found.sort((a, b) => b.priority - a.priority);
   }
 
+  // Cards that can become the top of the waste by drawing (and recycling) without playing anything.
+  // In Draw One that is every card; in Draw Three only every third card comes up, so simulate the passes.
+  function reachableWasteCards() {
+    if (drawMode === 1) return [...state.stock, ...state.waste];
+    let stock = [...state.stock];
+    let waste = [...state.waste];
+    const tops = new Set(waste.length ? [topOf(waste)] : []);
+    const seen = new Set();
+    for (let i = 0; i < 200; i++) {
+      const key = stock.length + ":" + waste.length;
+      if (seen.has(key)) break;
+      seen.add(key);
+      if (stock.length) {
+        for (let k = 0; k < 3 && stock.length; k++) waste.push(stock.pop());
+        tops.add(topOf(waste));
+      } else if (waste.length) {
+        stock = waste.reverse();
+        waste = [];
+      } else {
+        break;
+      }
+    }
+    return [...tops];
+  }
+
+  function isStuck() {
+    return !isWon() && candidateMoves().length === 0 && !stockCouldHelp();
+  }
+
+  // When nothing useful can be played, say so plainly and offer a way forward.
+  function checkStuck(delay = 650) {
+    clearTimeout(stuckTimer);
+    stuckTimer = setTimeout(() => {
+      stuckTimer = null;
+      if (paused || !isStuck()) return;
+      const key = encodeState(state);
+      setStatus("No moves left. Undo, restart this deal, or start a new game.");
+      if (stuckDismissed || key === stuckShownFor || document.querySelector("dialog[open]")) return;
+      stuckShownFor = key;
+      $("stuck-undo").disabled = !history.length;
+      playSound("stuck");
+      $("stuck-dialog").showModal();
+    }, delay * Math.max(0.5, preferences.animationSpeed || 0.5));
+  }
+
   function stockCouldHelp() {
-    const waiting = [...state.stock, ...state.waste.slice(0, -1)];
+    const waiting = reachableWasteCards();
     return waiting.some((card) => canPlaceOnFoundation(card) || state.tableau.some((pile) => canPlaceOnTableau(card, pile)));
   }
 
@@ -1191,7 +1248,7 @@
       $("stock").classList.add("hinted");
       setStatus(state.stock.length ? "Try drawing from the stock." : "Try turning the waste pile over and drawing again.");
     } else {
-      setStatus("No useful moves found. Try Undo, or start a new game.");
+      setStatus("No moves left. Undo, restart this deal, or start a new game.");
     }
     hintTimer = setTimeout(clearHint, 2200 + 800 * preferences.animationSpeed);
   }
@@ -1473,6 +1530,9 @@
     render({ animate: false });
     animateDeal();
     setStatus(message);
+    stuckShownFor = "";
+    stuckDismissed = false;
+    checkStuck(1800);
   }
 
   function newGame() {
@@ -1574,6 +1634,23 @@
   $("hint").addEventListener("click", hint);
   $("pause").addEventListener("click", togglePause);
 
+  $("stuck-undo").addEventListener("click", () => {
+    $("stuck-dialog").close();
+    undo();
+  });
+  $("stuck-restart").addEventListener("click", () => {
+    $("stuck-dialog").close();
+    restartDeal();
+  });
+  $("stuck-new").addEventListener("click", () => {
+    $("stuck-dialog").close();
+    newGame();
+  });
+  $("stuck-close").addEventListener("click", () => {
+    stuckDismissed = true;
+    $("stuck-dialog").close();
+  });
+
   $("play-again").addEventListener("click", () => {
     $("win-dialog").close();
     newGame();
@@ -1601,6 +1678,7 @@
   } else {
     startClock();
     if (restored) setStatus("Your saved game has been restored.");
+    checkStuck(400);
   }
 
   window.addEventListener("resize", scheduleLayout);

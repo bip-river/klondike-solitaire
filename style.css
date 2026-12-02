@@ -752,3 +752,6 @@ footer { display: none; }
 }
 
 .celebration .card { position: fixed; box-shadow: 0 6px 14px #0007; }
+
+.stuck-dialog { text-align: center; }
+.stuck-dialog .win-symbol { color: #a9c3b3; }
