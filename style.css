@@ -8,3 +8,13 @@ button{font:inherit;cursor:pointer}.app{max-width:1120px;margin:0 auto;padding:2
 @keyframes pulse{50%{filter:brightness(1.3)}}.status-row{display:flex;justify-content:space-between;align-items:center;gap:15px;border-top:1px solid #ffffff20;margin-top:16px;padding-top:10px}.status-row p{font-size:11px;color:#c1d2c8;margin:0;line-height:1.5}.text-button{border:0;background:none;color:var(--gold);font-size:11px;font-weight:700;padding:7px}.text-button:hover{text-decoration:underline}
 footer{display:flex;justify-content:space-between;color:#90aa9b;font-size:9px;letter-spacing:1.4px;padding:15px 3px}.win-dialog{border:1px solid #8ba995;border-radius:17px;background:#174b3d;color:var(--cream);text-align:center;padding:32px 42px;box-shadow:0 20px 80px #0009;max-width:calc(100% - 30px)}.win-dialog::backdrop{background:#061b16b8;backdrop-filter:blur(4px)}.win-symbol{font-size:38px;color:var(--gold)}.win-dialog h2{font:700 30px "Playfair Display",serif;margin:5px 0}.win-dialog p:not(.eyebrow){color:#c4d4ca;font-size:13px}.primary-button{border:0;border-radius:8px;background:var(--gold);color:#24372e;font-weight:700;padding:11px 20px;margin-top:12px}
 @media(max-width:600px){.app{padding:18px 10px}.topbar{margin:0 5px 15px}.brand h1{font-size:24px}.game-panel{padding:13px 9px 10px;border-radius:12px}.stats{gap:clamp(10px,4vw,17px)}.tool-button{padding:8px 9px}.tool-button span,.icon-button span{font-size:11px}.board-wrap{padding-top:16px}.board{min-width:0}.top-row{gap:clamp(5px,2vw,12px)}.piles,.foundations{gap:clamp(4px,1.4vw,9px)}.tableau{gap:clamp(3px,1vw,5px);margin-top:18px}.card .corner{font-size:clamp(9px,2.8vw,12px)}.card .suit-center{font-size:clamp(18px,6vw,27px)}.status-row{margin-top:12px}.status-row p{font-size:10px}footer{font-size:8px;letter-spacing:.8px}}
+
+.menu-dialog{min-width:min(340px,calc(100vw - 32px));text-align:left;padding:28px}
+.menu-dialog h2{text-align:center;margin:4px 0 20px}
+.menu-label{display:block;color:#d8c99f;font-size:12px;font-weight:700;margin:12px 0 6px}
+.menu-select{width:100%;padding:11px 12px;border:1px solid #8b987e;border-radius:8px;background:#f5f0e5;color:#202a27;font:inherit}
+.menu-check{display:flex;align-items:center;gap:9px;margin:14px 0;color:#e6e0d3;font-size:12px}
+.menu-check input{accent-color:#d8bd7b;width:16px;height:16px}
+.menu-actions{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:18px}
+.menu-dialog .text-button{color:#d8bd7b}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #e9d17f;outline-offset:3px}
