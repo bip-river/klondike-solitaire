@@ -19,7 +19,10 @@
         <div class="brand-mark" aria-hidden="true">♠</div>
         <div><p class="eyebrow">THE CLASSIC CARD GAME</p><h1>Solitaire</h1></div>
       </div>
-      <button class="icon-button" id="new-game" type="button">↻ <span>New game</span></button>
+      <div class="header-actions">
+        <button class="tool-button" id="open-settings" type="button">⚙ <span>Settings</span></button>
+        <button class="icon-button" id="new-game" type="button">↻ <span>New game</span></button>
+      </div>
     </header>
 
     <section class="game-panel" aria-label="Klondike Solitaire game">
@@ -70,6 +73,30 @@
     <div class="menu-actions">
       <button class="primary-button" id="start-new-game" type="button">Deal cards</button>
       <button class="text-button" id="cancel-new-game" type="button">Cancel</button>
+    </div>
+  </dialog>
+
+  <dialog id="settings-dialog" class="win-dialog menu-dialog">
+    <p class="eyebrow">PERSONAL PREFERENCES</p>
+    <h2>Settings</h2>
+    <label class="menu-label" for="text-size">Card text</label>
+    <select id="text-size" class="menu-select">
+      <option value="normal">Standard</option>
+      <option value="large">Larger</option>
+    </select>
+    <label class="menu-check"><input id="high-contrast" type="checkbox"> High contrast</label>
+    <label class="menu-label" for="animation-speed">Animation speed</label>
+    <select id="animation-speed" class="menu-select">
+      <option value="0">Reduced</option>
+      <option value="1" selected>Normal</option>
+      <option value="1.5">Relaxed</option>
+    </select>
+    <label class="menu-check"><input id="sound-enabled" type="checkbox" checked> Card sounds</label>
+    <label class="menu-label" for="sound-volume">Sound volume</label>
+    <input id="sound-volume" class="volume-control" type="range" min="0" max="100" value="35">
+    <div class="menu-actions">
+      <button class="primary-button" id="save-settings" type="button">Save settings</button>
+      <button class="text-button" id="cancel-settings" type="button">Cancel</button>
     </div>
   </dialog>
 
