@@ -159,7 +159,7 @@
       column.style.minHeight="calc(var(--card-h) + var(--card-w) * "+(faceDownSteps*0.22+faceUpSteps*0.31).toFixed(3)+")";
       $("tableau").append(column);
     });
-    $("stock").onclick=e=>{if(e.target===$("stock"))drawStock();};$("stock").onkeydown=e=>{if(e.target===$("stock")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();drawStock();}};
+    $("stock").onclick=e=>{if(e.target===$("stock"))drawStock();};$("stock").onkeydown=e=>{if(e.target===$("stock")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();drawStock();}};$("stock").tabIndex=!state.stock.length&&state.waste.length?0:-1;$("stock").setAttribute("role","button");$("stock").setAttribute("aria-label",state.stock.length?"Stock pile":state.waste.length?"Recycle waste pile":"Empty stock pile");
     updateStats();saveGame();
   }
   function getPile(location){if(location==="waste")return state.waste;if(location.startsWith("tableau"))return state.tableau[Number(location.slice(7))];if(location.startsWith("foundation"))return state.foundations[Number(location.slice(10))];return null;}
