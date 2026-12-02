@@ -8,11 +8,11 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 
 ## Features
 
-- Draw One and Draw Three game modes
+- Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
 - Standard 52-card Klondike deal with seven tableau columns
 - Four suit foundations, built from Ace through King
 - Alternating-color tableau sequences, built in descending order
-- Tap-to-select and place, desktop drag-and-drop, and double-click foundation moves
+- Tap-to-select and place, desktop drag-and-drop, and double-tap/double-click foundation moves
 - Legal destination highlighting and move hints
 - Unlimited undo, restart, pause, and resume
 - Optional hints, automatic foundation moves, and automatic completion of straightforward endings
@@ -20,7 +20,7 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Larger card text, high-contrast display, and adjustable animation speed
 - Optional locally synthesized card sounds with volume control
 - Responsive board that scales to fit narrow screens
-- Keyboard activation for cards and stock
+- Keyboard activation for cards, tableau/foundation targets, and stock recycling
 
 ## Rules
 
@@ -53,7 +53,7 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Start a Draw One game and verify stock, waste, tableau, and foundations.
 - [ ] Start a Draw Three game and verify three-card dealing and waste recycling.
 - [ ] Move a single card and a multi-card sequence by tap and drag.
-- [ ] Double-click an eligible card and verify it moves to its foundation.
+- [ ] Double-click (desktop) and double-tap (touchscreen) an eligible card and verify it moves to its foundation.
 - [ ] Verify undo restores the previous board and move count.
 - [ ] Pause and resume; verify the timer stops while paused.
 - [ ] Reload the page and verify the current game is restored.
