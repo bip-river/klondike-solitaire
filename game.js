@@ -21,7 +21,7 @@
     for(let col=0;col<7;col++) for(let row=0;row<=col;row++){const card=deck.pop();card.faceUp=row===col;tableau[col].push(card);}
     return {stock:deck,waste:[],foundations:[[],[],[],[]],tableau};
   }
-  function snapshot(){history.push({state:clone(state),moves,score});if(history.length>250)history.shift();}
+  function snapshot(){history.push({state:clone(state),moves,score});}
   function setStatus(message){$("status").textContent=message;}
   function saveGame(){
     try{localStorage.setItem(STORAGE_KEY,JSON.stringify({state,history,moves,score,seconds,drawMode,hintsEnabled,autoFoundation,autoFinish,paused,preferences}));}catch(error){setStatus("Browser storage is unavailable; this game may not be saved.");}
