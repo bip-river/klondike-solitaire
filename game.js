@@ -184,6 +184,6 @@
   $("restart").addEventListener("click",()=>newGame(drawMode));$("undo").addEventListener("click",undo);$("hint").addEventListener("click",hint);
   $("pause").addEventListener("click",()=>{paused=!paused;if(paused){stopClock();selected=null;clearHint();setStatus("Game paused. Select Resume when you are ready.");}else{startClock();setStatus("Game resumed.");}render();});
   $("play-again").addEventListener("click",()=>{$("win-dialog").close();newGame(drawMode);});
-  const restored=restoreGame();applyPreferences();if(!restored)state=freshState();render();if(paused){stopClock();setStatus("Saved game restored in a paused state. Select Resume to continue.");}else{startClock();if(restored)setStatus("Your saved game has been restored.");}
+  const restored=restoreGame();applyPreferences();if(!restored)state=freshState();$("mode-label").textContent=drawMode===1?"DRAW ONE":"DRAW THREE";render();if(paused){stopClock();setStatus("Saved game restored in a paused state. Select Resume to continue.");}else{startClock();if(restored)setStatus("Your saved game has been restored.");}
   window.addEventListener("pagehide",saveGame);
 })();
