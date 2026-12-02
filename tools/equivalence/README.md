@@ -2,7 +2,7 @@
 
 A safety net for refactoring: it proves a change leaves the game behaving exactly as before.
 
-`run.js` plays a seeded random walk of real player actions against one copy of the game in headless Chromium. The actions include taps, mouse drags, the keyboard, following hints, undo, pause, new and restarted deals, Draw Three, settings, five screen sizes, and reloads. The walk starts from fresh deals, near-win positions, old-format saves and damaged saves. After every action it records what a player could observe:
+`run.js` plays a seeded random walk of real player actions against one copy of the game in headless Chromium. The actions include taps, mouse drags, the keyboard, following hints, undo, pause, new and restarted deals, Draw Three, settings, five screen sizes, and reloads. The walk starts from fresh deals, near-win positions, old-format saves and damaged saves, in Klondike and FreeCell, and one scenario switches between the two games. After every action it records what a player could observe:
 
 - the board's HTML
 - the saved game
@@ -12,7 +12,7 @@ A safety net for refactoring: it proves a change leaves the game behaving exactl
 - keyboard focus
 - the card sizes
 
-Timers and `Math.random` are faked and seeded, so the same version always produces the same trace (about 3,800 steps). Two versions that behave identically produce byte-identical traces.
+Timers and `Math.random` are faked and seeded, so the same version always produces the same trace (about 5,000 steps). Two versions that behave identically produce byte-identical traces.
 
 ## Use
 
@@ -46,6 +46,7 @@ npx playwright install chromium
 
 ## Notes
 
-- A scenario can name a file it `requires` (for example a game's rules module). It is skipped for versions without that file, and `compare.js` lists it as only in one trace.
+- A scenario can name a file it `requires` (for example a game's rules module). It is skipped for versions without that file, and `compare.js` lists it as only in one trace. The FreeCell scenarios require `js/games/freecell.js`.
+- Random choices that only make sense with free cells (tapping a cell, dragging to one) are drawn only when the table has cells, so Klondike scenarios play the same walk whichever games a version has.
 - Preferences are recorded apart from the saved game, from wherever the version keeps them, and the footer by its visible text. That's so versions from before and after the move to app-wide preferences still compare.
 - With animation on, cards move on the browser's own frame clock. Those scenarios ignore the inline `z-index` and `transform` that animation leaves mid-flight.

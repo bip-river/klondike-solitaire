@@ -24,6 +24,8 @@ if (!appDir || !outFile) {
 let url;
 const KEY = "heritage-klondike-save-v1"; // Klondike's saved game
 const APP_KEY = "heritage-solitaire-v1"; // app-wide preferences and current game, in versions that have it
+const FREECELL_KEY = "heritage-freecell-save-v1";
+const FREECELL = "js/games/freecell.js";
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -65,6 +67,23 @@ const nearWin = [
   "0",
   "0",
 ].join("|");
+
+// FreeCell near the end: every foundation up to the 8 and the twenty cards left scrambled across the columns.
+const freecellNearWin = [
+  "", "", "", "",
+  ...SUITS.map((suit) => foundationCodes(suit, 8)),
+  ...[["K♠", "9♥", "Q♦"], ["10♣", "J♥"], ["K♥", "9♠", "Q♣"], ["10♦", "J♠"], ["K♦", "9♣", "Q♥"], ["10♠", "J♣", "9♦"], ["K♣", "10♥", "J♦"], ["Q♠"]].map(
+    (column) => column.map((c) => code(parse(c))).join(""),
+  ),
+].join("|");
+
+// A FreeCell scenario starts with FreeCell as the game being played, and records FreeCell's save.
+const freecell = (prefs, save) => ({
+  requires: FREECELL,
+  save: null,
+  storage: { [APP_KEY]: { version: 1, game: "freecell", preferences: prefs }, ...(save ? { [FREECELL_KEY]: save } : {}) },
+  saveKeys: [FREECELL_KEY],
+});
 
 // Legacy object-format save: foundations in the wrong slots, history as objects, old autoFoundation flag.
 function legacySave() {
@@ -113,12 +132,24 @@ const scenarios = [
   { name: "fresh-desktop-2", viewport: { width: 1280, height: 800 }, seed: 13, steps: 400, save: { preferences: quietPrefs({ tapMode: "select" }), state: "x" } },
   // Animation and sound on: also checks Math.random is consumed in the same order (sound/celebration use it).
   { name: "animated-phone", viewport: { width: 390, height: 844 }, seed: 14, steps: 200, save: null, loose: true },
+  { name: "freecell-phone", viewport: { width: 390, height: 844 }, seed: 21, steps: 300, ...freecell(quietPrefs()) },
+  { name: "freecell-desktop-select", viewport: { width: 1280, height: 800 }, seed: 22, steps: 250, ...freecell(quietPrefs({ tapMode: "select" })) },
+  { name: "freecell-landscape", viewport: { width: 844, height: 390 }, seed: 23, steps: 200, ...freecell(quietPrefs()) },
+  {
+    name: "freecell-near-win",
+    viewport: { width: 390, height: 844 },
+    seed: 24,
+    steps: 120,
+    ...freecell(quietPrefs(), { version: 2, state: freecellNearWin, initialDeal: freecellNearWin, history: [], moves: 40, score: 0, seconds: 300, hintsEnabled: true, autoFinish: true, paused: false }),
+  },
+  // Starts in Klondike, switches between the games through the New game dialog, and records both saves.
+  { name: "switch-games", viewport: { width: 390, height: 844 }, seed: 25, steps: 300, requires: FREECELL, games: true, save: { preferences: quietPrefs(), state: "x" }, saveKeys: [KEY, FREECELL_KEY] },
   { name: "animated-near-win", viewport: { width: 390, height: 844 }, seed: 15, steps: 80, loose: true, save: { version: 2, state: nearWin, initialDeal: nearWin, history: [], moves: 50, score: 300, seconds: 100, drawMode: 1, hintsEnabled: true, autoFinish: true, paused: false, preferences: { ...quietPrefs(), animationSpeed: 1, soundEnabled: true } } },
 ];
 
-async function signature(page, loose) {
+async function signature(page, loose, saveKeys) {
   return page.evaluate(
-    ({ KEY, APP_KEY, loose }) => {
+    ({ KEY, APP_KEY, loose, saveKeys }) => {
       const board = document.getElementById("board").cloneNode(true);
       if (loose) {
         board.querySelectorAll("[style]").forEach((el) => {
@@ -134,18 +165,22 @@ async function signature(page, loose) {
       const vars = ["--card-w", "--card-h", "--gap", "--row-gap", "--tableau-h", "--index-size", "--motion-scale"].map((v) => root.getPropertyValue(v)).join(",");
       // Preferences moved from Klondike's save to an app-wide save when the collection began; record them
       // separately, from wherever this version keeps them, so versions before and after compare.
-      let save = localStorage.getItem(KEY);
       let prefs = null;
-      try {
-        const parsed = JSON.parse(save);
-        if (parsed && typeof parsed === "object" && "preferences" in parsed) {
-          prefs = parsed.preferences;
-          delete parsed.preferences;
-          save = JSON.stringify(parsed);
+      const saves = saveKeys.map((key) => {
+        let save = localStorage.getItem(key);
+        try {
+          const parsed = JSON.parse(save);
+          if (key === KEY && parsed && typeof parsed === "object" && "preferences" in parsed) {
+            prefs = parsed.preferences;
+            delete parsed.preferences;
+            save = JSON.stringify(parsed);
+          }
+        } catch (error) {
+          // not JSON: record as it is
         }
-      } catch (error) {
-        // not JSON: record as it is
-      }
+        return save;
+      });
+      const save = saves.length === 1 ? saves[0] : JSON.stringify(saves);
       try {
         const app = JSON.parse(localStorage.getItem(APP_KEY));
         if (app && app.preferences) prefs = app.preferences;
@@ -168,7 +203,7 @@ async function signature(page, loose) {
         vars,
       };
     },
-    { KEY, APP_KEY, loose },
+    { KEY, APP_KEY, loose, saveKeys },
   );
 }
 
@@ -192,9 +227,10 @@ async function settle(page) {
 async function runScenario(browser, sc) {
   const value = sc.raw != null ? sc.raw : sc.save ? JSON.stringify(sc.save) : null;
   const origin = new URL(url).origin;
+  const entries = [...(value == null ? [] : [{ name: KEY, value }]), ...Object.entries(sc.storage || {}).map(([name, v]) => ({ name, value: JSON.stringify(v) }))];
   const context = await browser.newContext({
     viewport: sc.viewport,
-    storageState: { cookies: [], origins: value == null ? [] : [{ origin, localStorage: [{ name: KEY, value }] }] },
+    storageState: { cookies: [], origins: entries.length ? [{ origin, localStorage: entries }] : [] },
   });
   const page = await context.newPage();
   const errors = [];
@@ -229,7 +265,7 @@ async function runScenario(browser, sc) {
   const rng = mulberry(sc.seed);
   const pick = (arr) => arr[Math.floor(rng() * arr.length)];
   const trace = [];
-  const record = async (label) => trace.push({ label, ...(await signature(page, sc.loose)), errors: errors.splice(0) });
+  const record = async (label) => trace.push({ label, ...(await signature(page, sc.loose, sc.saveKeys || [KEY])), errors: errors.splice(0) });
   await record("load");
 
   if (sc.startDraw3) {
@@ -250,6 +286,7 @@ async function runScenario(browser, sc) {
       columns: document.querySelectorAll("#board .column").length,
       hinted: document.querySelectorAll("#board .hinted").length,
       focusables: document.querySelectorAll('#board [tabindex="0"]').length,
+      cells: document.querySelectorAll("#board .cell").length,
     }));
     let label;
     if (info.dialogs.includes("stuck-dialog")) {
@@ -307,6 +344,11 @@ async function runScenario(browser, sc) {
           label = "hint";
           await page.click("#hint", { force: true, trial: false }).catch(() => {});
         }
+      } else if (r < 66 && info.cells) {
+        const i = Math.floor(rng() * info.cells);
+        label = "cell:" + i;
+        const p = await centre(page, "#board .cell", i);
+        await page.mouse.click(p.x, p.y);
       } else if (r < 66) {
         label = "stock";
         const p = await centre(page, "#stock");
@@ -323,9 +365,12 @@ async function runScenario(browser, sc) {
       } else if (r < 79 && info.cards) {
         const i = Math.floor(rng() * info.cards);
         const from = await centre(page, "#board .card[data-card]:not(.inert)", i, { x: 10, y: 7 });
-        const toFoundation = rng() < 0.25;
-        const j = toFoundation ? Math.floor(rng() * 4) : Math.floor(rng() * info.columns);
-        const to = toFoundation
+        const toCell = info.cells > 0 && rng() < 0.2;
+        const toFoundation = !toCell && rng() < 0.25;
+        const j = toCell ? Math.floor(rng() * info.cells) : toFoundation ? Math.floor(rng() * 4) : Math.floor(rng() * info.columns);
+        const to = toCell
+          ? await centre(page, "#board .cell", j)
+          : toFoundation
           ? await centre(page, "#board .foundation", j)
           : await page.evaluate((j) => {
               const col = document.querySelectorAll("#board .column")[j];
@@ -334,7 +379,7 @@ async function runScenario(browser, sc) {
               return { x: r.left + r.width / 2, y: r.top + Math.min(20, r.height / 2) };
             }, j);
         const jitter = (rng() - 0.5) * 30;
-        label = `drag:${i}->${toFoundation ? "f" : "c"}${j}`;
+        label = `drag:${i}->${toCell ? "cell" : toFoundation ? "f" : "c"}${j}`;
         await page.mouse.move(from.x, from.y);
         await page.mouse.down();
         await page.mouse.move(from.x + 3, from.y + 3);
@@ -354,10 +399,21 @@ async function runScenario(browser, sc) {
         label = "pause";
         await page.click("#pause");
       } else if (r < 92) {
-        const choice = pick(["start", "restart", "cancel", "start3", "start-nohints", "start-noauto"]);
+        const choice = pick(["start", "restart", "cancel", "start3", "start-nohints", "start-noauto", ...(sc.games ? ["switch", "switch", "switch-continue"] : [])]);
         label = "newgame:" + choice;
         await page.click("#new-game");
-        if (choice === "start3") await page.selectOption("#draw-mode", rng() < 0.5 ? "3" : "1");
+        if (choice.startsWith("switch")) {
+          const other = (await page.$eval("#game-choice", (e) => e.value)) === "klondike" ? "freecell" : "klondike";
+          await page.selectOption("#game-choice", other);
+          const resume = choice === "switch-continue" && (await page.isVisible("#restart-deal"));
+          await page.click(resume ? "#restart-deal" : "#start-new-game");
+          await page.clock.runFor(2500);
+          if (sc.loose) await settle(page);
+          await record(step + ":" + label + ":" + other + (resume ? ":continue" : ":new"));
+          continue;
+        }
+        // Draw mode is only offered for games that have it.
+        if (choice === "start3" && (await page.isVisible("#draw-mode"))) await page.selectOption("#draw-mode", rng() < 0.5 ? "3" : "1");
         if (choice === "start-nohints") await page.uncheck("#hints-enabled");
         if (choice === "start-noauto") await page.uncheck("#auto-finish");
         await page.click(choice === "restart" ? "#restart-deal" : choice === "cancel" ? "#cancel-new-game" : "#start-new-game");

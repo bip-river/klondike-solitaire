@@ -300,7 +300,7 @@
   const describe = {
     mode: () => ({ name: "Four free cells", short: "" }),
     // The stat a FreeCell player most needs and can't see: how many cards can move together right now.
-    stat: (state) => ({ label: "MOVE", value: String(maxRun(state, false)) }),
+    stat: (state) => ({ label: "CAN MOVE", value: String(maxRun(state, false)) }),
     autoFinishOption: "Send cards home when no other card can need them",
     autoFinished: "Cards no other card can need were sent to the foundations.",
     stuckSummary: "Nothing more can be played: the free cells are full and no card fits anywhere.",
@@ -361,7 +361,7 @@
     name: "FreeCell",
     // The table's shape. Phones on their side fit eight columns plus the cells and foundations stacked two
     // wide on either side.
-    table: { stock: false, cells: CELLS, columns: COLUMNS, hiddenCards: false, sideUnits: 12.2, sideGaps: 15 },
+    table: { stock: false, cells: CELLS, columns: COLUMNS, hiddenCards: false, sideUnits: 12, sideGaps: 15 },
     scored: false,
     drawModes: false,
     // Cards sent home automatically are part of the move that freed them, and undo with it.

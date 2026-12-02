@@ -54,6 +54,7 @@
   let layout = { cardW: 44, cardH: 63, indexSize: 13, stackRoom: Infinity };
   const revealed = new Set(); // ids of cards turned face up by the latest move, animated with a flip
   let winTimer = null;
+  let dealTimer = null; // FreeCell's first safe moves wait for the deal to land
   let stuckTimer = null;
   let stuckShownFor = ""; // the board the "no moves left" notice was last shown for
   let stuckDismissed = false; // "Keep looking" silences the dialog until an undo or a new deal
@@ -202,6 +203,11 @@
     document.querySelectorAll(".mode-label").forEach((el) => {
       el.textContent = mode.name.toUpperCase();
     });
+    document.querySelectorAll(".game-label").forEach((el) => {
+      el.textContent = game.name.toUpperCase();
+    });
+    document.title = `${game.name} Solitaire`;
+    document.querySelector(".game-panel").setAttribute("aria-label", `${game.name} Solitaire game`);
     $("mode-stat").textContent = game.describe.stat(state, drawMode).value;
   }
 
@@ -438,6 +444,10 @@
     if (game.table.stock) {
       renderStock();
       renderWaste();
+    } else {
+      // Games without a stock leave no cards behind in it from a game played before.
+      $("stock").replaceChildren();
+      $("waste").replaceChildren();
     }
     renderCells();
     renderFoundations();
@@ -473,10 +483,17 @@
     const cards = [...board.querySelectorAll(".column .card")];
     if (!speed) {
       playSound("deal");
-      return;
+      return 0;
     }
     const items = cards.map((el) => ({ el, row: Number(el.dataset.index), col: Number(el.dataset.location.slice(7)) }));
-    Motion.deal(items, $("stock").getBoundingClientRect(), speed, (delay) => playSound("deal", { delay }));
+    Motion.deal(items, dealOrigin(), speed, (delay) => playSound("deal", { delay }));
+    return (items.length * 32 + 300) * speed;
+  }
+
+  function dealOrigin() {
+    if (game.table.stock) return $("stock").getBoundingClientRect();
+    const tableau = $("tableau").getBoundingClientRect();
+    return { left: tableau.left + (tableau.width - layout.cardW) / 2, top: tableau.top };
   }
 
   function celebrate() {
@@ -589,8 +606,8 @@
   // Moves: the game module changes the cards; the table counts, scores, animates and sounds them
   // ---------------------------------------------------------------------------
 
-  function record(result) {
-    moves++;
+  function record(result, counted = true) {
+    if (counted) moves++;
     result.revealed.forEach((id) => revealed.add(id));
     score = game.score(score, result);
   }
@@ -730,7 +747,7 @@
     for (const source of game.autoFinishSources(state)) {
       if (!game.groupAutoMoves) snapshot();
       const result = game.moveToFoundation(state, source);
-      record(result);
+      record(result, !game.groupAutoMoves);
       ranks.push(result.rank);
     }
     autoCompleting = false;
@@ -1094,11 +1111,13 @@
     updateModeLabels();
     clearTimeout(winTimer);
     winTimer = null;
+    clearTimeout(dealTimer);
     render({ animate: false });
-    animateDeal();
+    const dealing = animateDeal();
     setStatus(message);
     stuckShownFor = "";
     stuckDismissed = false;
+    if (game.groupAutoMoves) dealTimer = setTimeout(autoCompleteIfReady, dealing);
     checkStuck(1800);
   }
 
@@ -1115,6 +1134,50 @@
       return;
     }
     startGame(deal, "The same deal has been restarted from the beginning.");
+  }
+
+  // Lay out and show the current game as it stands, after starting up or switching to a saved game.
+  function showTable(restored) {
+    updateModeLabels();
+    computeLayout();
+    render({ animate: false });
+    if (isWon()) {
+      setStatus("This game is complete. Deal again whenever you like.");
+      showWinDialog();
+    } else if (paused) {
+      setStatus("Saved game restored in a paused state. Tap Resume to continue.");
+    } else {
+      startClock();
+      if (restored) setStatus("Your saved game has been restored.");
+      checkStuck(400);
+    }
+  }
+
+  // Put another game on the table. The one being left is saved first, so switching back picks it up again.
+  function enterGame(next) {
+    if (next === game) return;
+    stopClock();
+    saveGame();
+    clearSelection();
+    clearHint();
+    clearTimeout(winTimer);
+    winTimer = null;
+    clearTimeout(dealTimer);
+    stuckShownFor = "";
+    stuckDismissed = false;
+    game = next;
+    document.documentElement.dataset.game = game.id;
+    // The deal and the board below are replaced right away; this keeps a stray render from mixing the two.
+    state = game.deal();
+    history = [];
+    computeLayout();
+  }
+
+  // A game's saved game in progress, if it has one worth continuing.
+  function savedGameFor(candidate) {
+    const saved = readSaved(saveKey(candidate));
+    const position = saved && candidate.read(saved.state);
+    return position && !candidate.isWon(position) ? position : null;
   }
 
   function togglePause() {
@@ -1139,9 +1202,30 @@
   }
 
   function readGameOptions() {
-    drawMode = Number($("draw-mode").value) === 3 ? 3 : 1;
+    drawMode = game.drawModes && Number($("draw-mode").value) === 3 ? 3 : 1;
     hintsEnabled = $("hints-enabled").checked;
     autoFinish = $("auto-finish").checked;
+  }
+
+  const chosenGame = () => games[$("game-choice").value] || game;
+
+  // The dialog shows the chosen game's own options. Restart applies to the game on the table; for another
+  // game the same button continues its saved game, when there is one.
+  function updateNewGameDialog() {
+    const chosen = chosenGame();
+    $("draw-mode-row").hidden = !chosen.drawModes;
+    $("auto-finish-label").textContent = chosen.describe.autoFinishOption;
+    const restart = $("restart-deal");
+    if (chosen === game) {
+      restart.hidden = false;
+      restart.textContent = "Restart this deal";
+    } else {
+      restart.hidden = !savedGameFor(chosen);
+      restart.textContent = `Continue saved ${chosen.name} game`;
+    }
+    // Start from the draw mode last used for the chosen game.
+    const saved = chosen === game ? { drawMode } : readSaved(saveKey(chosen)) || {};
+    $("draw-mode").value = saved.drawMode === 3 ? "3" : "1";
   }
 
   // ---------------------------------------------------------------------------
@@ -1178,22 +1262,43 @@
   $("cancel-settings").addEventListener("click", () => $("settings-dialog").close());
 
   $("new-game").addEventListener("click", () => {
+    $("game-choice").value = game.id;
     $("draw-mode").value = String(drawMode);
     $("hints-enabled").checked = hintsEnabled;
     $("auto-finish").checked = autoFinish;
+    updateNewGameDialog();
     $("new-game-dialog").showModal();
   });
 
+  $("game-choice").addEventListener("change", updateNewGameDialog);
+
   $("start-new-game").addEventListener("click", () => {
+    enterGame(chosenGame());
     readGameOptions();
     $("new-game-dialog").close();
     newGame();
   });
 
   $("restart-deal").addEventListener("click", () => {
-    readGameOptions();
+    const chosen = chosenGame();
     $("new-game-dialog").close();
-    restartDeal();
+    if (chosen === game) {
+      readGameOptions();
+      restartDeal();
+      return;
+    }
+    enterGame(chosen);
+    const restored = restoreGame();
+    // A game in progress keeps its draw mode; the hint and finishing choices apply as set here.
+    hintsEnabled = $("hints-enabled").checked;
+    autoFinish = $("auto-finish").checked;
+    if (!restored) {
+      readGameOptions();
+      newGame();
+      return;
+    }
+    showTable(true);
+    setStatus(paused ? "Saved game restored in a paused state. Tap Resume to continue." : `Your saved ${game.name} game has been restored.`);
   });
 
   $("cancel-new-game").addEventListener("click", () => $("new-game-dialog").close());
@@ -1235,20 +1340,7 @@
     state = game.deal();
     initialDeal = game.encode(state);
   }
-  updateModeLabels();
-  computeLayout();
-  render({ animate: false });
-
-  if (isWon()) {
-    setStatus("This game is complete. Deal again whenever you like.");
-    showWinDialog();
-  } else if (paused) {
-    setStatus("Saved game restored in a paused state. Tap Resume to continue.");
-  } else {
-    startClock();
-    if (restored) setStatus("Your saved game has been restored.");
-    checkStuck(400);
-  }
+  showTable(restored);
 
   window.addEventListener("resize", scheduleLayout);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleLayout);

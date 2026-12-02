@@ -1,11 +1,15 @@
 /*
-  Klondike Solitaire styles, written mobile first.
+  Solitaire styles (Klondike and FreeCell), written mobile first.
   - Base rules: phones in portrait (compact header, actions in a bottom bar within thumb reach).
   - (min-width: 700px) and (min-height: 521px): tablets and desktops (the framed parlor table).
   - (orientation: landscape) and (max-height: 520px): phones on their side (side rails, piles beside the tableau).
-  Card size (--card-w, --card-h, --index-size, --tableau-h) is measured and set by game.js so the
-  whole table fits the screen; the values below are only fallbacks.
+  Card size (--card-w, --card-h, --index-size, --tableau-h) is measured and set by js/app.js so the
+  whole table fits the screen; the values below are only fallbacks. <html data-game="…"> names the game
+  on the table, for the few rules that differ by game.
 */
+
+/* Elements the game hides stay hidden even where a rule gives them a display. */
+[hidden] { display: none !important; }
 
 :root {
   color-scheme: dark;
@@ -366,6 +370,13 @@ footer { display: none; }
   font: calc(var(--card-w) * 0.42) "Playfair Display", Georgia, serif;
 }
 
+/* ---------- FreeCell: four free cells where the stock and waste would be, and eight columns ---------- */
+
+[data-game="freecell"] .board { width: calc(var(--card-w) * 8 + var(--gap) * 7); }
+[data-game="freecell"] .tableau { grid-template-columns: repeat(8, var(--card-w)); }
+[data-game="freecell"] .column.is-empty::after { content: ""; } /* any card can start a column */
+.cell { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+
 /* ---------- Cards ---------- */
 
 .card {
@@ -601,6 +612,8 @@ footer { display: none; }
   .toolbar { padding: 0 2px 15px; }
   .stats { gap: 30px; }
   .stat-mode { display: none; }
+  /* FreeCell is unscored, so its stat (how many cards can move together) takes the score's place. */
+  [data-game="freecell"] .stat-mode { display: flex; }
 
   .actions {
     position: static;
@@ -727,6 +740,13 @@ footer { display: none; }
   .status-row { min-height: 26px; margin-top: 2px; padding-top: 3px; }
   .status-row p { font-size: 12px; -webkit-line-clamp: 1; }
   .board.is-paused::after { padding-top: 20%; }
+
+  /* FreeCell: the free cells in a 2×2 block on the left, mirroring the foundations on the right. */
+  [data-game="freecell"] .board {
+    width: max-content;
+    grid-template-columns: calc(var(--card-w) * 2 + var(--gap)) auto calc(var(--card-w) * 2 + var(--gap));
+  }
+  [data-game="freecell"] .cells { display: grid; grid-template-columns: repeat(2, var(--card-w)); }
 }
 
 /* ---------- Feel: press, drag and celebration ---------- */
