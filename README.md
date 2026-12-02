@@ -12,15 +12,18 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Standard 52-card Klondike deal with seven tableau columns
 - Four suit foundations, built from Ace through King
 - Alternating-color tableau sequences, built in descending order
-- Tap-to-select and place, desktop drag-and-drop, and double-tap/double-click foundation moves
-- Legal destination highlighting and move hints
-- Unlimited undo, restart, pause, and resume
-- Optional hints, automatic foundation moves, and automatic completion of straightforward endings
-- Local save and restore of the current game, move history, score, timer, mode, and assistance preferences
-- Larger card text, high-contrast display, and adjustable animation speed
+- Tap a card to send it to the best spot: its foundation if it can go there, otherwise the one column that takes it. When two columns fit equally well, both are highlighted so you can choose
+- Drag cards with a finger, pen, or mouse; a near-miss drop still lands on the legal pile it overlaps most
+- Optional tap-to-select mode (Settings → Tapping a card): tap a card, then tap where it goes, or tap it again to move it to the best spot
+- Clear feedback when a move isn't allowed, explaining what the card needs
+- Legal destination highlighting and move hints that skip moves which change nothing
+- Unlimited undo, pause, and "Restart this deal" to replay the same cards from the start
+- Optional hints and automatic completion of straightforward endings
+- Local save and restore of the current game, opening deal, move history, score, timer, mode, and preferences
+- Larger card text, high-contrast display, and card animation that follow the device's contrast and reduced-motion settings by default
 - Optional locally synthesized card sounds with volume control
-- Responsive board that scales to fit narrow screens
-- Keyboard activation for cards, tableau/foundation targets, and stock recycling
+- Mobile-first layout: cards are sized to fit the whole table on screen, controls sit in a bottom bar within thumb reach, and phones in landscape get side rails with the piles beside the tableau
+- Keyboard play: Tab to a card or pile, Enter or Space to act, Escape to cancel a selection
 
 ## Rules
 
@@ -30,6 +33,7 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Draw one or three cards at a time, depending on the selected mode.
 - When the stock is empty, recycle the waste pile.
 - Move a face-up sequence together when its first card fits the destination column.
+- Turning the waste pile over keeps the cards in the order they were drawn.
 
 ## Saved games and privacy
 
@@ -49,23 +53,25 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 
 ## Manual release checklist
 
-- [ ] Open the game in a desktop browser and a narrow mobile viewport.
+- [ ] Open the game on a phone (portrait and landscape) and in a desktop browser; the whole table should fit without scrolling.
 - [ ] Start a Draw One game and verify stock, waste, tableau, and foundations.
-- [ ] Start a Draw Three game and verify three-card dealing and waste recycling.
-- [ ] Move a single card and a multi-card sequence by tap and drag.
-- [ ] Double-click (desktop) and double-tap (touchscreen) an eligible card and verify it moves to its foundation.
+- [ ] Start a Draw Three game and verify three-card dealing, and that recycling the waste keeps the draw order.
+- [ ] Tap a card that has one destination and verify it moves there; tap one with two possible columns and verify both are highlighted.
+- [ ] Drag a single card and a multi-card sequence with a finger and with a mouse; drop on an illegal pile and verify it springs back with a reason.
+- [ ] Tap a foundation card, then a highlighted column, and verify it moves back down for −15 points.
 - [ ] Verify undo restores the previous board and move count.
-- [ ] Pause and resume; verify the timer stops while paused.
-- [ ] Reload the page and verify the current game is restored.
+- [ ] Use New game → Restart this deal and verify the same cards are dealt.
+- [ ] Pause and resume; verify the timer stops while paused and while the app is in the background.
+- [ ] Reload the page and verify the current game is restored; reload a won game and verify the timer stays stopped.
 - [ ] Change settings, reload, and verify preferences persist.
-- [ ] Test hints, automatic foundation moves, and automatic endgame completion.
-- [ ] Test keyboard activation and high-contrast/larger-text settings.
+- [ ] Test hints, the tap-to-select setting, and automatic endgame completion.
+- [ ] Test keyboard play and the high-contrast/larger-text settings.
 
 ## Project files
 
 - `index.html` — page structure and dialogs
-- `style.css` — table, cards, responsive layout, and presentation preferences
-- `game.js` — game state, rules, interactions, local persistence, and sound
+- `style.css` — table, cards, mobile-first responsive layout, and presentation preferences
+- `game.js` — game state, rules, layout sizing, tap/drag/keyboard input, animation, local persistence, and sound
 
 ## License
 
