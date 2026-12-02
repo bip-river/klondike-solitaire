@@ -6,7 +6,7 @@
   const $ = id => document.getElementById(id);
   let state, history = [], moves = 0, score = 0, seconds = 0, clock = null, selected = null, hintTimer = null;
   let drawMode = 1, hintsEnabled = true, autoFoundation = true, autoFinish = true, paused = false;
-  let lastTouchTap=null, suppressCardClickId=null, suppressCardClickUntil=0;
+  let lastCardTap=null;
   const STORAGE_KEY="heritage-klondike-save-v1";
   let preferences={textSize:"normal",highContrast:false,animationSpeed:1,soundEnabled:true,soundVolume:35};
   let audioContext=null;
@@ -106,21 +106,14 @@
     if(card.faceUp){el.innerHTML='<span class="corner">'+RANKS[card.rank]+'<br>'+card.suit+'</span><span class="suit-center">'+card.suit+'</span><span class="corner bottom">'+RANKS[card.rank]+'<br>'+card.suit+'</span>';}
     el.addEventListener("click",e=>{
       e.stopPropagation();
-      if(suppressCardClickId===card.id&&Date.now()<=suppressCardClickUntil){suppressCardClickId=null;return;}
-      onCardClick(location,index);
-    });
-    el.addEventListener("pointerup",e=>{
-      if(e.pointerType!=="touch"||!card.faceUp)return;
       const now=Date.now();
-      if(lastTouchTap&&lastTouchTap.cardId===card.id&&now-lastTouchTap.at<=380){
-        lastTouchTap=null;suppressCardClickId=card.id;suppressCardClickUntil=now+500;
-        if(e.cancelable)e.preventDefault();
+      if(card.faceUp&&lastCardTap&&lastCardTap.cardId===card.id&&now-lastCardTap.at<=450){
+        lastCardTap=null;
         doubleActivateCard(location,index,card.id);
-      }else lastTouchTap={cardId:card.id,location,index,at:now};
-    });
-    el.addEventListener("dblclick",e=>{
-      e.preventDefault();e.stopPropagation();
-      doubleActivateCard(location,index,card.id);
+        return;
+      }
+      lastCardTap={cardId:card.id,location,index,at:now};
+      onCardClick(location,index);
     });
     el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onCardClick(location,index);}});
     el.draggable=card.faceUp;
@@ -277,7 +270,7 @@
     autoCompleting=false;
     if(moved){render();playSound("foundation");setStatus("The remaining available foundation moves were completed automatically.");checkWin();}
   }
-  function newGame(mode=drawMode){stopClock();drawMode=Number(mode)===3?3:1;paused=false;lastTouchTap=null;suppressCardClickId=null;suppressCardClickUntil=0;state=freshState();history=[];moves=0;score=0;seconds=0;selected=null;clearHint();render();$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("auto-finish").checked=autoFinish;$("new-game").querySelector("span").textContent="New game";$("status").textContent="New "+(drawMode===1?"Draw One":"Draw Three")+" game dealt. Select the stock to draw.";$("mode-label").textContent=drawMode===1?"DRAW ONE":"DRAW THREE";playSound("deal");startClock();}
+  function newGame(mode=drawMode){stopClock();drawMode=Number(mode)===3?3:1;paused=false;lastCardTap=null;state=freshState();history=[];moves=0;score=0;seconds=0;selected=null;clearHint();render();$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("auto-finish").checked=autoFinish;$("new-game").querySelector("span").textContent="New game";$("status").textContent="New "+(drawMode===1?"Draw One":"Draw Three")+" game dealt. Select the stock to draw.";$("mode-label").textContent=drawMode===1?"DRAW ONE":"DRAW THREE";playSound("deal");startClock();}
   $("open-settings").addEventListener("click",()=>{ $("text-size").value=preferences.textSize;$("high-contrast").checked=preferences.highContrast;$("animation-speed").value=String(preferences.animationSpeed);$("sound-enabled").checked=preferences.soundEnabled;$("sound-volume").value=String(preferences.soundVolume);$("settings-dialog").showModal();});
   $("save-settings").addEventListener("click",()=>{preferences={textSize:$("text-size").value,highContrast:$("high-contrast").checked,animationSpeed:Number($("animation-speed").value),soundEnabled:$("sound-enabled").checked,soundVolume:Number($("sound-volume").value)};applyPreferences();$("settings-dialog").close();saveGame();setStatus("Settings saved on this device.");});
   $("cancel-settings").addEventListener("click",()=>$("settings-dialog").close());
