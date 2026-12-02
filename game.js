@@ -21,7 +21,7 @@
   function snapshot(){history.push({state:clone(state),moves,score});if(history.length>250)history.shift();}
   function setStatus(message){$("status").textContent=message;}
   function formatTime(){return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");}
-  function updateStats(){$("moves").textContent=moves;$("score").textContent=score;$("timer").textContent=formatTime();$("undo").disabled=!history.length;$("hint").disabled=!hintsEnabled;$("pause").innerHTML=paused?'▶ <span>Resume</span>':'Ⅱ <span>Pause</span>;}
+  function updateStats(){$("moves").textContent=moves;$("score").textContent=score;$("timer").textContent=formatTime();$("undo").disabled=!history.length;$("hint").disabled=!hintsEnabled;$("pause").innerHTML=paused?'▶ <span>Resume</span>':'Ⅱ <span>Pause</span>';}
   function startClock(){if(!clock&&!paused)clock=setInterval(()=>{seconds++;$("timer").textContent=formatTime();},1000);}
   function stopClock(){if(clock){clearInterval(clock);clock=null;}}
   function cardColor(card){return RED.has(card.suit)?"red":"black";}
