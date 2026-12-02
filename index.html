@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123d32">
+  <meta name="description" content="A classic, mobile-friendly game of Klondike Solitaire.">
+  <title>Klondike Solitaire</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">♠</div>
+        <div><p class="eyebrow">THE CLASSIC CARD GAME</p><h1>Solitaire</h1></div>
+      </div>
+      <button class="icon-button" id="new-game" type="button">↻ <span>New game</span></button>
+    </header>
+
+    <section class="game-panel" aria-label="Klondike Solitaire game">
+      <div class="toolbar">
+        <div class="stats">
+          <div class="stat"><span class="stat-label">TIME</span><strong id="timer">00:00</strong></div>
+          <div class="stat"><span class="stat-label">MOVES</span><strong id="moves">0</strong></div>
+          <div class="stat"><span class="stat-label">SCORE</span><strong id="score">0</strong></div>
+        </div>
+        <div class="actions">
+          <button class="tool-button" id="undo" type="button" title="Undo last move">↶ <span>Undo</span></button>
+          <button class="tool-button" id="hint" type="button" title="Show a possible move">✧ <span>Hint</span></button>
+        </div>
+      </div>
+
+      <div class="board-wrap">
+        <div class="board" id="board">
+          <div class="top-row">
+            <div class="piles" id="stock-waste">
+              <div class="pile" id="stock" aria-label="Stock pile"></div>
+              <div class="pile" id="waste" aria-label="Waste pile"></div>
+            </div>
+            <div class="foundations" id="foundations" aria-label="Foundation piles"></div>
+          </div>
+          <div class="tableau" id="tableau" aria-label="Tableau columns"></div>
+        </div>
+      </div>
+
+      <div class="status-row">
+        <p id="status" role="status" aria-live="polite">Select the stock to deal a card. Build descending sequences in alternating colors.</p>
+        <button class="text-button" id="restart" type="button">Restart</button>
+      </div>
+    </section>
+    <footer><span>KLONDIKE · DRAW ONE</span><span>Build each suit from Ace to King</span></footer>
+  </main>
+
+  <dialog id="win-dialog" class="win-dialog">
+    <div class="win-symbol">✦</div>
+    <p class="eyebrow">WELL PLAYED</p>
+    <h2>Game won!</h2>
+    <p id="win-summary">You completed all four foundations.</p>
+    <button class="primary-button" id="play-again" type="button">Play again</button>
+  </dialog>
+</body>
+</html>
