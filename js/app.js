@@ -387,7 +387,10 @@
     }
     updateStats();
     restoreFocus(focus);
+    // The cards just turned over are only news for this render; with no animation to flip them,
+    // forget them now so later moves don't replay the flip sound.
     if (before) animateFrom(before, drawn);
+    else revealed.clear();
     saveGame();
   }
 
