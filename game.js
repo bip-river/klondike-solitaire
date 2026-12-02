@@ -6,6 +6,7 @@
   const $ = id => document.getElementById(id);
   let state, history = [], moves = 0, score = 0, seconds = 0, clock = null, selected = null, hintTimer = null;
   let drawMode = 1, hintsEnabled = true, autoFoundation = true, autoFinish = true, paused = false;
+  let lastTouchTap=null, suppressCardClickId=null, suppressCardClickUntil=0;
   const STORAGE_KEY="heritage-klondike-save-v1";
   let preferences={textSize:"normal",highContrast:false,animationSpeed:1,soundEnabled:true,soundVolume:35};
   let audioContext=null;
@@ -64,14 +65,23 @@
     el.dataset.location=location;el.dataset.index=index;el.dataset.card=card.id;el.tabIndex=0;el.setAttribute("role","button");
     el.setAttribute("aria-label",card.faceUp?RANKS[card.rank]+" of "+({ "♠":"spades","♥":"hearts","♦":"diamonds","♣":"clubs"}[card.suit]):"Face-down card");
     if(card.faceUp){el.innerHTML='<span class="corner">'+RANKS[card.rank]+'<br>'+card.suit+'</span><span class="suit-center">'+card.suit+'</span><span class="corner bottom">'+RANKS[card.rank]+'<br>'+card.suit+'</span>';}
-    el.addEventListener("click",e=>{e.stopPropagation();onCardClick(location,index);});
+    el.addEventListener("click",e=>{
+      e.stopPropagation();
+      if(suppressCardClickId===card.id&&Date.now()<=suppressCardClickUntil){suppressCardClickId=null;return;}
+      onCardClick(location,index);
+    });
+    el.addEventListener("pointerup",e=>{
+      if(e.pointerType!=="touch"||!card.faceUp)return;
+      const now=Date.now();
+      if(lastTouchTap&&lastTouchTap.cardId===card.id&&now-lastTouchTap.at<=380){
+        lastTouchTap=null;suppressCardClickId=card.id;suppressCardClickUntil=now+500;
+        if(e.cancelable)e.preventDefault();
+        doubleActivateCard(location,index,card.id);
+      }else lastTouchTap={cardId:card.id,location,index,at:now};
+    });
     el.addEventListener("dblclick",e=>{
       e.preventDefault();e.stopPropagation();
-      if(card.faceUp&&autoFoundation&&!paused){
-        const foundationIndex=state.foundations.findIndex(p=>p.length?p[p.length-1].suit===card.suit&&p[p.length-1].rank+1===card.rank:card.rank===1);
-        if(foundationIndex>=0)moveToFoundation({location,index},foundationIndex);
-        else setStatus("This card is not yet eligible for a foundation.");
-      }
+      doubleActivateCard(location,index,card.id);
     });
     el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onCardClick(location,index);}});
     el.draggable=card.faceUp;
@@ -82,7 +92,15 @@
   function render(){
     $("stock").innerHTML="";$("waste").innerHTML="";$("foundations").innerHTML="";$("tableau").innerHTML="";
     if(state.stock.length){const back=document.createElement("div");back.className="card face-down";back.setAttribute("role","button");back.tabIndex=0;back.setAttribute("aria-label","Draw from stock");back.addEventListener("click",drawStock);back.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();drawStock();}});$("stock").append(back);}
-    if(state.waste.length){const c=state.waste[state.waste.length-1];const el=cardHTML(c,"waste",state.waste.length-1);el.style.top="0";$("waste").append(el);}
+    if(state.waste.length){
+      const firstVisible=Math.max(0,state.waste.length-Math.min(drawMode,3));
+      for(let i=firstVisible;i<state.waste.length;i++){
+        const el=cardHTML(state.waste[i],"waste",i);
+        el.style.top="0";el.style.left="calc(var(--card-w) * "+((i-firstVisible)*0.22)+")";el.style.zIndex=String(i-firstVisible+1);
+        if(i!==state.waste.length-1){el.style.pointerEvents="none";el.setAttribute("aria-hidden","true");}
+        $("waste").append(el);
+      }
+    }
     state.foundations.forEach((pile,i)=>{
       const target=document.createElement("div");target.className="pile foundation";target.dataset.foundation=i;target.tabIndex=0;target.setAttribute("role","button");target.setAttribute("aria-label","Foundation "+(i+1));target.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onFoundationClick(i);}});target.addEventListener("click",()=>onFoundationClick(i));target.addEventListener("dragover",e=>e.preventDefault());target.addEventListener("drop",e=>{e.preventDefault();moveToFoundation(selected,i);});
       if(pile.length){const el=cardHTML(pile[pile.length-1],"foundation"+i,pile.length-1);el.style.top="0";target.append(el);}else target.textContent=SUITS[i];
@@ -90,7 +108,16 @@
     });
     state.tableau.forEach((pile,col)=>{
       const column=document.createElement("div");column.className="column";column.dataset.column=col;column.tabIndex=0;column.setAttribute("role","button");column.setAttribute("aria-label","Tableau column "+(col+1));column.addEventListener("click",()=>onColumnClick(col));column.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onColumnClick(col);}});column.addEventListener("dragover",e=>e.preventDefault());column.addEventListener("drop",e=>{e.preventDefault();moveToColumn(selected,col);});
-      pile.forEach((card,index)=>{const el=cardHTML(card,"tableau"+col,index);el.style.top=(card.faceUp?index*27:index*19)+"px";column.append(el);});
+      let faceDownSteps=0,faceUpSteps=0;
+      pile.forEach((card,index)=>{
+        const el=cardHTML(card,"tableau"+col,index);
+        const verticalSteps=faceDownSteps*0.22+faceUpSteps*0.31;
+        el.style.top="calc(var(--card-w) * "+verticalSteps.toFixed(3)+")";
+        el.style.left="0";el.style.zIndex=String(index+1);
+        column.append(el);
+        if(index<pile.length-1){if(card.faceUp)faceUpSteps++;else faceDownSteps++;}
+      });
+      column.style.minHeight="calc(var(--card-h) + var(--card-w) * "+(faceDownSteps*0.22+faceUpSteps*0.31).toFixed(3)+")";
       $("tableau").append(column);
     });
     $("stock").onclick=drawStock;$("stock").onkeydown=e=>{if(e.key==="Enter"||e.key===" ")drawStock();};
@@ -98,6 +125,21 @@
   }
   function getPile(location){if(location==="waste")return state.waste;if(location.startsWith("tableau"))return state.tableau[Number(location.slice(7))];if(location.startsWith("foundation"))return state.foundations[Number(location.slice(10))];return null;}
   function getRun(source){const pile=getPile(source.location);if(!pile)return [];return pile.slice(source.index);}
+  function doubleActivateCard(location,index,cardId){
+    if(!autoFoundation||paused||location.startsWith("foundation"))return;
+    const pile=getPile(location);
+    if(!pile)return;
+    const currentIndex=pile.findIndex(card=>card.id===cardId);
+    if(currentIndex<0||!pile[currentIndex].faceUp||!validSource({location,index:currentIndex}))return;
+    const card=pile[currentIndex];
+    const foundationIndex=state.foundations.findIndex(p=>p.length?p[p.length-1].suit===card.suit&&p[p.length-1].rank+1===card.rank:card.rank===1);
+    if(foundationIndex>=0)moveToFoundation({location,index:currentIndex},foundationIndex);
+    else setStatus("This card is not yet eligible for a foundation.");
+  }
+  function clearSelectionVisuals(){
+    document.querySelectorAll(".card.selected").forEach(el=>el.classList.remove("selected"));
+    document.querySelectorAll(".legal-target").forEach(el=>el.classList.remove("legal-target"));
+  }
   function removeSource(source){
     const pile=getPile(source.location);if(!pile)return null;
     const removed=pile.splice(source.index);
@@ -105,7 +147,20 @@
     return removed;
   }
   function canPlaceOnTableau(card,pile){if(!pile.length)return card.rank===13;const top=pile[pile.length-1];return top.faceUp&&top.rank===card.rank+1&&cardColor(top)!==cardColor(card);}
-  function validSource(source){if(!source)return false;const pile=getPile(source.location);if(!pile||source.index<0||source.index>=pile.length)return false;if(source.location==="waste"&&source.index!==pile.length-1)return false;if(source.location.startsWith("foundation")&&source.index!==pile.length-1)return false;if(source.location.startsWith("tableau")){for(let i=source.index;i<pile.length;i++)if(!pile[i].faceUp)return false;}return true;}
+  function validSource(source){
+    if(!source||!Number.isInteger(source.index))return false;
+    const pile=getPile(source.location);
+    if(!pile||source.index<0||source.index>=pile.length)return false;
+    if(source.location==="waste"&&source.index!==pile.length-1)return false;
+    if(source.location.startsWith("foundation")&&source.index!==pile.length-1)return false;
+    if(source.location.startsWith("tableau")){
+      for(let i=source.index;i<pile.length;i++){
+        if(!pile[i].faceUp)return false;
+        if(i>source.index&&(pile[i-1].rank!==pile[i].rank+1||cardColor(pile[i-1])===cardColor(pile[i])))return false;
+      }
+    }
+    return true;
+  }
   function moveToColumn(source,col){
     if(paused||!Number.isInteger(col)||col<0||col>=state.tableau.length||!validSource(source))return false;
     const run=getRun(source),dest=state.tableau[col];if(!run.length||!dest||!canPlaceOnTableau(run[0],dest))return false;
@@ -119,21 +174,30 @@
   }
   function onCardClick(location,index){
     if(paused)return;
-    const source={location,index};if(selected){
-      if(selected.location===location&&selected.index===index){selected=null;render();return;}
+    const source={location,index};
+    if(selected){
+      if(selected.location===location&&selected.index===index){selected=null;clearSelectionVisuals();setStatus("Selection cleared.");return;}
       if(location.startsWith("tableau")&&moveToColumn(selected,Number(location.slice(7))))return;
       if(location.startsWith("foundation")&&moveToFoundation(selected,Number(location.slice(10))))return;
     }
-    const pile=getPile(location);if(!pile||!pile[index].faceUp){if(location.startsWith("tableau")){onColumnClick(Number(location.slice(7)));}return;}
+    const pile=getPile(location);
+    if(!pile||!pile[index]||!pile[index].faceUp){
+      if(location.startsWith("tableau")){selected=null;clearSelectionVisuals();onColumnClick(Number(location.slice(7)));}
+      return;
+    }
     if(location.startsWith("foundation"))return;
-    selected=source;render();const el=document.querySelector('[data-location="'+location+'"][data-index="'+index+'"]');if(el)el.classList.add("selected");
-    state.tableau.forEach((pile,col)=>{if(moveAllowedForHint(source,col))$('[data-column="'+col+'"]').classList.add("legal-target");});
-    if(getRun(source).length===1)state.foundations.forEach((pile,i)=>{const card=getRun(source)[0];if(pile.length?pile[pile.length-1].suit===card.suit&&pile[pile.length-1].rank+1===card.rank:card.rank===1)$('[data-foundation="'+i+'"]').classList.add("legal-target");});
-    setStatus("Choose a highlighted column or foundation. Double-click a card to move it to a foundation when eligible.");
+    clearSelectionVisuals();selected=source;
+    const el=document.querySelector('[data-location="'+location+'"][data-index="'+index+'"]');if(el)el.classList.add("selected");
+    state.tableau.forEach((column,col)=>{if(moveAllowedForHint(source,col)){const target=document.querySelector('[data-column="'+col+'"]');if(target)target.classList.add("legal-target");}});
+    if(getRun(source).length===1)state.foundations.forEach((foundation,i)=>{
+      const card=getRun(source)[0],legal=foundation.length?foundation[foundation.length-1].suit===card.suit&&foundation[foundation.length-1].rank+1===card.rank:card.rank===1;
+      if(legal){const target=document.querySelector('[data-foundation="'+i+'"]');if(target)target.classList.add("legal-target");}
+    });
+    setStatus("Choose a highlighted column or foundation. Double-tap or double-click an eligible card to move it to a foundation.");
   }
   function onColumnClick(col){
     if(paused)return;
-    if(selected){if(moveToColumn(selected,col))return;}
+    if(selected){if(moveToColumn(selected,col))return;return;}
     const pile=state.tableau[col];if(pile.length&&!pile[pile.length-1].faceUp){snapshot();pile[pile.length-1].faceUp=true;moves++;score+=5;render();playSound("draw");setStatus("A hidden card has been turned over.");startClock();autoCompleteIfReady();}
   }
   function onFoundationClick(index){if(paused)return;if(selected){if(moveToFoundation(selected,index))return;setStatus("Only the next card of a suit can be placed here.");return;}const wasteTop=state.waste.length-1;if(wasteTop>=0&&moveToFoundation({location:"waste",index:wasteTop},index))return;setStatus("Only the next card of a suit can be placed here.");}
@@ -141,7 +205,7 @@
     if(paused)return;
     clearHint();selected=null;
     if(state.stock.length){snapshot();const count=Math.min(drawMode,state.stock.length);for(let i=0;i<count;i++){const card=state.stock.pop();card.faceUp=true;state.waste.push(card);}moves++;render();playSound("draw");setStatus(count===1?"One card drawn. Play it to a column or foundation.":count+" cards drawn. Play the top waste card.");startClock();}
-    else if(state.waste.length){snapshot();state.stock=state.waste.reverse().map(c=>({...c,faceUp:false}));state.waste=[];moves++;render();playSound("shuffle");setStatus("Stock recycled. Draw again when ready.");startClock();}
+    else if(state.waste.length){snapshot();state.stock=state.waste.map(c=>({...c,faceUp:false}));state.waste=[];moves++;render();playSound("shuffle");setStatus("Stock recycled. Draw again when ready.");startClock();}
   }
   function undo(){if(!history.length)return;const prev=history.pop();state=prev.state;moves=prev.moves;score=prev.score;selected=null;clearHint();render();setStatus("Last move undone.");}
   function legalMoves(){
@@ -155,9 +219,9 @@
     if(state.stock.length||state.waste.length)return [{source:null,target:"stock"}];
     return [];
   }
-  function moveAllowedForHint(s,col){const run=getRun(s),dest=state.tableau[col];return run.length>0&&!(s.location==="tableau"+col)&&canPlaceOnTableau(run[0],dest);}
+  function moveAllowedForHint(s,col){const run=getRun(s),dest=state.tableau[col];return validSource(s)&&run.length>0&&!(s.location==="tableau"+col)&&canPlaceOnTableau(run[0],dest);}
   function clearHint(){if(hintTimer)clearTimeout(hintTimer);document.querySelectorAll(".hinted").forEach(el=>el.classList.remove("hinted"));}
-  function hint(){if(!hintsEnabled||paused)return;clearHint();const options=legalMoves();if(!options.length){setStatus("No available moves. Try undo or start a new game.");return;}const move=options[0];if(move.source){const el=document.querySelector('[data-location="'+move.source.location+'"][data-index="'+move.source.index+'"]');if(el)el.classList.add("hinted");}else $("stock").classList.add("hinted");const target=move.target==="stock"?$("stock"):move.target.startsWith("foundation")?document.querySelector('[data-foundation="'+move.target.slice(10)+'"]'):$('[data-column="'+move.target.slice(7)+'"]');if(target)target.classList.add("hinted");setStatus(move.target==="stock"?"Try drawing the next card.":"A possible move is highlighted.");hintTimer=setTimeout(clearHint,2200);}
+  function hint(){if(!hintsEnabled||paused)return;clearHint();const options=legalMoves();if(!options.length){setStatus("No available moves. Try undo or start a new game.");return;}const move=options[0];if(move.source){const el=document.querySelector('[data-location="'+move.source.location+'"][data-index="'+move.source.index+'"]');if(el)el.classList.add("hinted");}else $("stock").classList.add("hinted");const target=move.target==="stock"?$("stock"):move.target.startsWith("foundation")?document.querySelector('[data-foundation="'+move.target.slice(10)+'"]'):document.querySelector('[data-column="'+move.target.slice(7)+'"]');if(target)target.classList.add("hinted");setStatus(move.target==="stock"?"Try drawing the next card.":"A possible move is highlighted.");hintTimer=setTimeout(clearHint,2200);}
   function checkWin(){if(state.foundations.every(p=>p.length===13)){stopClock();$("win-summary").textContent="Completed in "+formatTime()+" with "+moves+" moves and a score of "+score+"."; $("win-dialog").showModal();}}
   let autoCompleting=false;
   function autoCompleteIfReady(){
