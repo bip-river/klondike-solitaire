@@ -27,12 +27,51 @@
   function saveGame(){
     try{localStorage.setItem(STORAGE_KEY,JSON.stringify({state,history,moves,score,seconds,drawMode,hintsEnabled,autoFoundation,autoFinish,paused,preferences}));}catch(error){setStatus("Browser storage is unavailable; this game may not be saved.");}
   }
+  function validGameState(candidate){
+    if(!candidate||!Array.isArray(candidate.stock)||!Array.isArray(candidate.waste)||!Array.isArray(candidate.foundations)||candidate.foundations.length!==4||!Array.isArray(candidate.tableau)||candidate.tableau.length!==7)return false;
+    if(!candidate.foundations.every(Array.isArray)||!candidate.tableau.every(Array.isArray))return false;
+    const expected=new Set(SUITS.flatMap(suit=>Array.from({length:13},(_,i)=>suit+(i+1))));
+    const cards=[...candidate.stock,...candidate.waste,...candidate.foundations.flat(),...candidate.tableau.flat()];
+    if(cards.length!==52)return false;
+    const seen=new Set();
+    for(const card of cards){
+      if(!card||!SUITS.includes(card.suit)||!Number.isInteger(card.rank)||card.rank<1||card.rank>13||typeof card.faceUp!=="boolean"||card.id!==card.suit+card.rank||!expected.has(card.id)||seen.has(card.id))return false;
+      seen.add(card.id);
+    }
+    if(seen.size!==52||candidate.stock.some(card=>card.faceUp)||candidate.waste.some(card=>!card.faceUp)||candidate.foundations.flat().some(card=>!card.faceUp))return false;
+    for(const foundation of candidate.foundations){
+      for(let i=0;i<foundation.length;i++)if(foundation[i].rank!==i+1||(i&&foundation[i].suit!==foundation[0].suit))return false;
+    }
+    for(const pile of candidate.tableau){
+      let faceUpStarted=false;
+      for(let i=0;i<pile.length;i++){
+        const card=pile[i];
+        if(card.faceUp)faceUpStarted=true;else if(faceUpStarted)return false;
+        if(i&&pile[i-1].faceUp&&card.faceUp&&(pile[i-1].rank!==card.rank+1||cardColor(pile[i-1])===cardColor(card)))return false;
+      }
+    }
+    return true;
+  }
   function restoreGame(){
     try{
       const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"null");
-      if(!saved||!saved.state||!Array.isArray(saved.state.stock)||!Array.isArray(saved.state.waste)||!Array.isArray(saved.state.tableau)||saved.state.tableau.length!==7||!Array.isArray(saved.state.foundations)||saved.state.foundations.length!==4)return false;
-      state=saved.state;history=Array.isArray(saved.history)?saved.history:[];moves=Number(saved.moves)||0;score=Number(saved.score)||0;seconds=Number(saved.seconds)||0;drawMode=saved.drawMode===3?3:1;hintsEnabled=saved.hintsEnabled!==false;autoFoundation=saved.autoFoundation!==false;autoFinish=saved.autoFinish!==false;paused=!!saved.paused;
-      if(saved.preferences)preferences={...preferences,...saved.preferences};
+      if(!saved||!validGameState(saved.state))return false;
+      state=saved.state;
+      history=Array.isArray(saved.history)?saved.history.filter(entry=>entry&&validGameState(entry.state)&&Number.isFinite(Number(entry.moves))&&Number(entry.moves)>=0&&Number.isFinite(Number(entry.score))).map(entry=>({state:entry.state,moves:Number(entry.moves),score:Number(entry.score)})):[];
+      moves=Number.isFinite(Number(saved.moves))&&Number(saved.moves)>=0?Number(saved.moves):0;
+      score=Number.isFinite(Number(saved.score))?Number(saved.score):0;
+      seconds=Number.isFinite(Number(saved.seconds))&&Number(saved.seconds)>=0?Number(saved.seconds):0;
+      drawMode=saved.drawMode===3?3:1;hintsEnabled=saved.hintsEnabled!==false;autoFoundation=saved.autoFoundation!==false;autoFinish=saved.autoFinish!==false;paused=!!saved.paused;
+      const prefs=saved.preferences||{};
+      const speed=Number(prefs.animationSpeed);
+      const volume=Number(prefs.soundVolume);
+      preferences={
+        textSize:prefs.textSize==="large"?"large":"normal",
+        highContrast:prefs.highContrast===true,
+        animationSpeed:[0,1,1.5].includes(speed)?speed:1,
+        soundEnabled:prefs.soundEnabled!==false,
+        soundVolume:Number.isFinite(volume)?Math.max(0,Math.min(100,volume)):35
+      };
       return true;
     }catch(error){return false;}
   }
@@ -238,7 +277,7 @@
     autoCompleting=false;
     if(moved){render();playSound("foundation");setStatus("The remaining available foundation moves were completed automatically.");checkWin();}
   }
-  function newGame(mode=drawMode){stopClock();drawMode=Number(mode)===3?3:1;paused=false;state=freshState();history=[];moves=0;score=0;seconds=0;selected=null;clearHint();render();$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("auto-finish").checked=autoFinish;$("new-game").querySelector("span").textContent="New game";$("status").textContent="New "+(drawMode===1?"Draw One":"Draw Three")+" game dealt. Select the stock to draw.";$("mode-label").textContent=drawMode===1?"DRAW ONE":"DRAW THREE";playSound("deal");startClock();}
+  function newGame(mode=drawMode){stopClock();drawMode=Number(mode)===3?3:1;paused=false;lastTouchTap=null;suppressCardClickId=null;suppressCardClickUntil=0;state=freshState();history=[];moves=0;score=0;seconds=0;selected=null;clearHint();render();$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("auto-finish").checked=autoFinish;$("new-game").querySelector("span").textContent="New game";$("status").textContent="New "+(drawMode===1?"Draw One":"Draw Three")+" game dealt. Select the stock to draw.";$("mode-label").textContent=drawMode===1?"DRAW ONE":"DRAW THREE";playSound("deal");startClock();}
   $("open-settings").addEventListener("click",()=>{ $("text-size").value=preferences.textSize;$("high-contrast").checked=preferences.highContrast;$("animation-speed").value=String(preferences.animationSpeed);$("sound-enabled").checked=preferences.soundEnabled;$("sound-volume").value=String(preferences.soundVolume);$("settings-dialog").showModal();});
   $("save-settings").addEventListener("click",()=>{preferences={textSize:$("text-size").value,highContrast:$("high-contrast").checked,animationSpeed:Number($("animation-speed").value),soundEnabled:$("sound-enabled").checked,soundVolume:Number($("sound-volume").value)};applyPreferences();$("settings-dialog").close();saveGame();setStatus("Settings saved on this device.");});
   $("cancel-settings").addEventListener("click",()=>$("settings-dialog").close());
