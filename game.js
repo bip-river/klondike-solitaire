@@ -64,16 +64,22 @@
   function canPlaceOnTableau(card,pile){if(!pile.length)return card.rank===13;const top=pile[pile.length-1];return top.faceUp&&top.rank===card.rank+1&&cardColor(top)!==cardColor(card);}
   function validSource(source){if(!source)return false;const pile=getPile(source.location);if(!pile||source.index<0||source.index>=pile.length)return false;if(source.location==="waste"&&source.index!==pile.length-1)return false;if(source.location.startsWith("foundation")&&source.index!==pile.length-1)return false;if(source.location.startsWith("tableau")){for(let i=source.index;i<pile.length;i++)if(!pile[i].faceUp)return false;}return true;}
   function moveToColumn(source,col){
-    if(!validSource(source))return false;const run=getRun(source),dest=state.tableau[col];if(!run.length||!canPlaceOnTableau(run[0],dest))return false;
+    if(!Number.isInteger(col)||col<0||col>=state.tableau.length||!validSource(source))return false;
+    const run=getRun(source),dest=state.tableau[col];if(!run.length||!dest||!canPlaceOnTableau(run[0],dest))return false;
     if(source.location==="tableau"+col)return false;
     snapshot();const cards=removeSource(source);dest.push(...cards);moves++;if(source.location.startsWith("foundation"))score=Math.max(0,score-15);selected=null;clearHint();render();setStatus("Good move. Keep alternating colors as you build down.");startClock();return true;
   }
   function moveToFoundation(source,index){
-    if(!validSource(source))return false;const run=getRun(source);if(run.length!==1)return false;const card=run[0],dest=state.foundations[index];if(dest.length?dest[dest.length-1].suit!==card.suit||dest[dest.length-1].rank+1!==card.rank:card.rank!==1)return false;
+    if(!Number.isInteger(index)||index<0||index>=state.foundations.length||!validSource(source))return false;
+    const run=getRun(source);if(run.length!==1)return false;const card=run[0],dest=state.foundations[index];if(dest.length?dest[dest.length-1].suit!==card.suit||dest[dest.length-1].rank+1!==card.rank:card.rank!==1)return false;
     snapshot();removeSource(source);dest.push(card);moves++;score+=10;selected=null;clearHint();render();setStatus("Card moved to its foundation.");startClock();checkWin();return true;
   }
   function onCardClick(location,index){
-    const source={location,index};if(selected){if(selected.location===location&&selected.index===index){selected=null;render();return;}if(moveToColumn(selected,Number(location.slice(7))))return;if(location.startsWith("foundation")&&moveToFoundation(selected,Number(location.slice(10))))return;}
+    const source={location,index};if(selected){
+      if(selected.location===location&&selected.index===index){selected=null;render();return;}
+      if(location.startsWith("tableau")&&moveToColumn(selected,Number(location.slice(7))))return;
+      if(location.startsWith("foundation")&&moveToFoundation(selected,Number(location.slice(10))))return;
+    }
     const pile=getPile(location);if(!pile||!pile[index].faceUp){if(location.startsWith("tableau")){onColumnClick(Number(location.slice(7)));}return;}
     if(location.startsWith("foundation"))return;
     selected=source;render();const el=document.querySelector('[data-location="'+location+'"][data-index="'+index+'"]');if(el)el.classList.add("selected");setStatus("Choose a destination column, or move the card to a foundation.");
