@@ -106,18 +106,19 @@
     if(card.faceUp){el.innerHTML='<span class="corner">'+RANKS[card.rank]+'<br>'+card.suit+'</span><span class="suit-center">'+card.suit+'</span><span class="corner bottom">'+RANKS[card.rank]+'<br>'+card.suit+'</span>';}
     el.addEventListener("click",e=>{
       e.stopPropagation();
+      const canDoubleActivate=card.faceUp&&!location.startsWith("foundation");
       const now=Date.now();
-      if(card.faceUp&&lastCardTap&&lastCardTap.cardId===card.id&&now-lastCardTap.at<=450){
+      if(canDoubleActivate&&lastCardTap&&lastCardTap.cardId===card.id&&now-lastCardTap.at<=450){
         lastCardTap=null;
         doubleActivateCard(location,index,card.id);
         return;
       }
-      lastCardTap={cardId:card.id,location,index,at:now};
+      lastCardTap=canDoubleActivate?{cardId:card.id,location,index,at:now}:null;
       onCardClick(location,index);
     });
     el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onCardClick(location,index);}});
     el.draggable=card.faceUp;
-    el.addEventListener("dragstart",e=>{if(!card.faceUp){e.preventDefault();return;}selected={location,index};e.dataTransfer.setData("text/plain",card.id);e.dataTransfer.effectAllowed="move";el.classList.add("dragging");});
+    el.addEventListener("dragstart",e=>{lastCardTap=null;if(!card.faceUp){e.preventDefault();return;}selected={location,index};e.dataTransfer.setData("text/plain",card.id);e.dataTransfer.effectAllowed="move";el.classList.add("dragging");});
     el.addEventListener("dragend",()=>el.classList.remove("dragging"));
     return el;
   }
@@ -158,6 +159,7 @@
   function getPile(location){if(location==="waste")return state.waste;if(location.startsWith("tableau"))return state.tableau[Number(location.slice(7))];if(location.startsWith("foundation"))return state.foundations[Number(location.slice(10))];return null;}
   function getRun(source){const pile=getPile(source.location);if(!pile)return [];return pile.slice(source.index);}
   function doubleActivateCard(location,index,cardId){
+    lastCardTap=null;
     if(!autoFoundation||paused||location.startsWith("foundation"))return;
     const pile=getPile(location);
     if(!pile)return;
@@ -197,12 +199,12 @@
     if(paused||!Number.isInteger(col)||col<0||col>=state.tableau.length||!validSource(source))return false;
     const run=getRun(source),dest=state.tableau[col];if(!run.length||!dest||!canPlaceOnTableau(run[0],dest))return false;
     if(source.location==="tableau"+col)return false;
-    snapshot();const cards=removeSource(source);dest.push(...cards);moves++;if(source.location.startsWith("foundation"))score=Math.max(0,score-15);selected=null;clearHint();render();playSound("move");setStatus("Good move. Keep alternating colors as you build down.");startClock();autoCompleteIfReady();return true;
+    snapshot();const cards=removeSource(source);dest.push(...cards);moves++;if(source.location.startsWith("foundation"))score=Math.max(0,score-15);selected=null;lastCardTap=null;clearHint();render();playSound("move");setStatus("Good move. Keep alternating colors as you build down.");startClock();autoCompleteIfReady();return true;
   }
   function moveToFoundation(source,index){
     if(paused||!Number.isInteger(index)||index<0||index>=state.foundations.length||!validSource(source))return false;
     const run=getRun(source);if(run.length!==1)return false;const card=run[0],dest=state.foundations[index];if(dest.length?dest[dest.length-1].suit!==card.suit||dest[dest.length-1].rank+1!==card.rank:card.rank!==1)return false;
-    snapshot();removeSource(source);dest.push(card);moves++;score+=10;selected=null;clearHint();render();playSound("foundation");setStatus("Card moved to its foundation.");startClock();checkWin();autoCompleteIfReady();return true;
+    snapshot();removeSource(source);dest.push(card);moves++;score+=10;selected=null;lastCardTap=null;clearHint();render();playSound("foundation");setStatus("Card moved to its foundation.");startClock();checkWin();autoCompleteIfReady();return true;
   }
   function onCardClick(location,index){
     if(paused)return;
@@ -228,18 +230,20 @@
     setStatus("Choose a highlighted column or foundation. Double-tap or double-click an eligible card to move it to a foundation.");
   }
   function onColumnClick(col){
+    lastCardTap=null;
     if(paused)return;
     if(selected){if(moveToColumn(selected,col))return;return;}
     const pile=state.tableau[col];if(pile.length&&!pile[pile.length-1].faceUp){snapshot();pile[pile.length-1].faceUp=true;moves++;score+=5;render();playSound("draw");setStatus("A hidden card has been turned over.");startClock();autoCompleteIfReady();}
   }
-  function onFoundationClick(index){if(paused)return;if(selected){if(moveToFoundation(selected,index))return;setStatus("Only the next card of a suit can be placed here.");return;}const wasteTop=state.waste.length-1;if(wasteTop>=0&&moveToFoundation({location:"waste",index:wasteTop},index))return;setStatus("Only the next card of a suit can be placed here.");}
+  function onFoundationClick(index){lastCardTap=null;if(paused)return;if(selected){if(moveToFoundation(selected,index))return;setStatus("Only the next card of a suit can be placed here.");return;}const wasteTop=state.waste.length-1;if(wasteTop>=0&&moveToFoundation({location:"waste",index:wasteTop},index))return;setStatus("Only the next card of a suit can be placed here.");}
   function drawStock(){
+    lastCardTap=null;
     if(paused)return;
     clearHint();selected=null;
     if(state.stock.length){snapshot();const count=Math.min(drawMode,state.stock.length);for(let i=0;i<count;i++){const card=state.stock.pop();card.faceUp=true;state.waste.push(card);}moves++;render();playSound("draw");setStatus(count===1?"One card drawn. Play it to a column or foundation.":count+" cards drawn. Play the top waste card.");startClock();}
     else if(state.waste.length){snapshot();state.stock=state.waste.map(c=>({...c,faceUp:false}));state.waste=[];moves++;render();playSound("shuffle");setStatus("Stock recycled. Draw again when ready.");startClock();}
   }
-  function undo(){if(!history.length)return;const prev=history.pop();state=prev.state;moves=prev.moves;score=prev.score;selected=null;clearHint();render();setStatus("Last move undone.");}
+  function undo(){lastCardTap=null;if(!history.length)return;const prev=history.pop();state=prev.state;moves=prev.moves;score=prev.score;selected=null;clearHint();render();setStatus("Last move undone.");}
   function legalMoves(){
     const found=[];
     const sources=[{location:"waste",index:state.waste.length-1},...state.tableau.map((p,i)=>({location:"tableau"+i,index:p.length-1}))];
@@ -253,7 +257,7 @@
   }
   function moveAllowedForHint(s,col){const run=getRun(s),dest=state.tableau[col];return validSource(s)&&run.length>0&&!(s.location==="tableau"+col)&&canPlaceOnTableau(run[0],dest);}
   function clearHint(){if(hintTimer)clearTimeout(hintTimer);document.querySelectorAll(".hinted").forEach(el=>el.classList.remove("hinted"));}
-  function hint(){if(!hintsEnabled||paused)return;clearHint();const options=legalMoves();if(!options.length){setStatus("No available moves. Try undo or start a new game.");return;}const move=options[0];if(move.source){const el=document.querySelector('[data-location="'+move.source.location+'"][data-index="'+move.source.index+'"]');if(el)el.classList.add("hinted");}else $("stock").classList.add("hinted");const target=move.target==="stock"?$("stock"):move.target.startsWith("foundation")?document.querySelector('[data-foundation="'+move.target.slice(10)+'"]'):document.querySelector('[data-column="'+move.target.slice(7)+'"]');if(target)target.classList.add("hinted");setStatus(move.target==="stock"?"Try drawing the next card.":"A possible move is highlighted.");hintTimer=setTimeout(clearHint,2200);}
+  function hint(){lastCardTap=null;if(!hintsEnabled||paused)return;clearHint();const options=legalMoves();if(!options.length){setStatus("No available moves. Try undo or start a new game.");return;}const move=options[0];if(move.source){const el=document.querySelector('[data-location="'+move.source.location+'"][data-index="'+move.source.index+'"]');if(el)el.classList.add("hinted");}else $("stock").classList.add("hinted");const target=move.target==="stock"?$("stock"):move.target.startsWith("foundation")?document.querySelector('[data-foundation="'+move.target.slice(10)+'"]'):document.querySelector('[data-column="'+move.target.slice(7)+'"]');if(target)target.classList.add("hinted");setStatus(move.target==="stock"?"Try drawing the next card.":"A possible move is highlighted.");hintTimer=setTimeout(clearHint,2200);}
   function checkWin(){if(state.foundations.every(p=>p.length===13)){stopClock();$("win-summary").textContent="Completed in "+formatTime()+" with "+moves+" moves and a score of "+score+"."; $("win-dialog").showModal();}}
   let autoCompleting=false;
   function autoCompleteIfReady(){
