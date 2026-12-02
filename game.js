@@ -6,6 +6,9 @@
   const $ = id => document.getElementById(id);
   let state, history = [], moves = 0, score = 0, seconds = 0, clock = null, selected = null, hintTimer = null;
   let drawMode = 1, hintsEnabled = true, autoFoundation = true, paused = false;
+  const STORAGE_KEY="heritage-klondike-save-v1";
+  let preferences={textSize:"normal",highContrast:false,animationSpeed:1,soundEnabled:true,soundVolume:35};
+  let audioContext=null;
   const clone = value => JSON.parse(JSON.stringify(value));
   const makeDeck = () => {
     const deck = [];
@@ -20,9 +23,38 @@
   }
   function snapshot(){history.push({state:clone(state),moves,score});if(history.length>250)history.shift();}
   function setStatus(message){$("status").textContent=message;}
+  function saveGame(){
+    try{localStorage.setItem(STORAGE_KEY,JSON.stringify({state,history,moves,score,seconds,drawMode,hintsEnabled,autoFoundation,paused,preferences}));}catch(error){setStatus("Browser storage is unavailable; this game may not be saved.");}
+  }
+  function restoreGame(){
+    try{
+      const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"null");
+      if(!saved||!saved.state||!Array.isArray(saved.state.stock)||!Array.isArray(saved.state.waste)||!Array.isArray(saved.state.tableau)||saved.state.tableau.length!==7||!Array.isArray(saved.state.foundations)||saved.state.foundations.length!==4)return false;
+      state=saved.state;history=Array.isArray(saved.history)?saved.history:[];moves=Number(saved.moves)||0;score=Number(saved.score)||0;seconds=Number(saved.seconds)||0;drawMode=saved.drawMode===3?3:1;hintsEnabled=saved.hintsEnabled!==false;autoFoundation=saved.autoFoundation!==false;paused=!!saved.paused;
+      if(saved.preferences)preferences={...preferences,...saved.preferences};
+      return true;
+    }catch(error){return false;}
+  }
+  function applyPreferences(){
+    document.body.classList.toggle("large-text",preferences.textSize==="large");
+    document.body.classList.toggle("high-contrast",!!preferences.highContrast);
+    document.documentElement.style.setProperty("--motion-scale",String(preferences.animationSpeed));
+  }
+  function playSound(kind="move"){
+    if(!preferences.soundEnabled||preferences.soundVolume<=0)return;
+    try{
+      const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
+      audioContext=audioContext||new Audio();if(audioContext.state==="suspended")audioContext.resume();
+      const oscillator=audioContext.createOscillator(),gain=audioContext.createGain(),now=audioContext.currentTime;
+      const tones={deal:520,draw:440,move:620,foundation:780,shuffle:330};
+      oscillator.type="sine";oscillator.frequency.setValueAtTime(tones[kind]||620,now);
+      gain.gain.setValueAtTime((preferences.soundVolume/100)*0.045,now);gain.gain.exponentialRampToValueAtTime(0.001,now+0.075);
+      oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(now);oscillator.stop(now+0.08);
+    }catch(error){}
+  }
   function formatTime(){return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");}
   function updateStats(){$("moves").textContent=moves;$("score").textContent=score;$("timer").textContent=formatTime();$("undo").disabled=!history.length;$("hint").disabled=!hintsEnabled;$("pause").innerHTML=paused?'▶ <span>Resume</span>':'Ⅱ <span>Pause</span>';}
-  function startClock(){if(!clock&&!paused)clock=setInterval(()=>{seconds++;$("timer").textContent=formatTime();},1000);}
+  function startClock(){if(!clock&&!paused)clock=setInterval(()=>{seconds++;$("timer").textContent=formatTime();if(seconds%5===0)saveGame();},1000);}
   function stopClock(){if(clock){clearInterval(clock);clock=null;}}
   function cardColor(card){return RED.has(card.suit)?"red":"black";}
   function cardHTML(card,location,index){
@@ -60,7 +92,7 @@
       $("tableau").append(column);
     });
     $("stock").onclick=drawStock;$("stock").onkeydown=e=>{if(e.key==="Enter"||e.key===" ")drawStock();};
-    updateStats();
+    updateStats();saveGame();
   }
   function getPile(location){if(location==="waste")return state.waste;if(location.startsWith("tableau"))return state.tableau[Number(location.slice(7))];if(location.startsWith("foundation"))return state.foundations[Number(location.slice(10))];return null;}
   function getRun(source){const pile=getPile(source.location);if(!pile)return [];return pile.slice(source.index);}
@@ -76,12 +108,12 @@
     if(paused||!Number.isInteger(col)||col<0||col>=state.tableau.length||!validSource(source))return false;
     const run=getRun(source),dest=state.tableau[col];if(!run.length||!dest||!canPlaceOnTableau(run[0],dest))return false;
     if(source.location==="tableau"+col)return false;
-    snapshot();const cards=removeSource(source);dest.push(...cards);moves++;if(source.location.startsWith("foundation"))score=Math.max(0,score-15);selected=null;clearHint();render();setStatus("Good move. Keep alternating colors as you build down.");startClock();return true;
+    snapshot();const cards=removeSource(source);dest.push(...cards);moves++;if(source.location.startsWith("foundation"))score=Math.max(0,score-15);selected=null;clearHint();render();playSound("move");setStatus("Good move. Keep alternating colors as you build down.");startClock();return true;
   }
   function moveToFoundation(source,index){
     if(paused||!Number.isInteger(index)||index<0||index>=state.foundations.length||!validSource(source))return false;
     const run=getRun(source);if(run.length!==1)return false;const card=run[0],dest=state.foundations[index];if(dest.length?dest[dest.length-1].suit!==card.suit||dest[dest.length-1].rank+1!==card.rank:card.rank!==1)return false;
-    snapshot();removeSource(source);dest.push(card);moves++;score+=10;selected=null;clearHint();render();setStatus("Card moved to its foundation.");startClock();checkWin();return true;
+    snapshot();removeSource(source);dest.push(card);moves++;score+=10;selected=null;clearHint();render();playSound("foundation");setStatus("Card moved to its foundation.");startClock();checkWin();return true;
   }
   function onCardClick(location,index){
     if(paused)return;
@@ -106,7 +138,7 @@
   function drawStock(){
     if(paused)return;
     clearHint();selected=null;
-    if(state.stock.length){snapshot();const count=Math.min(drawMode,state.stock.length);for(let i=0;i<count;i++){const card=state.stock.pop();card.faceUp=true;state.waste.push(card);}moves++;render();setStatus(count===1?"One card drawn. Play it to a column or foundation.":count+" cards drawn. Play the top waste card.");startClock();}
+    if(state.stock.length){snapshot();const count=Math.min(drawMode,state.stock.length);for(let i=0;i<count;i++){const card=state.stock.pop();card.faceUp=true;state.waste.push(card);}moves++;render();playSound("draw");setStatus(count===1?"One card drawn. Play it to a column or foundation.":count+" cards drawn. Play the top waste card.");startClock();}
     else if(state.waste.length){snapshot();state.stock=state.waste.reverse().map(c=>({...c,faceUp:false}));state.waste=[];moves++;render();setStatus("Stock recycled. Draw again when ready.");startClock();}
   }
   function undo(){if(!history.length)return;const prev=history.pop();state=prev.state;moves=prev.moves;score=prev.score;selected=null;clearHint();render();setStatus("Last move undone.");}
@@ -125,12 +157,16 @@
   function clearHint(){if(hintTimer)clearTimeout(hintTimer);document.querySelectorAll(".hinted").forEach(el=>el.classList.remove("hinted"));}
   function hint(){if(!hintsEnabled||paused)return;clearHint();const options=legalMoves();if(!options.length){setStatus("No available moves. Try undo or start a new game.");return;}const move=options[0];if(move.source){const el=document.querySelector('[data-location="'+move.source.location+'"][data-index="'+move.source.index+'"]');if(el)el.classList.add("hinted");}else $("stock").classList.add("hinted");const target=move.target==="stock"?$("stock"):move.target.startsWith("foundation")?document.querySelector('[data-foundation="'+move.target.slice(10)+'"]'):$('[data-column="'+move.target.slice(7)+'"]');if(target)target.classList.add("hinted");setStatus(move.target==="stock"?"Try drawing the next card.":"A possible move is highlighted.");hintTimer=setTimeout(clearHint,2200);}
   function checkWin(){if(state.foundations.every(p=>p.length===13)){stopClock();$("win-summary").textContent="Completed in "+formatTime()+" with "+moves+" moves and a score of "+score+"."; $("win-dialog").showModal();}}
-  function newGame(mode=drawMode){stopClock();drawMode=Number(mode)===3?3:1;paused=false;state=freshState();history=[];moves=0;score=0;seconds=0;selected=null;clearHint();render();$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("new-game").querySelector("span").textContent="New game";$("status").textContent="New "+(drawMode===1?"Draw One":"Draw Three")+" game dealt. Select the stock to draw.";startClock();}
+  function newGame(mode=drawMode){stopClock();drawMode=Number(mode)===3?3:1;paused=false;state=freshState();history=[];moves=0;score=0;seconds=0;selected=null;clearHint();render();$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("new-game").querySelector("span").textContent="New game";$("status").textContent="New "+(drawMode===1?"Draw One":"Draw Three")+" game dealt. Select the stock to draw.";playSound("deal");startClock();}
+  $("open-settings").addEventListener("click",()=>{ $("text-size").value=preferences.textSize;$("high-contrast").checked=preferences.highContrast;$("animation-speed").value=String(preferences.animationSpeed);$("sound-enabled").checked=preferences.soundEnabled;$("sound-volume").value=String(preferences.soundVolume);$("settings-dialog").showModal();});
+  $("save-settings").addEventListener("click",()=>{preferences={textSize:$("text-size").value,highContrast:$("high-contrast").checked,animationSpeed:Number($("animation-speed").value),soundEnabled:$("sound-enabled").checked,soundVolume:Number($("sound-volume").value)};applyPreferences();$("settings-dialog").close();saveGame();setStatus("Settings saved on this device.");});
+  $("cancel-settings").addEventListener("click",()=>$("settings-dialog").close());
   $("new-game").addEventListener("click",()=>{$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("new-game-dialog").showModal();});
   $("start-new-game").addEventListener("click",()=>{drawMode=Number($("draw-mode").value)===3?3:1;hintsEnabled=$("hints-enabled").checked;autoFoundation=$("auto-foundation").checked;$("new-game-dialog").close();newGame(drawMode);});
   $("cancel-new-game").addEventListener("click",()=>$("new-game-dialog").close());
   $("restart").addEventListener("click",()=>newGame(drawMode));$("undo").addEventListener("click",undo);$("hint").addEventListener("click",hint);
   $("pause").addEventListener("click",()=>{paused=!paused;if(paused){stopClock();selected=null;clearHint();setStatus("Game paused. Select Resume when you are ready.");}else{startClock();setStatus("Game resumed.");}render();});
   $("play-again").addEventListener("click",()=>{$("win-dialog").close();newGame(drawMode);});
-  state=freshState();render();startClock();
+  const restored=restoreGame();applyPreferences();render();if(!restored){state=freshState();render();}if(paused){stopClock();setStatus("Saved game restored in a paused state. Select Resume to continue.");}else{startClock();if(restored)setStatus("Your saved game has been restored.");}
+  window.addEventListener("pagehide",saveGame);
 })();
