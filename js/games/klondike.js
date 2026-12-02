@@ -1,0 +1,416 @@
+/*
+  Klondike rules, with no page code, so they can be tested on their own (see tests/) and so the other games
+  in the collection can sit beside them with the same shape.
+
+  A game state is plain data:
+    { stock: [...], waste: [...], foundations: [4 piles, one per suit in SUITS order], tableau: [7 piles] }
+  Each pile lists cards { suit, rank, faceUp, id } from the bottom up. Places on the table are named by
+  location strings: "waste", "foundation0".."foundation3", "tableau0".."tableau6". A source is
+  { location, index }: one card and everything lying on top of it.
+
+  Functions that change a state do so in place and assume the move was checked first. They return what
+  happened ({ type, cards, revealed, ... }) so the table can animate it, play a sound and score it.
+*/
+(function (Solitaire) {
+  "use strict";
+
+  const { SUITS, SUIT_NAMES, RANK_NAMES, topOf, cardColor, cardName, isCard, shuffledDeck, encodeCard, decodeCard } = Solitaire.cards;
+
+  const COLUMNS = 7;
+
+  // ---------------------------------------------------------------------------
+  // Dealing
+  // ---------------------------------------------------------------------------
+
+  // Seven columns of one to seven cards, the top card of each face up; the rest of the deck is the stock.
+  function deal(random) {
+    const deck = shuffledDeck(random);
+    const tableau = Array.from({ length: COLUMNS }, () => []);
+    for (let col = 0; col < COLUMNS; col++) {
+      for (let row = 0; row <= col; row++) {
+        const card = deck.pop();
+        card.faceUp = row === col;
+        tableau[col].push(card);
+      }
+    }
+    return { stock: deck, waste: [], foundations: [[], [], [], []], tableau };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Where cards may go
+  // ---------------------------------------------------------------------------
+
+  // Each foundation belongs to one suit, in SUITS order, so any foundation tap or drop can find the right pile.
+  const foundationIndex = (card) => SUITS.indexOf(card.suit);
+  const canPlaceOnFoundation = (state, card) => state.foundations[foundationIndex(card)].length === card.rank - 1;
+  const isWon = (state) => state.foundations.every((pile) => pile.length === 13);
+
+  // Build down in alternating colours; only a king starts an empty column.
+  function canPlaceOnTableau(card, pile) {
+    if (!pile.length) return card.rank === 13;
+    const top = topOf(pile);
+    return top.faceUp && top.rank === card.rank + 1 && cardColor(top) !== cardColor(card);
+  }
+
+  function getPile(state, location) {
+    if (location === "waste") return state.waste;
+    if (location.startsWith("tableau")) return state.tableau[Number(location.slice(7))] || null;
+    if (location.startsWith("foundation")) return state.foundations[Number(location.slice(10))] || null;
+    return null;
+  }
+
+  function getRun(state, source) {
+    const pile = getPile(state, source.location);
+    return pile ? pile.slice(source.index) : [];
+  }
+
+  // A card that can be picked up: the top of the waste or a foundation, or a face-up tableau card with a
+  // properly built sequence on top of it.
+  function validSource(state, source) {
+    if (!source || typeof source.location !== "string" || !Number.isInteger(source.index)) return false;
+    const pile = getPile(state, source.location);
+    if (!pile || source.index < 0 || source.index >= pile.length) return false;
+    if (source.location === "waste" && source.index !== pile.length - 1) return false;
+    if (source.location.startsWith("foundation") && source.index !== pile.length - 1) return false;
+    if (source.location.startsWith("tableau")) {
+      for (let i = source.index; i < pile.length; i++) {
+        if (!pile[i].faceUp) return false;
+        if (i > source.index && (pile[i - 1].rank !== pile[i].rank + 1 || cardColor(pile[i - 1]) === cardColor(pile[i]))) return false;
+      }
+    }
+    return true;
+  }
+
+  function canMoveToColumn(state, source, col) {
+    if (!Number.isInteger(col) || col < 0 || col >= state.tableau.length || !validSource(state, source)) return false;
+    if (source.location === "tableau" + col) return false;
+    const run = getRun(state, source);
+    return run.length > 0 && canPlaceOnTableau(run[0], state.tableau[col]);
+  }
+
+  function canMoveToFoundation(state, source) {
+    if (!validSource(state, source) || source.location.startsWith("foundation")) return false;
+    const run = getRun(state, source);
+    return run.length === 1 && canPlaceOnFoundation(state, run[0]);
+  }
+
+  const columnsFor = (state, source) => state.tableau.map((_, col) => col).filter((col) => canMoveToColumn(state, source, col));
+
+  // ---------------------------------------------------------------------------
+  // Moves (each assumes it was checked first)
+  // ---------------------------------------------------------------------------
+
+  // Lifting cards off a column turns over the hidden card they uncover.
+  function removeSource(state, source) {
+    const pile = getPile(state, source.location);
+    const cards = pile.splice(source.index);
+    const revealed = [];
+    if (source.location.startsWith("tableau") && pile.length && !topOf(pile).faceUp) {
+      topOf(pile).faceUp = true;
+      revealed.push(topOf(pile).id);
+    }
+    return { cards, revealed };
+  }
+
+  function moveToColumn(state, source, col) {
+    const fromFoundation = source.location.startsWith("foundation");
+    const { cards, revealed } = removeSource(state, source);
+    state.tableau[col].push(...cards);
+    return { type: "tableau", cards, revealed, fromFoundation };
+  }
+
+  function moveToFoundation(state, source) {
+    const { cards, revealed } = removeSource(state, source);
+    state.foundations[foundationIndex(cards[0])].push(cards[0]);
+    return { type: "foundation", cards, revealed, rank: cards[0].rank };
+  }
+
+  const canDraw = (state) => state.stock.length > 0 || state.waste.length > 0;
+
+  // Deal one or three cards to the waste; with the stock empty, turn the waste over to make a new stock.
+  function draw(state, drawCount) {
+    if (state.stock.length) {
+      const count = Math.min(drawCount, state.stock.length);
+      const drawn = [];
+      for (let i = 0; i < count; i++) {
+        const card = state.stock.pop();
+        card.faceUp = true;
+        state.waste.push(card);
+        drawn.push(card.id);
+      }
+      return { type: "draw", drawn, revealed: [] };
+    }
+    // Turning the waste pile over keeps the draw order: the first card drawn comes up first again.
+    state.stock = state.waste.reverse().map((card) => ({ ...card, faceUp: false }));
+    state.waste = [];
+    return { type: "recycle", revealed: [] };
+  }
+
+  const canTurnOver = (state, col) => state.tableau[col].length > 0 && !topOf(state.tableau[col]).faceUp;
+
+  function turnOver(state, col) {
+    const card = topOf(state.tableau[col]);
+    card.faceUp = true;
+    return { type: "turn", revealed: [card.id] };
+  }
+
+  // Standard Klondike scoring: 5 for each hidden card turned over, 10 for each card sent to a foundation,
+  // and 15 taken back (never below zero) for bringing a card down from a foundation.
+  function score(previous, result) {
+    let total = previous + 5 * result.revealed.length + (result.type === "foundation" ? 10 : 0);
+    if (result.fromFoundation) total = Math.max(0, total - 15);
+    return total;
+  }
+
+  // Where one tap sends a card: its foundation if it can go there, otherwise the one column that takes it.
+  // Returns null when there is nothing to move, { type: "choose", columns } when two or more columns with
+  // cards fit equally well, and { type: "none" } when nothing takes it.
+  function tapDestination(state, source) {
+    const run = getRun(state, source);
+    if (!run.length) return null;
+    if (run.length === 1 && canPlaceOnFoundation(state, run[0])) return { type: "foundation" };
+    const columns = columnsFor(state, source);
+    const occupied = columns.filter((col) => state.tableau[col].length);
+    if (occupied.length === 1) return { type: "tableau", col: occupied[0] };
+    if (occupied.length > 1) return { type: "choose", columns: occupied };
+    // A king that already heads its own column gains nothing by moving to another empty one.
+    const wholeColumn = source.location.startsWith("tableau") && source.index === 0;
+    if (columns.length && !wholeColumn) return { type: "tableau", col: columns[0] };
+    return { type: "none" };
+  }
+
+  // With the stock and waste empty and every card face up, the game can always be finished on the foundations.
+  const canAutoFinish = (state) =>
+    !state.stock.length && !state.waste.length && !state.tableau.some((pile) => pile.some((card) => !card.faceUp));
+
+  // The cards to send home, one at a time, sweeping the columns left to right until none can go.
+  // The caller makes each move before asking for the next.
+  function* autoFinishSources(state) {
+    let progress = true;
+    while (progress) {
+      progress = false;
+      for (let col = 0; col < state.tableau.length; col++) {
+        const pile = state.tableau[col];
+        if (!pile.length || !canPlaceOnFoundation(state, topOf(pile))) continue;
+        yield { location: "tableau" + col, index: pile.length - 1 };
+        progress = true;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hints and "no moves left": prefer moves that make progress, never suggest one that changes nothing
+  // ---------------------------------------------------------------------------
+
+  function tableauMovePriority(state, source, col, wasteTop) {
+    const destination = state.tableau[col];
+    if (source.location === "waste") return destination.length ? 60 : 40;
+    const pile = getPile(state, source.location);
+    const below = pile[source.index - 1];
+    if (!below) return destination.length ? 45 : 0; // a whole column into an empty one changes nothing
+    if (!below.faceUp) return 80; // turns over a hidden card
+    if (canPlaceOnFoundation(state, below)) return 30; // frees the card underneath for its foundation
+    if (wasteTop && canPlaceOnTableau(wasteTop, [below])) return 25; // makes room for the waste card
+    return 0; // a sideways shuffle between two equivalent cards
+  }
+
+  // Useful moves on the table as it stands (not counting the stock), best first:
+  // [{ source, target: { type: "foundation" } | { type: "tableau", col }, priority }]
+  function candidateMoves(state) {
+    const found = [];
+    const wasteTop = topOf(state.waste);
+    const sources = [];
+    if (wasteTop) sources.push({ location: "waste", index: state.waste.length - 1 });
+    state.tableau.forEach((pile, col) => {
+      pile.forEach((card, index) => {
+        if (card.faceUp) sources.push({ location: "tableau" + col, index });
+      });
+    });
+    for (const source of sources) {
+      if (!validSource(state, source)) continue;
+      const run = getRun(state, source);
+      if (run.length === 1 && canPlaceOnFoundation(state, run[0])) found.push({ source, target: { type: "foundation" }, priority: 100 });
+      for (let col = 0; col < state.tableau.length; col++) {
+        if (!canMoveToColumn(state, source, col)) continue;
+        const priority = tableauMovePriority(state, source, col, wasteTop);
+        if (priority > 0) found.push({ source, target: { type: "tableau", col }, priority });
+      }
+    }
+    return found.sort((a, b) => b.priority - a.priority);
+  }
+
+  // Cards that can become the top of the waste by drawing (and recycling) without playing anything.
+  // In Draw One that is every card; in Draw Three only every third card comes up, so simulate the passes.
+  function reachableWasteCards(state, drawCount) {
+    if (drawCount === 1) return [...state.stock, ...state.waste];
+    let stock = [...state.stock];
+    let waste = [...state.waste];
+    const tops = new Set(waste.length ? [topOf(waste)] : []);
+    const seen = new Set();
+    for (let i = 0; i < 200; i++) {
+      const key = stock.length + ":" + waste.length;
+      if (seen.has(key)) break;
+      seen.add(key);
+      if (stock.length) {
+        for (let k = 0; k < drawCount && stock.length; k++) waste.push(stock.pop());
+        tops.add(topOf(waste));
+      } else if (waste.length) {
+        stock = waste.reverse();
+        waste = [];
+      } else {
+        break;
+      }
+    }
+    return [...tops];
+  }
+
+  function stockCouldHelp(state, drawCount) {
+    return reachableWasteCards(state, drawCount).some((card) => canPlaceOnFoundation(state, card) || state.tableau.some((pile) => canPlaceOnTableau(card, pile)));
+  }
+
+  const isStuck = (state, drawCount) => !isWon(state) && candidateMoves(state).length === 0 && !stockCouldHelp(state, drawCount);
+
+  // ---------------------------------------------------------------------------
+  // Saving: "stock|waste|f♠|f♥|f♦|f♣|t1|…|t7", one letter per card, each tableau pile starting with its
+  // count of face-down cards. Kept exactly as before so existing saved games still load.
+  // ---------------------------------------------------------------------------
+
+  function encode(state) {
+    const plain = [state.stock, state.waste, ...state.foundations].map((pile) => pile.map(encodeCard).join(""));
+    const tableau = state.tableau.map((pile) => pile.filter((card) => !card.faceUp).length + pile.map(encodeCard).join(""));
+    return plain.concat(tableau).join("|");
+  }
+
+  function decode(text) {
+    if (typeof text !== "string") return null;
+    const parts = text.split("|");
+    if (parts.length !== 13) return null;
+    try {
+      const cards = (codes, faceUp) => [...codes].map((code) => decodeCard(code, faceUp));
+      const tableau = parts.slice(6).map((part) => {
+        const match = /^(\d+)([A-Za-z]*)$/.exec(part);
+        if (!match) throw new Error("Malformed tableau pile");
+        const hidden = Number(match[1]);
+        return [...match[2]].map((code, i) => decodeCard(code, i >= hidden));
+      });
+      return {
+        stock: cards(parts[0], false),
+        waste: cards(parts[1], true),
+        foundations: parts.slice(2, 6).map((codes) => cards(codes, true)),
+        tableau,
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // A complete, legal Klondike position: all 52 cards once each, face down only where they can be.
+  function isValid(candidate) {
+    if (!candidate || typeof candidate !== "object") return false;
+    if (!Array.isArray(candidate.stock) || !Array.isArray(candidate.waste)) return false;
+    if (!Array.isArray(candidate.foundations) || candidate.foundations.length !== 4 || !candidate.foundations.every(Array.isArray)) return false;
+    if (!Array.isArray(candidate.tableau) || candidate.tableau.length !== COLUMNS || !candidate.tableau.every(Array.isArray)) return false;
+    const all = [...candidate.stock, ...candidate.waste, ...candidate.foundations.flat(), ...candidate.tableau.flat()];
+    if (all.length !== 52) return false;
+    const seen = new Set();
+    for (const card of all) {
+      if (!isCard(card) || seen.has(card.id)) return false;
+      seen.add(card.id);
+    }
+    if (candidate.stock.some((card) => card.faceUp) || candidate.waste.some((card) => !card.faceUp)) return false;
+    for (const pile of candidate.foundations) {
+      for (let i = 0; i < pile.length; i++) {
+        if (!pile[i].faceUp || pile[i].rank !== i + 1 || pile[i].suit !== pile[0].suit) return false;
+      }
+    }
+    for (const pile of candidate.tableau) {
+      let faceUpStarted = false;
+      for (let i = 0; i < pile.length; i++) {
+        const card = pile[i];
+        if (card.faceUp) faceUpStarted = true;
+        else if (faceUpStarted) return false;
+        const below = pile[i - 1];
+        if (below && below.faceUp && card.faceUp && (below.rank !== card.rank + 1 || cardColor(below) === cardColor(card))) return false;
+      }
+    }
+    return true;
+  }
+
+  // Older saves could put any suit in any foundation; reorder them to match the suit labels.
+  function normalizeFoundations(candidate) {
+    candidate.foundations = SUITS.map((suit) => candidate.foundations.find((pile) => pile.length && pile[0].suit === suit) || []);
+    return candidate;
+  }
+
+  // A saved position, checked: accepts the compact string format and the object format of earlier versions.
+  function read(raw) {
+    const candidate = typeof raw === "string" ? decode(raw) : raw;
+    return isValid(candidate) ? normalizeFoundations(candidate) : null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Wording that depends on Klondike's rules
+  // ---------------------------------------------------------------------------
+
+  const describe = {
+    mode: (drawCount) => (drawCount === 3 ? { name: "Draw Three", short: "Three" } : { name: "Draw One", short: "One" }),
+    newGame: (drawCount) => `New ${describe.mode(drawCount).name} game dealt. Tap the stock to draw.`,
+    moved: (result) => (result.fromFoundation ? "Card moved back to the tableau." : "Good move. Keep alternating colors as you build down."),
+    drawn: (result) => (result.type === "recycle" ? "Stock recycled. Draw again when ready." : result.drawn.length === 1 ? "One card drawn. Play it to a column or foundation." : `${result.drawn.length} cards drawn. Play the top waste card.`),
+    stockHint: (state) => (state.stock.length ? "Try drawing from the stock." : "Try turning the waste pile over and drawing again."),
+    emptyFoundation: (i) => `The ace of ${SUIT_NAMES[SUITS[i]]} starts this foundation.`,
+    foundationBack: (card) => `Tap a highlighted column to move the ${cardName(card)} back down (−15 points).`,
+
+    columnRejection(state, source, col) {
+      const card = getRun(state, source)[0];
+      if (!card) return "That move isn't allowed.";
+      if (card.rank === 13) return "A king can only go in an empty column.";
+      if (!state.tableau[col].length) return "Only a king can go in an empty column.";
+      return `The ${cardName(card)} goes on a ${cardColor(card) === "red" ? "black" : "red"} ${RANK_NAMES[card.rank + 1]}.`;
+    },
+
+    foundationRejection(state, source) {
+      const run = getRun(state, source);
+      if (run.length !== 1) return "Cards go up to a foundation one at a time.";
+      const card = run[0];
+      const pile = state.foundations[foundationIndex(card)];
+      return pile.length
+        ? `The ${SUIT_NAMES[card.suit]} foundation needs the ${RANK_NAMES[pile.length + 1]} next.`
+        : `The ${SUIT_NAMES[card.suit]} foundation starts with the ace.`;
+    },
+  };
+
+  Solitaire.games = Solitaire.games || {};
+  Solitaire.games.klondike = {
+    id: "klondike",
+    name: "Klondike",
+    deal,
+    foundationIndex,
+    canPlaceOnFoundation,
+    canPlaceOnTableau,
+    isWon,
+    getPile,
+    getRun,
+    validSource,
+    canMoveToColumn,
+    canMoveToFoundation,
+    moveToColumn,
+    moveToFoundation,
+    canDraw,
+    draw,
+    canTurnOver,
+    turnOver,
+    score,
+    tapDestination,
+    canAutoFinish,
+    autoFinishSources,
+    candidateMoves,
+    reachableWasteCards,
+    stockCouldHelp,
+    isStuck,
+    encode,
+    decode,
+    read,
+    describe,
+  };
+})((globalThis.Solitaire = globalThis.Solitaire || {}));
