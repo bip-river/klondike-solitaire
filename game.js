@@ -5,6 +5,7 @@
   const RANKS = ["","A","2","3","4","5","6","7","8","9","10","J","Q","K"];
   const $ = id => document.getElementById(id);
   let state, history = [], moves = 0, score = 0, seconds = 0, clock = null, selected = null, hintTimer = null;
+  let drawMode = 1, hintsEnabled = true, autoFoundation = true, paused = false;
   const clone = value => JSON.parse(JSON.stringify(value));
   const makeDeck = () => {
     const deck = [];
@@ -20,8 +21,8 @@
   function snapshot(){history.push({state:clone(state),moves,score});if(history.length>250)history.shift();}
   function setStatus(message){$("status").textContent=message;}
   function formatTime(){return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");}
-  function updateStats(){$("moves").textContent=moves;$("score").textContent=score;$("timer").textContent=formatTime();$("undo").disabled=!history.length;}
-  function startClock(){if(!clock)clock=setInterval(()=>{seconds++;$("timer").textContent=formatTime();},1000);}
+  function updateStats(){$("moves").textContent=moves;$("score").textContent=score;$("timer").textContent=formatTime();$("undo").disabled=!history.length;$("hint").disabled=!hintsEnabled;$("pause").innerHTML=paused?'▶ <span>Resume</span>':'Ⅱ <span>Pause</span>;}
+  function startClock(){if(!clock&&!paused)clock=setInterval(()=>{seconds++;$("timer").textContent=formatTime();},1000);}
   function stopClock(){if(clock){clearInterval(clock);clock=null;}}
   function cardColor(card){return RED.has(card.suit)?"red":"black";}
   function cardHTML(card,location,index){
@@ -32,7 +33,7 @@
     el.addEventListener("click",e=>{e.stopPropagation();onCardClick(location,index);});
     el.addEventListener("dblclick",e=>{
       e.preventDefault();e.stopPropagation();
-      if(card.faceUp){
+      if(card.faceUp&&autoFoundation&&!paused){
         const foundationIndex=state.foundations.findIndex(p=>p.length?p[p.length-1].suit===card.suit&&p[p.length-1].rank+1===card.rank:card.rank===1);
         if(foundationIndex>=0)moveToFoundation({location,index},foundationIndex);
         else setStatus("This card is not yet eligible for a foundation.");
@@ -72,17 +73,18 @@
   function canPlaceOnTableau(card,pile){if(!pile.length)return card.rank===13;const top=pile[pile.length-1];return top.faceUp&&top.rank===card.rank+1&&cardColor(top)!==cardColor(card);}
   function validSource(source){if(!source)return false;const pile=getPile(source.location);if(!pile||source.index<0||source.index>=pile.length)return false;if(source.location==="waste"&&source.index!==pile.length-1)return false;if(source.location.startsWith("foundation")&&source.index!==pile.length-1)return false;if(source.location.startsWith("tableau")){for(let i=source.index;i<pile.length;i++)if(!pile[i].faceUp)return false;}return true;}
   function moveToColumn(source,col){
-    if(!Number.isInteger(col)||col<0||col>=state.tableau.length||!validSource(source))return false;
+    if(paused||!Number.isInteger(col)||col<0||col>=state.tableau.length||!validSource(source))return false;
     const run=getRun(source),dest=state.tableau[col];if(!run.length||!dest||!canPlaceOnTableau(run[0],dest))return false;
     if(source.location==="tableau"+col)return false;
     snapshot();const cards=removeSource(source);dest.push(...cards);moves++;if(source.location.startsWith("foundation"))score=Math.max(0,score-15);selected=null;clearHint();render();setStatus("Good move. Keep alternating colors as you build down.");startClock();return true;
   }
   function moveToFoundation(source,index){
-    if(!Number.isInteger(index)||index<0||index>=state.foundations.length||!validSource(source))return false;
+    if(paused||!Number.isInteger(index)||index<0||index>=state.foundations.length||!validSource(source))return false;
     const run=getRun(source);if(run.length!==1)return false;const card=run[0],dest=state.foundations[index];if(dest.length?dest[dest.length-1].suit!==card.suit||dest[dest.length-1].rank+1!==card.rank:card.rank!==1)return false;
     snapshot();removeSource(source);dest.push(card);moves++;score+=10;selected=null;clearHint();render();setStatus("Card moved to its foundation.");startClock();checkWin();return true;
   }
   function onCardClick(location,index){
+    if(paused)return;
     const source={location,index};if(selected){
       if(selected.location===location&&selected.index===index){selected=null;render();return;}
       if(location.startsWith("tableau")&&moveToColumn(selected,Number(location.slice(7))))return;
@@ -96,13 +98,15 @@
     setStatus("Choose a highlighted column or foundation. Double-click a card to move it to a foundation when eligible.");
   }
   function onColumnClick(col){
+    if(paused)return;
     if(selected){if(moveToColumn(selected,col))return;}
     const pile=state.tableau[col];if(pile.length&&!pile[pile.length-1].faceUp){snapshot();pile[pile.length-1].faceUp=true;moves++;score+=5;render();setStatus("A hidden card has been turned over.");startClock();}
   }
-  function onFoundationClick(index){if(selected&&moveToFoundation(selected,index))return;const wasteTop=state.waste.length-1;if(wasteTop>=0&&moveToFoundation({location:"waste",index:wasteTop},index))return;setStatus("Only the next card of a suit can be placed here.");}
+  function onFoundationClick(index){if(paused)return;if(selected&&moveToFoundation(selected,index))return;const wasteTop=state.waste.length-1;if(wasteTop>=0&&moveToFoundation({location:"waste",index:wasteTop},index))return;setStatus("Only the next card of a suit can be placed here.");}
   function drawStock(){
+    if(paused)return;
     clearHint();selected=null;
-    if(state.stock.length){snapshot();const card=state.stock.pop();card.faceUp=true;state.waste.push(card);moves++;render();setStatus("One card drawn. Play it to a column or foundation.");startClock();}
+    if(state.stock.length){snapshot();const count=Math.min(drawMode,state.stock.length);for(let i=0;i<count;i++){const card=state.stock.pop();card.faceUp=true;state.waste.push(card);}moves++;render();setStatus(count===1?"One card drawn. Play it to a column or foundation.":count+" cards drawn. Play the top waste card.");startClock();}
     else if(state.waste.length){snapshot();state.stock=state.waste.reverse().map(c=>({...c,faceUp:false}));state.waste=[];moves++;render();setStatus("Stock recycled. Draw again when ready.");startClock();}
   }
   function undo(){if(!history.length)return;const prev=history.pop();state=prev.state;moves=prev.moves;score=prev.score;selected=null;clearHint();render();setStatus("Last move undone.");}
@@ -119,9 +123,14 @@
   }
   function moveAllowedForHint(s,col){const run=getRun(s),dest=state.tableau[col];return run.length>0&&!(s.location==="tableau"+col)&&canPlaceOnTableau(run[0],dest);}
   function clearHint(){if(hintTimer)clearTimeout(hintTimer);document.querySelectorAll(".hinted").forEach(el=>el.classList.remove("hinted"));}
-  function hint(){clearHint();const options=legalMoves();if(!options.length){setStatus("No available moves. Try undo or start a new game.");return;}const move=options[0];if(move.source){const el=document.querySelector('[data-location="'+move.source.location+'"][data-index="'+move.source.index+'"]');if(el)el.classList.add("hinted");}else $("stock").classList.add("hinted");const target=move.target==="stock"?$("stock"):move.target.startsWith("foundation")?document.querySelector('[data-foundation="'+move.target.slice(10)+'"]'):$('[data-column="'+move.target.slice(7)+'"]');if(target)target.classList.add("hinted");setStatus(move.target==="stock"?"Try drawing the next card.":"A possible move is highlighted.");hintTimer=setTimeout(clearHint,2200);}
+  function hint(){if(!hintsEnabled||paused)return;clearHint();const options=legalMoves();if(!options.length){setStatus("No available moves. Try undo or start a new game.");return;}const move=options[0];if(move.source){const el=document.querySelector('[data-location="'+move.source.location+'"][data-index="'+move.source.index+'"]');if(el)el.classList.add("hinted");}else $("stock").classList.add("hinted");const target=move.target==="stock"?$("stock"):move.target.startsWith("foundation")?document.querySelector('[data-foundation="'+move.target.slice(10)+'"]'):$('[data-column="'+move.target.slice(7)+'"]');if(target)target.classList.add("hinted");setStatus(move.target==="stock"?"Try drawing the next card.":"A possible move is highlighted.");hintTimer=setTimeout(clearHint,2200);}
   function checkWin(){if(state.foundations.every(p=>p.length===13)){stopClock();$("win-summary").textContent="Completed in "+formatTime()+" with "+moves+" moves and a score of "+score+"."; $("win-dialog").showModal();}}
-  function newGame(){stopClock();state=freshState();history=[];moves=0;score=0;seconds=0;selected=null;clearHint();render();startClock();setStatus("New game dealt. Select the stock to draw a card.");}
-  $("new-game").addEventListener("click",newGame);$("restart").addEventListener("click",newGame);$("undo").addEventListener("click",undo);$("hint").addEventListener("click",hint);$("play-again").addEventListener("click",()=>{$("win-dialog").close();newGame();});
+  function newGame(mode=drawMode){stopClock();drawMode=Number(mode)===3?3:1;paused=false;state=freshState();history=[];moves=0;score=0;seconds=0;selected=null;clearHint();render();$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("new-game").querySelector("span").textContent="New game";$("status").textContent="New "+(drawMode===1?"Draw One":"Draw Three")+" game dealt. Select the stock to draw.";startClock();}
+  $("new-game").addEventListener("click",()=>{$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("new-game-dialog").showModal();});
+  $("start-new-game").addEventListener("click",()=>{drawMode=Number($("draw-mode").value)===3?3:1;hintsEnabled=$("hints-enabled").checked;autoFoundation=$("auto-foundation").checked;$("new-game-dialog").close();newGame(drawMode);});
+  $("cancel-new-game").addEventListener("click",()=>$("new-game-dialog").close());
+  $("restart").addEventListener("click",()=>newGame(drawMode));$("undo").addEventListener("click",undo);$("hint").addEventListener("click",hint);
+  $("pause").addEventListener("click",()=>{paused=!paused;if(paused){stopClock();selected=null;clearHint();setStatus("Game paused. Select Resume when you are ready.");}else{startClock();setStatus("Game resumed.");}render();});
+  $("play-again").addEventListener("click",()=>{$("win-dialog").close();newGame(drawMode);});
   state=freshState();render();startClock();
 })();
