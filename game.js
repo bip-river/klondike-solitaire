@@ -30,6 +30,14 @@
     el.setAttribute("aria-label",card.faceUp?RANKS[card.rank]+" of "+({ "♠":"spades","♥":"hearts","♦":"diamonds","♣":"clubs"}[card.suit]):"Face-down card");
     if(card.faceUp){el.innerHTML='<span class="corner">'+RANKS[card.rank]+'<br>'+card.suit+'</span><span class="suit-center">'+card.suit+'</span><span class="corner bottom">'+RANKS[card.rank]+'<br>'+card.suit+'</span>';}
     el.addEventListener("click",e=>{e.stopPropagation();onCardClick(location,index);});
+    el.addEventListener("dblclick",e=>{
+      e.preventDefault();e.stopPropagation();
+      if(card.faceUp){
+        const foundationIndex=state.foundations.findIndex(p=>p.length?p[p.length-1].suit===card.suit&&p[p.length-1].rank+1===card.rank:card.rank===1);
+        if(foundationIndex>=0)moveToFoundation({location,index},foundationIndex);
+        else setStatus("This card is not yet eligible for a foundation.");
+      }
+    });
     el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onCardClick(location,index);}});
     el.draggable=card.faceUp;
     el.addEventListener("dragstart",e=>{if(!card.faceUp){e.preventDefault();return;}selected={location,index};e.dataTransfer.setData("text/plain",card.id);e.dataTransfer.effectAllowed="move";el.classList.add("dragging");});
@@ -82,7 +90,10 @@
     }
     const pile=getPile(location);if(!pile||!pile[index].faceUp){if(location.startsWith("tableau")){onColumnClick(Number(location.slice(7)));}return;}
     if(location.startsWith("foundation"))return;
-    selected=source;render();const el=document.querySelector('[data-location="'+location+'"][data-index="'+index+'"]');if(el)el.classList.add("selected");setStatus("Choose a destination column, or move the card to a foundation.");
+    selected=source;render();const el=document.querySelector('[data-location="'+location+'"][data-index="'+index+'"]');if(el)el.classList.add("selected");
+    state.tableau.forEach((pile,col)=>{if(moveAllowedForHint(source,col))$('[data-column="'+col+'"]').classList.add("legal-target");});
+    if(getRun(source).length===1)state.foundations.forEach((pile,i)=>{const card=getRun(source)[0];if(pile.length?pile[pile.length-1].suit===card.suit&&pile[pile.length-1].rank+1===card.rank:card.rank===1)$('[data-foundation="'+i+'"]').classList.add("legal-target");});
+    setStatus("Choose a highlighted column or foundation. Double-click a card to move it to a foundation when eligible.");
   }
   function onColumnClick(col){
     if(selected){if(moveToColumn(selected,col))return;}
