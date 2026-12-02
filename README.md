@@ -21,7 +21,8 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Optional hints and automatic completion of straightforward endings
 - Local save and restore of the current game, opening deal, move history, score, timer, mode, and preferences
 - Larger card text, high-contrast display, and card animation that follow the device's contrast and reduced-motion settings by default
-- Optional locally synthesized card sounds with volume control
+- Optional card sounds synthesized in the browser (no audio files): soft taps, paper swishes, a flick when a hidden card turns over, foundation chimes that climb a scale from Ace to King, a gentle bump for a refused move, and a closing chord on a win
+- Card animation: dealing from the stock, springy moves, 3D flips for turned and drawn cards, a glow as cards reach a foundation, a tilt while dragging, and a fountain of cards when you win (all follow the animation setting)
 - Mobile-first layout: cards are sized to fit the whole table on screen, controls sit in a bottom bar within thumb reach, and phones in landscape get side rails with the piles beside the tableau
 - Keyboard play: Tab to a card or pile, Enter or Space to act, Escape to cancel a selection
 
