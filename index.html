@@ -32,6 +32,7 @@
         <div class="actions">
           <button class="tool-button" id="undo" type="button" title="Undo last move">↶ <span>Undo</span></button>
           <button class="tool-button" id="hint" type="button" title="Show a possible move">✧ <span>Hint</span></button>
+          <button class="tool-button" id="pause" type="button" title="Pause or resume the game">Ⅱ <span>Pause</span></button>
         </div>
       </div>
 
@@ -55,6 +56,22 @@
     </section>
     <footer><span>KLONDIKE · DRAW ONE</span><span>Build each suit from Ace to King</span></footer>
   </main>
+
+  <dialog id="new-game-dialog" class="win-dialog menu-dialog">
+    <p class="eyebrow">SET UP YOUR TABLE</p>
+    <h2>New game</h2>
+    <label class="menu-label" for="draw-mode">Draw mode</label>
+    <select id="draw-mode" class="menu-select">
+      <option value="1">Draw One</option>
+      <option value="3">Draw Three</option>
+    </select>
+    <label class="menu-check"><input id="hints-enabled" type="checkbox" checked> Enable hints</label>
+    <label class="menu-check"><input id="auto-foundation" type="checkbox" checked> Allow automatic foundation moves</label>
+    <div class="menu-actions">
+      <button class="primary-button" id="start-new-game" type="button">Deal cards</button>
+      <button class="text-button" id="cancel-new-game" type="button">Cancel</button>
+    </div>
+  </dialog>
 
   <dialog id="win-dialog" class="win-dialog">
     <div class="win-symbol">✦</div>
