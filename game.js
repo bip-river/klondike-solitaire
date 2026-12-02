@@ -91,7 +91,7 @@
   }
   function render(){
     $("stock").innerHTML="";$("waste").innerHTML="";$("foundations").innerHTML="";$("tableau").innerHTML="";
-    if(state.stock.length){const back=document.createElement("div");back.className="card face-down";back.setAttribute("role","button");back.tabIndex=0;back.setAttribute("aria-label","Draw from stock");back.addEventListener("click",drawStock);back.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();drawStock();}});$("stock").append(back);}
+    if(state.stock.length){const back=document.createElement("div");back.className="card face-down";back.setAttribute("role","button");back.tabIndex=0;back.setAttribute("aria-label","Draw from stock");back.addEventListener("click",e=>{e.stopPropagation();drawStock();});back.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();drawStock();}});$("stock").append(back);}
     if(state.waste.length){
       const firstVisible=Math.max(0,state.waste.length-Math.min(drawMode,3));
       for(let i=firstVisible;i<state.waste.length;i++){
@@ -120,7 +120,7 @@
       column.style.minHeight="calc(var(--card-h) + var(--card-w) * "+(faceDownSteps*0.22+faceUpSteps*0.31).toFixed(3)+")";
       $("tableau").append(column);
     });
-    $("stock").onclick=drawStock;$("stock").onkeydown=e=>{if(e.key==="Enter"||e.key===" ")drawStock();};
+    $("stock").onclick=e=>{if(e.target===$("stock"))drawStock();};$("stock").onkeydown=e=>{if(e.target===$("stock")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();drawStock();}};
     updateStats();saveGame();
   }
   function getPile(location){if(location==="waste")return state.waste;if(location.startsWith("tableau"))return state.tableau[Number(location.slice(7))];if(location.startsWith("foundation"))return state.foundations[Number(location.slice(10))];return null;}
