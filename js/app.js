@@ -3,18 +3,22 @@
   into moves, keeps the clock and score, and saves the game on this device.
 
   It holds no rules of its own. Every rule question (may this card go there? what does a tap do? is the
-  game stuck?) goes to the game module, js/games/klondike.js. Cards, sound, motion and preferences are
-  shared pieces in js/core and js/ui. The table's shape (stock and waste, four foundations, seven columns)
-  is still Klondike's; it becomes data-driven when the second game joins the collection.
+  game stuck?) goes to the current game's module in js/games. The game also describes its table: whether
+  it has a stock and waste or free cells, and how many columns. Cards, sound, motion and preferences are
+  shared pieces in js/core and js/ui.
+
+  Saves: each game keeps its own game in progress ("heritage-<game>-save-v1"); preferences and the game
+  being played are kept once for the whole app ("heritage-solitaire-v1").
 */
 (() => {
   "use strict";
 
   const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, games } = window.Solitaire;
-  const game = games.klondike;
+  let game = games.klondike;
   const { SUITS, SUIT_NAMES, RED, RANKS, TEXT_STYLE, topOf, cardColor, suitText, cardName, capitalize } = Cards;
 
-  const STORAGE_KEY = "heritage-klondike-save-v1";
+  const APP_KEY = "heritage-solitaire-v1";
+  const saveKey = (g) => `heritage-${g.id}-save-v1`;
   const SAVE_VERSION = 2;
   const SIDE_LAYOUT_QUERY = "(orientation: landscape) and (max-height: 520px)";
 
@@ -80,7 +84,7 @@
     if (!state) return;
     try {
       localStorage.setItem(
-        STORAGE_KEY,
+        saveKey(game),
         JSON.stringify({
           version: SAVE_VERSION,
           state: game.encode(state),
@@ -89,13 +93,13 @@
           moves,
           score,
           seconds,
-          drawMode,
+          ...(game.drawModes ? { drawMode } : {}),
           hintsEnabled,
           autoFinish,
           paused,
-          preferences,
         }),
       );
+      localStorage.setItem(APP_KEY, JSON.stringify({ version: 1, game: game.id, preferences }));
       storageWarningShown = false;
     } catch (error) {
       if (!storageWarningShown) {
@@ -105,15 +109,31 @@
     }
   }
 
-  function restoreGame() {
-    let saved;
+  function readSaved(key) {
     try {
-      saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      const saved = JSON.parse(localStorage.getItem(key) || "null");
+      return saved && typeof saved === "object" ? saved : null;
     } catch (error) {
-      return false;
+      return null;
     }
-    if (!saved || typeof saved !== "object") return false;
-    preferences = Preferences.sanitize(saved.preferences, saved.autoFoundation);
+  }
+
+  // Preferences and the game last played. Before the collection, preferences lived in Klondike's save.
+  function restoreApp() {
+    const app = readSaved(APP_KEY);
+    if (app && app.preferences) {
+      preferences = Preferences.sanitize(app.preferences);
+    } else {
+      const legacy = readSaved(saveKey(games.klondike));
+      if (legacy) preferences = Preferences.sanitize(legacy.preferences, legacy.autoFoundation);
+    }
+    if (app && Object.prototype.hasOwnProperty.call(games, app.game)) game = games[app.game];
+  }
+
+  // The current game's game in progress, if there is a sound one.
+  function restoreGame() {
+    const saved = readSaved(saveKey(game));
+    if (!saved) return false;
     const restoredState = game.read(saved.state);
     if (!restoredState) return false;
     state = restoredState;
@@ -124,7 +144,7 @@
     moves = isCount(saved.moves) ? Number(saved.moves) : 0;
     score = Number.isFinite(Number(saved.score)) ? Number(saved.score) : 0;
     seconds = isCount(saved.seconds) ? Math.floor(Number(saved.seconds)) : 0;
-    drawMode = saved.drawMode === 3 ? 3 : 1;
+    drawMode = game.drawModes && saved.drawMode === 3 ? 3 : 1;
     hintsEnabled = saved.hintsEnabled !== false;
     autoFinish = saved.autoFinish !== false;
     paused = saved.paused === true;
@@ -164,6 +184,10 @@
   function updateStats() {
     $("moves").textContent = moves;
     $("score").textContent = score;
+    $("score").parentElement.hidden = !game.scored;
+    const stat = game.describe.stat(state, drawMode);
+    $("mode-stat").previousElementSibling.textContent = stat.label;
+    $("mode-stat").textContent = stat.value;
     $("timer").textContent = formatTime();
     $("undo").disabled = !history.length || paused;
     $("hint").disabled = !hintsEnabled || paused;
@@ -178,7 +202,7 @@
     document.querySelectorAll(".mode-label").forEach((el) => {
       el.textContent = mode.name.toUpperCase();
     });
-    $("mode-stat").textContent = mode.short;
+    $("mode-stat").textContent = game.describe.stat(state, drawMode).value;
   }
 
   // ---------------------------------------------------------------------------
@@ -196,10 +220,11 @@
     const height = Math.max(180, window.innerHeight - chrome);
     const side = mediaMatches(SIDE_LAYOUT_QUERY);
     const gap = side || width < 500 ? 4 : Math.round(clamp(width * 0.014, 6, 14));
+    const table = game.table;
 
     let cardW = side
-      ? Math.min((width - 13 * gap) / 10.44, (height - gap) / 2.86, height / 3.9)
-      : Math.min((width - 6 * gap) / 7, height / 6.3);
+      ? Math.min((width - table.sideGaps * gap) / table.sideUnits, (height - gap) / 2.86, height / 3.9)
+      : Math.min((width - (table.columns - 1) * gap) / table.columns, height / 6.3);
     cardW = Math.floor(clamp(cardW, 28, 92));
     const cardH = Math.round(cardW * 1.43);
     const rowGap = side ? 0 : Math.round(Math.max(8, cardW * 0.22));
@@ -320,6 +345,38 @@
     waste.classList.toggle("is-empty", !state.waste.length);
   }
 
+  // Free cells (FreeCell): each holds any one card. The row is only on the table for games that have cells.
+  function renderCells() {
+    let wrap = $("cells");
+    if (!game.table.cells) {
+      if (wrap) wrap.remove();
+      return;
+    }
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "piles cells";
+      wrap.id = "cells";
+      wrap.setAttribute("aria-label", "Free cells");
+      $("stock-waste").after(wrap);
+    }
+    wrap.replaceChildren();
+    state.cells.forEach((pile, i) => {
+      const slot = document.createElement("div");
+      slot.className = "pile cell";
+      slot.dataset.cell = String(i);
+      slot.tabIndex = 0;
+      slot.setAttribute("role", "button");
+      slot.setAttribute("aria-label", `Free cell ${i + 1}, ${pile.length ? cardName(topOf(pile)) : "empty"}`);
+      slot.classList.toggle("is-empty", !pile.length);
+      if (pile.length) {
+        const el = createCardElement(topOf(pile), "cell" + i, 0);
+        hideFromKeyboard(el); // the slot itself is the keyboard target
+        slot.append(el);
+      }
+      wrap.append(slot);
+    });
+  }
+
   function renderFoundations() {
     const wrap = $("foundations");
     wrap.replaceChildren();
@@ -346,6 +403,7 @@
     const hidden = pile.filter((card) => !card.faceUp).length;
     if (!pile.length) return `Column ${col + 1}, empty`;
     const top = topOf(pile);
+    if (!game.table.hiddenCards) return `Column ${col + 1}, ${pile.length} card${pile.length === 1 ? "" : "s"}, ${cardName(top)} on top`;
     return `Column ${col + 1}, ${hidden} hidden card${hidden === 1 ? "" : "s"}, ${top.faceUp ? cardName(top) : "face-down card"} on top`;
   }
 
@@ -376,8 +434,12 @@
   function render({ animate = true, drawn = null } = {}) {
     const before = animate && preferences.animationSpeed > 0 ? Motion.measure(board, $("stock")) : null;
     const focus = captureFocus();
-    renderStock();
-    renderWaste();
+    $("stock-waste").hidden = !game.table.stock;
+    if (game.table.stock) {
+      renderStock();
+      renderWaste();
+    }
+    renderCells();
     renderFoundations();
     renderTableau();
     board.classList.toggle("is-paused", paused);
@@ -443,6 +505,7 @@
     if (el.dataset.card) return { card: el.dataset.card };
     if (el.id === "stock") return { stock: true };
     if (el.dataset.foundation) return { foundation: el.dataset.foundation };
+    if (el.dataset.cell) return { cell: el.dataset.cell };
     if (el.dataset.column) return { column: el.dataset.column };
     return null;
   }
@@ -457,6 +520,8 @@
       el = $("stock");
     } else if (key.foundation) {
       el = board.querySelector(`.foundation[data-foundation="${key.foundation}"]`);
+    } else if (key.cell) {
+      el = board.querySelector(`.cell[data-cell="${key.cell}"]`);
     } else if (key.column) {
       el = board.querySelector(`.column[data-column="${key.column}"]`);
     }
@@ -480,6 +545,9 @@
   }
 
   const foundationSlot = (card) => board.querySelector(`.foundation[data-foundation="${game.foundationIndex(card)}"]`);
+  const cellSlot = (i) => board.querySelector(`.cell[data-cell="${i}"]`);
+  const cellIndexes = () => (game.table.cells ? state.cells.map((_, i) => i) : []);
+  const canMoveToCell = (source, i) => !paused && game.canMoveToCell(state, source, i);
 
   function clearSelection() {
     selected = null;
@@ -497,6 +565,11 @@
     if (!onlyColumns && run.length === 1 && !selected.location.startsWith("foundation") && canPlaceOnFoundation(run[0])) {
       const slot = foundationSlot(run[0]);
       if (slot) slot.classList.add("legal-target");
+    }
+    if (!onlyColumns) {
+      cellIndexes()
+        .filter((i) => canMoveToCell(selected, i))
+        .forEach((i) => cellSlot(i).classList.add("legal-target"));
     }
   }
 
@@ -554,6 +627,15 @@
     return true;
   }
 
+  function moveToCell(source, i) {
+    if (!canMoveToCell(source, i)) return false;
+    snapshot();
+    const result = game.moveToCell(state, source, i);
+    record(result);
+    finishMove("move", game.describe.moved(result));
+    return true;
+  }
+
   // One tap: the game decides the best spot. When two columns fit equally well, both are highlighted
   // and the player chooses.
   function autoMove(source) {
@@ -561,13 +643,14 @@
     if (!destination) return false;
     if (destination.type === "foundation") return moveToFoundation(source);
     if (destination.type === "tableau") return moveToColumn(source, destination.col);
+    if (destination.type === "cell") return moveToCell(source, destination.index);
     const card = getRun(source)[0];
     if (destination.type === "choose") {
       select(source, destination.columns);
       setStatus(`The ${cardName(card)} fits in more than one place. Tap the column you want.`);
       return false;
     }
-    rejectMove(source, `No move for the ${cardName(card)} right now.`);
+    rejectMove(source, game.describe.noMove(state, source));
     return false;
   }
 
@@ -619,7 +702,9 @@
   }
 
   function showWinDialog() {
-    $("win-summary").textContent = `Completed in ${formatTime()} with ${moves} moves and a score of ${score}.`;
+    $("win-summary").textContent = game.scored
+      ? `Completed in ${formatTime()} with ${moves} moves and a score of ${score}.`
+      : `Completed in ${formatTime()} with ${moves} moves.`;
     const dialog = $("win-dialog");
     if (!dialog.open) dialog.showModal();
   }
@@ -635,13 +720,15 @@
     }, duration);
   }
 
-  // Once the rest of the game is a formality, play it out.
+  // Play out what the game says needs no decision: in Klondike a game that is a formality to finish,
+  // in FreeCell cards no other card could still need. Games that group these with the move that caused
+  // them undo them together with it.
   function autoCompleteIfReady() {
     if (!autoFinish || autoCompleting || paused || !game.canAutoFinish(state)) return;
     autoCompleting = true;
     const ranks = [];
     for (const source of game.autoFinishSources(state)) {
-      snapshot();
+      if (!game.groupAutoMoves) snapshot();
       const result = game.moveToFoundation(state, source);
       record(result);
       ranks.push(result.rank);
@@ -650,7 +737,7 @@
     if (ranks.length) {
       render();
       ranks.slice(0, 24).forEach((rank, i) => playSound("foundation", { rank, delay: i * 0.07 }));
-      setStatus("The remaining foundation moves were completed automatically.");
+      setStatus(game.describe.autoFinished);
       checkWin();
     }
   }
@@ -669,6 +756,7 @@
       setStatus("No moves left. Undo, restart this deal, or start a new game.");
       if (stuckDismissed || key === stuckShownFor || document.querySelector("dialog[open]")) return;
       stuckShownFor = key;
+      $("stuck-summary").textContent = game.describe.stuckSummary;
       $("stuck-undo").disabled = !history.length;
       playSound("stuck");
       $("stuck-dialog").showModal();
@@ -689,9 +777,11 @@
     if (best) {
       const card = getRun(best.source)[0];
       const destination = best.target.type === "tableau" ? state.tableau[best.target.col] : null;
-      const targetEl = best.target.type === "foundation" ? foundationSlot(card) : columnTargetElement(best.target.col);
+      const targetEl =
+        best.target.type === "foundation" ? foundationSlot(card) : best.target.type === "cell" ? cellSlot(best.target.index) : columnTargetElement(best.target.col);
       [runElements(best.source)[0], targetEl].forEach((el) => el && el.classList.add("hinted"));
-      if (!destination) setStatus(`Try moving the ${cardName(card)} to its foundation.`);
+      if (best.target.type === "cell") setStatus(`Try moving the ${cardName(card)} to a free cell.`);
+      else if (!destination) setStatus(`Try moving the ${cardName(card)} to its foundation.`);
       else if (!destination.length) setStatus(`Try moving the ${cardName(card)} into the empty column.`);
       else setStatus(`Try moving the ${cardName(card)} onto the ${cardName(topOf(destination))}.`);
     } else if (game.stockCouldHelp(state, drawMode)) {
@@ -736,6 +826,12 @@
         return;
       }
     }
+    // A card with unbuilt cards on top can't be picked up (in Klondike every face-up card can be).
+    if (!validSource(source)) {
+      clearSelection();
+      rejectMove(source, game.describe.noMove(state, source));
+      return;
+    }
     if (preferences.tapMode === "auto") {
       autoMove(source);
     } else {
@@ -761,12 +857,31 @@
       return;
     }
     const source = { location: "foundation" + i, index: pile.length - 1 };
+    if (!validSource(source)) {
+      setStatus(game.describe.foundationFixed);
+      return;
+    }
     if (!state.tableau.some((_, col) => canMoveTo(source, col))) {
       rejectMove(source, `No column can take the ${cardName(topOf(pile))} right now.`);
       return;
     }
     select(source);
     setStatus(game.describe.foundationBack(topOf(pile)));
+  }
+
+  function onCellTap(i) {
+    clearHint();
+    if (selected) {
+      if (selected.location === "cell" + i) {
+        clearSelection();
+        setStatus("Selection cleared.");
+      } else if (!moveToCell(selected, i)) {
+        rejectMove(selected, game.describe.cellRejection(state, selected, i));
+      }
+      return;
+    }
+    if (state.cells[i].length) onCardTap("cell" + i, 0);
+    else setStatus("This free cell is empty. Any single card can wait here.");
   }
 
   function onColumnTap(col) {
@@ -801,6 +916,11 @@
     const slot = target.closest(".foundation");
     if (slot) {
       onFoundationTap(Number(slot.dataset.foundation));
+      return;
+    }
+    const cell = target.closest(".cell");
+    if (cell) {
+      onCellTap(Number(cell.dataset.cell));
       return;
     }
     const column = target.closest(".column");
@@ -908,6 +1028,10 @@
       const area = [...board.querySelectorAll(".foundation")].reduce((sum, slot) => sum + overlap(slot.getBoundingClientRect()), 0);
       candidates.push({ type: "foundation", area, legal: run.length === 1 && canPlaceOnFoundation(run[0]) });
     }
+    cellIndexes().forEach((index) => {
+      if (current.source.location === "cell" + index) return;
+      candidates.push({ type: "cell", index, area: overlap(cellSlot(index).getBoundingClientRect()), legal: canMoveToCell(current.source, index) });
+    });
     const touched = candidates.filter((candidate) => candidate.area > 0).sort((a, b) => b.area - a.area);
     return touched.find((candidate) => candidate.legal) || (touched.length ? { ...touched[0], rejected: true } : null);
   }
@@ -924,13 +1048,24 @@
     }, 0);
     const target = dropTarget(current);
     if (target && !target.rejected) {
-      const moved = target.type === "foundation" ? moveToFoundation(current.source) : moveToColumn(current.source, target.col);
+      const moved =
+        target.type === "foundation"
+          ? moveToFoundation(current.source)
+          : target.type === "cell"
+            ? moveToCell(current.source, target.index)
+            : moveToColumn(current.source, target.col);
       if (moved) return;
     }
     Motion.snapBack(current.elements, 160 * preferences.animationSpeed);
     if (target && target.rejected) {
       playSound("invalid");
-      setStatus(target.type === "foundation" ? game.describe.foundationRejection(state, current.source) : game.describe.columnRejection(state, current.source, target.col));
+      setStatus(
+        target.type === "foundation"
+          ? game.describe.foundationRejection(state, current.source)
+          : target.type === "cell"
+            ? game.describe.cellRejection(state, current.source, target.index)
+            : game.describe.columnRejection(state, current.source, target.col),
+      );
     }
   }
 
@@ -1092,6 +1227,8 @@
   // Start up
   // ---------------------------------------------------------------------------
 
+  restoreApp();
+  document.documentElement.dataset.game = game.id;
   const restored = restoreGame();
   applyPreferences();
   if (!restored) {
