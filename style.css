@@ -18,3 +18,15 @@ footer{display:flex;justify-content:space-between;color:#90aa9b;font-size:9px;le
 .menu-actions{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:18px}
 .menu-dialog .text-button{color:#d8bd7b}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #e9d17f;outline-offset:3px}
+
+.header-actions{display:flex;align-items:center;gap:8px}
+.volume-control{width:100%;accent-color:#d8bd7b}
+.card,.tool-button,.icon-button{transition:filter calc(.18s * var(--motion-scale,1)),transform calc(.18s * var(--motion-scale,1)),background calc(.18s * var(--motion-scale,1))}
+.card.hinted,.column.hinted,.pile.hinted{animation-duration:calc(.7s * var(--motion-scale,1))}
+.large-text .card .corner{font-size:clamp(12px,1.8vw,18px)}
+.high-contrast{--cream:#fffdf5;--muted:#fff;--gold:#ffe08a;--red:#a90018;--felt:#064332}
+.high-contrast .game-panel{border:2px solid #ffe08a}
+.high-contrast .stat-label,.high-contrast .status-row p{color:#fff}
+.high-contrast .card{border:2px solid #202020}
+.high-contrast .card.face-down{border:3px solid #fff}
+@media(max-width:600px){.header-actions{gap:5px}.header-actions .tool-button,.header-actions .icon-button{padding:8px 9px}.header-actions button span{font-size:10px}.menu-dialog{padding:23px 20px}}
