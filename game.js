@@ -45,11 +45,13 @@
     try{
       const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
       audioContext=audioContext||new Audio();if(audioContext.state==="suspended")audioContext.resume();
-      const oscillator=audioContext.createOscillator(),gain=audioContext.createGain(),now=audioContext.currentTime;
-      const tones={deal:520,draw:440,move:620,foundation:780,shuffle:330};
-      oscillator.type="sine";oscillator.frequency.setValueAtTime(tones[kind]||620,now);
-      gain.gain.setValueAtTime((preferences.soundVolume/100)*0.045,now);gain.gain.exponentialRampToValueAtTime(0.001,now+0.075);
-      oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(now);oscillator.stop(now+0.08);
+      const duration=kind==="shuffle"?0.22:kind==="deal"?0.12:0.075,now=audioContext.currentTime;
+      const buffer=audioContext.createBuffer(1,Math.ceil(audioContext.sampleRate*duration),audioContext.sampleRate),data=buffer.getChannelData(0);
+      for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length);
+      const source=audioContext.createBufferSource(),filter=audioContext.createBiquadFilter(),gain=audioContext.createGain();
+      source.buffer=buffer;filter.type="highpass";filter.frequency.value=kind==="shuffle"?420:850;filter.Q.value=0.6;
+      const volume=preferences.soundVolume/100;gain.gain.setValueAtTime(volume*(kind==="shuffle"?0.13:0.075),now);gain.gain.exponentialRampToValueAtTime(0.001,now+duration);
+      source.connect(filter);filter.connect(gain);gain.connect(audioContext.destination);source.start(now);
     }catch(error){}
   }
   function formatTime(){return String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");}
@@ -134,12 +136,12 @@
     if(selected){if(moveToColumn(selected,col))return;}
     const pile=state.tableau[col];if(pile.length&&!pile[pile.length-1].faceUp){snapshot();pile[pile.length-1].faceUp=true;moves++;score+=5;render();playSound("draw");setStatus("A hidden card has been turned over.");startClock();autoCompleteIfReady();}
   }
-  function onFoundationClick(index){if(paused)return;if(selected&&moveToFoundation(selected,index))return;const wasteTop=state.waste.length-1;if(wasteTop>=0&&moveToFoundation({location:"waste",index:wasteTop},index))return;setStatus("Only the next card of a suit can be placed here.");}
+  function onFoundationClick(index){if(paused)return;if(selected){if(moveToFoundation(selected,index))return;setStatus("Only the next card of a suit can be placed here.");return;}const wasteTop=state.waste.length-1;if(wasteTop>=0&&moveToFoundation({location:"waste",index:wasteTop},index))return;setStatus("Only the next card of a suit can be placed here.");}
   function drawStock(){
     if(paused)return;
     clearHint();selected=null;
     if(state.stock.length){snapshot();const count=Math.min(drawMode,state.stock.length);for(let i=0;i<count;i++){const card=state.stock.pop();card.faceUp=true;state.waste.push(card);}moves++;render();playSound("draw");setStatus(count===1?"One card drawn. Play it to a column or foundation.":count+" cards drawn. Play the top waste card.");startClock();}
-    else if(state.waste.length){snapshot();state.stock=state.waste.reverse().map(c=>({...c,faceUp:false}));state.waste=[];moves++;render();setStatus("Stock recycled. Draw again when ready.");startClock();}
+    else if(state.waste.length){snapshot();state.stock=state.waste.reverse().map(c=>({...c,faceUp:false}));state.waste=[];moves++;render();playSound("shuffle");setStatus("Stock recycled. Draw again when ready.");startClock();}
   }
   function undo(){if(!history.length)return;const prev=history.pop();state=prev.state;moves=prev.moves;score=prev.score;selected=null;clearHint();render();setStatus("Last move undone.");}
   function legalMoves(){
