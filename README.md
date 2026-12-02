@@ -55,6 +55,7 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 
 ## Manual release checklist
 
+- [ ] Run `node --test` and verify every test passes.
 - [ ] Open the game on a phone (portrait and landscape) and in a desktop browser; the whole table should fit without scrolling.
 - [ ] Start a Draw One game and verify stock, waste, tableau, and foundations.
 - [ ] Start a Draw Three game and verify three-card dealing, and that recycling the waste keeps the draw order.
@@ -71,9 +72,27 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 
 ## Project files
 
-- `index.html` — page structure and dialogs
+The code is split so more solitaire games can join Klondike later, each bringing only its own rules.
+
+- `index.html` — page structure and dialogs; loads the scripts below in order
 - `style.css` — table, cards, mobile-first responsive layout, and presentation preferences
-- `game.js` — game state, rules, layout sizing, tap/drag/keyboard input, animation, local persistence, and sound
+- `js/core/cards.js` — suits, ranks, card names and colours, the shuffled deck (with an optional seeded random source, so a deal can be replayed from a number), and the one-letter card codes used in saves
+- `js/core/preferences.js` — device preferences shared by every game, and checking saved ones
+- `js/core/sound.js` — the synthesized card sounds
+- `js/ui/motion.js` — card motion: gliding, flipping, dealing, shaking, snapping back, and the win fountain
+- `js/games/klondike.js` — Klondike's rules with no page code: dealing, legal moves, scoring, the best spot for a tap, automatic finishing, hints, "no moves left", the save format, and the wording of rule explanations
+- `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, and saving on this device. It asks the game module every rule question. Its layout is still Klondike's shape and becomes data-driven when a second game arrives.
+- `tests/` — tests for the rules and preferences
+
+The scripts are plain files that share one `Solitaire` global, not ES modules, because browsers refuse to load modules from a page opened straight from disk.
+
+## Tests
+
+The rules are tested with Node's built-in test runner (Node 18 or later; nothing to install):
+
+```sh
+node --test
+```
 
 ## License
 
