@@ -132,7 +132,7 @@
   function onColumnClick(col){
     if(paused)return;
     if(selected){if(moveToColumn(selected,col))return;}
-    const pile=state.tableau[col];if(pile.length&&!pile[pile.length-1].faceUp){snapshot();pile[pile.length-1].faceUp=true;moves++;score+=5;render();setStatus("A hidden card has been turned over.");startClock();}
+    const pile=state.tableau[col];if(pile.length&&!pile[pile.length-1].faceUp){snapshot();pile[pile.length-1].faceUp=true;moves++;score+=5;render();playSound("draw");setStatus("A hidden card has been turned over.");startClock();autoCompleteIfReady();}
   }
   function onFoundationClick(index){if(paused)return;if(selected&&moveToFoundation(selected,index))return;const wasteTop=state.waste.length-1;if(wasteTop>=0&&moveToFoundation({location:"waste",index:wasteTop},index))return;setStatus("Only the next card of a suit can be placed here.");}
   function drawStock(){
@@ -172,7 +172,7 @@
     autoCompleting=false;
     if(moved){render();playSound("foundation");setStatus("The remaining available foundation moves were completed automatically.");checkWin();}
   }
-  function newGame(mode=drawMode){stopClock();drawMode=Number(mode)===3?3:1;paused=false;state=freshState();history=[];moves=0;score=0;seconds=0;selected=null;clearHint();render();$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("auto-finish").checked=autoFinish;$("new-game").querySelector("span").textContent="New game";$("status").textContent="New "+(drawMode===1?"Draw One":"Draw Three")+" game dealt. Select the stock to draw.";playSound("deal");startClock();}
+  function newGame(mode=drawMode){stopClock();drawMode=Number(mode)===3?3:1;paused=false;state=freshState();history=[];moves=0;score=0;seconds=0;selected=null;clearHint();render();$("draw-mode").value=String(drawMode);$("hints-enabled").checked=hintsEnabled;$("auto-foundation").checked=autoFoundation;$("auto-finish").checked=autoFinish;$("new-game").querySelector("span").textContent="New game";$("status").textContent="New "+(drawMode===1?"Draw One":"Draw Three")+" game dealt. Select the stock to draw.";$("mode-label").textContent=drawMode===1?"DRAW ONE":"DRAW THREE";playSound("deal");startClock();}
   $("open-settings").addEventListener("click",()=>{ $("text-size").value=preferences.textSize;$("high-contrast").checked=preferences.highContrast;$("animation-speed").value=String(preferences.animationSpeed);$("sound-enabled").checked=preferences.soundEnabled;$("sound-volume").value=String(preferences.soundVolume);$("settings-dialog").showModal();});
   $("save-settings").addEventListener("click",()=>{preferences={textSize:$("text-size").value,highContrast:$("high-contrast").checked,animationSpeed:Number($("animation-speed").value),soundEnabled:$("sound-enabled").checked,soundVolume:Number($("sound-volume").value)};applyPreferences();$("settings-dialog").close();saveGame();setStatus("Settings saved on this device.");});
   $("cancel-settings").addEventListener("click",()=>$("settings-dialog").close());
