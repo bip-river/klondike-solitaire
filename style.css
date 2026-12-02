@@ -728,3 +728,30 @@ footer { display: none; }
   .status-row p { font-size: 12px; -webkit-line-clamp: 1; }
   .board.is-paused::after { padding-top: 20%; }
 }
+
+/* ---------- Feel: press, drag and celebration ---------- */
+
+.card:not(.face-down):not(.inert) { transition: filter calc(0.12s * var(--motion-scale, 1)); }
+.card:not(.face-down):active { filter: brightness(0.96); }
+
+/* A lifted card tilts slightly in the hand while it is dragged. */
+.card.dragging {
+  scale: 1.05;
+  rotate: -2deg;
+  transition: scale calc(0.12s * var(--motion-scale, 1)), rotate calc(0.12s * var(--motion-scale, 1));
+}
+
+.card.selected { box-shadow: 0 0 14px #ffe08a80, 0 1px 3px #061d1680; }
+
+.celebration {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.celebration .card { position: fixed; box-shadow: 0 6px 14px #0007; }
+
+.stuck-dialog { text-align: center; }
+.stuck-dialog .win-symbol { color: #a9c3b3; }

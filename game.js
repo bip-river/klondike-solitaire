@@ -58,6 +58,11 @@
   let autoCompleting = false;
   let storageWarningShown = false;
   let layout = { cardW: 44, cardH: 63, indexSize: 13, stackRoom: Infinity };
+  const revealed = new Set(); // ids of cards turned face up by the latest move, animated with a flip
+  let winTimer = null;
+  let stuckTimer = null;
+  let stuckShownFor = ""; // the board the "no moves left" notice was last shown for
+  let stuckDismissed = false; // "Keep looking" silences the dialog until an undo or a new deal
 
   function defaultPreferences() {
     return {
@@ -151,6 +156,7 @@
     const removed = pile.splice(source.index);
     if (source.location.startsWith("tableau") && pile.length && !topOf(pile).faceUp) {
       topOf(pile).faceUp = true;
+      revealed.add(topOf(pile).id);
       score += 5;
     }
     return removed;
@@ -333,32 +339,136 @@
   // Sound
   // ---------------------------------------------------------------------------
 
-  function playSound(kind = "move") {
+  // Every sound is synthesized here (no audio files): soft filtered noise for paper and felt,
+  // and gentle sine/triangle tones for chimes. A compressor keeps overlapping sounds smooth.
+  let audioOutput = null;
+  let noiseBuffer = null;
+  const PENTATONIC = [0, 2, 4, 7, 9];
+
+  function getAudio() {
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return null;
+    if (!audioContext) {
+      audioContext = new AudioCtor();
+      const compressor = audioContext.createDynamicsCompressor();
+      compressor.threshold.value = -18;
+      compressor.ratio.value = 4;
+      const warmth = audioContext.createBiquadFilter();
+      warmth.type = "lowpass";
+      warmth.frequency.value = 6500;
+      audioOutput = audioContext.createGain();
+      audioOutput.connect(warmth);
+      warmth.connect(compressor);
+      compressor.connect(audioContext.destination);
+      noiseBuffer = audioContext.createBuffer(1, audioContext.sampleRate, audioContext.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
+    audioOutput.gain.value = preferences.soundVolume / 100;
+    return audioContext;
+  }
+
+  function envelope(ctx, start, peak, attack, duration) {
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(peak, start + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    gain.connect(audioOutput);
+    return gain;
+  }
+
+  function tone(ctx, { freq, endFreq, type = "sine", start, duration, peak, attack = 0.006 }) {
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, start + duration);
+    osc.connect(envelope(ctx, start, peak, attack, duration));
+    osc.start(start);
+    osc.stop(start + duration + 0.05);
+  }
+
+  function hiss(ctx, { start, duration, peak, type = "lowpass", freq, endFreq, q = 0.8, attack = 0.004 }) {
+    const source = ctx.createBufferSource();
+    source.buffer = noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(freq, start);
+    if (endFreq) filter.frequency.exponentialRampToValueAtTime(endFreq, start + duration);
+    source.connect(filter);
+    filter.connect(envelope(ctx, start, peak, attack, duration));
+    source.start(start, Math.random() * 0.5);
+    source.stop(start + duration + 0.05);
+  }
+
+  // A soft card landing on felt: a short warm tap plus a faint low thump.
+  function cardTap(ctx, start, loudness = 1) {
+    hiss(ctx, { start, duration: 0.07, peak: 0.32 * loudness, freq: 2400, endFreq: 900 });
+    tone(ctx, { freq: 170, endFreq: 110, start, duration: 0.08, peak: 0.18 * loudness });
+  }
+
+  // Foundation chimes climb a pentatonic scale from Ace to King, so building a suit sounds like a melody.
+  function chime(ctx, start, rank, peak = 0.16) {
+    const step = rank - 1;
+    const semitones = 12 * Math.floor(step / 5) + PENTATONIC[step % 5];
+    const freq = 392 * Math.pow(2, semitones / 12); // starts on G4
+    tone(ctx, { freq, start, duration: 0.9, peak });
+    tone(ctx, { freq: freq * 2, type: "triangle", start, duration: 0.45, peak: peak * 0.18 });
+  }
+
+  function playSound(kind = "move", { rank = 1, delay = 0 } = {}) {
     if (!preferences.soundEnabled || preferences.soundVolume <= 0) return;
     try {
-      const AudioCtor = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtor) return;
-      audioContext = audioContext || new AudioCtor();
-      if (audioContext.state === "suspended") audioContext.resume();
-      const duration = kind === "shuffle" ? 0.22 : kind === "deal" ? 0.12 : 0.075;
-      const now = audioContext.currentTime;
-      const buffer = audioContext.createBuffer(1, Math.ceil(audioContext.sampleRate * duration), audioContext.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-      const source = audioContext.createBufferSource();
-      const filter = audioContext.createBiquadFilter();
-      const gain = audioContext.createGain();
-      source.buffer = buffer;
-      filter.type = "highpass";
-      filter.frequency.value = kind === "shuffle" ? 420 : 850;
-      filter.Q.value = 0.6;
-      const volume = preferences.soundVolume / 100;
-      gain.gain.setValueAtTime(volume * (kind === "shuffle" ? 0.13 : 0.075), now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-      source.connect(filter);
-      filter.connect(gain);
-      gain.connect(audioContext.destination);
-      source.start(now);
+      const ctx = getAudio();
+      if (!ctx) return;
+      const t = ctx.currentTime + 0.01 + delay;
+      switch (kind) {
+        case "move":
+          cardTap(ctx, t);
+          break;
+        case "draw": // a paper swish off the stock
+          hiss(ctx, { start: t, duration: 0.11, peak: 0.22, type: "bandpass", freq: 3200, endFreq: 1300, q: 1.1, attack: 0.02 });
+          cardTap(ctx, t + 0.06, 0.6);
+          break;
+        case "flip": // a small flick as a hidden card turns over
+          hiss(ctx, { start: t, duration: 0.06, peak: 0.2, type: "bandpass", freq: 1800, endFreq: 3400, q: 1.4, attack: 0.01 });
+          tone(ctx, { freq: 660, endFreq: 880, type: "triangle", start: t + 0.02, duration: 0.08, peak: 0.04 });
+          break;
+        case "foundation":
+          cardTap(ctx, t, 0.7);
+          chime(ctx, t + 0.02, rank);
+          break;
+        case "shuffle": // a riffle of tiny ticks
+          for (let i = 0; i < 14; i++) {
+            hiss(ctx, { start: t + i * 0.026 + Math.random() * 0.008, duration: 0.035, peak: 0.12, type: "bandpass", freq: 2600 + Math.random() * 900, q: 1.2 });
+          }
+          cardTap(ctx, t + 0.4, 0.8);
+          break;
+        case "deal":
+          cardTap(ctx, t, 0.45);
+          break;
+        case "undo": // the swish played backwards
+          hiss(ctx, { start: t, duration: 0.1, peak: 0.16, type: "bandpass", freq: 1200, endFreq: 2800, q: 1.1, attack: 0.05 });
+          break;
+        case "invalid": // a soft, low "not there" bump
+          tone(ctx, { freq: 196, endFreq: 147, start: t, duration: 0.16, peak: 0.16, attack: 0.01 });
+          tone(ctx, { freq: 147, endFreq: 123, start: t + 0.09, duration: 0.18, peak: 0.1, attack: 0.01 });
+          break;
+        case "stuck": // two soft falling notes: "that's all"
+          tone(ctx, { freq: 392, start: t, duration: 0.5, peak: 0.1, attack: 0.02 });
+          tone(ctx, { freq: 311, start: t + 0.22, duration: 0.8, peak: 0.1, attack: 0.02 });
+          break;
+        case "win": // a rising arpeggio that settles on a warm chord
+          [0, 4, 7, 12, 16].forEach((semi, i) => {
+            const freq = 392 * Math.pow(2, semi / 12);
+            tone(ctx, { freq, start: t + i * 0.11, duration: 1.6, peak: 0.12 });
+            tone(ctx, { freq: freq * 2, type: "triangle", start: t + i * 0.11, duration: 0.8, peak: 0.02 });
+          });
+          break;
+        default:
+          cardTap(ctx, t);
+      }
     } catch (error) {
       // Sound is optional; ignore devices that refuse audio.
     }
@@ -630,12 +740,27 @@
     return rects;
   }
 
+  const motion = () => (typeof Element.prototype.animate === "function" ? preferences.animationSpeed : 0);
+  const SPRING = "cubic-bezier(.22, 1.25, .36, 1)"; // a gentle overshoot, like a card settling onto felt
+
   function animateFrom(before, drawn) {
-    const duration = 190 * preferences.animationSpeed;
-    if (!duration || typeof Element.prototype.animate !== "function") return;
+    const speed = motion();
+    if (!speed) {
+      revealed.clear();
+      return;
+    }
     board.querySelectorAll(".card[data-card]").forEach((el) => {
       const id = el.dataset.card;
-      const from = before.get(id) || (drawn && drawn.includes(id) ? before.get("__stock") : null);
+      const fromStock = drawn && drawn.includes(id);
+      const from = before.get(id) || (fromStock ? before.get("__stock") : null);
+      if (revealed.has(id)) {
+        // A hidden card turning face up: a quick 3D flip in place.
+        el.animate(
+          [{ transform: "perspective(500px) rotateY(90deg)", filter: "brightness(.8)" }, { transform: "perspective(500px) rotateY(0deg)", filter: "none" }],
+          { duration: 240 * speed, delay: 90 * speed, easing: "cubic-bezier(.3, .7, .4, 1)", fill: "backwards" },
+        );
+        return;
+      }
       if (!from) return;
       const to = el.getBoundingClientRect();
       const dx = from.left - to.left;
@@ -643,14 +768,90 @@
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
       const zIndex = el.style.zIndex;
       el.style.zIndex = String(500 + Number(zIndex || 0));
-      const animation = el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }], {
-        duration,
-        easing: "cubic-bezier(.2, .8, .3, 1)",
-      });
+      const keyframes = fromStock
+        ? [
+            { transform: `translate(${dx}px, ${dy}px) perspective(500px) rotateY(-100deg)` },
+            { transform: "translate(0, 0) perspective(500px) rotateY(0deg)" },
+          ]
+        : [
+            { transform: `translate(${dx}px, ${dy}px) scale(1.06)`, boxShadow: "0 14px 26px #0008" },
+            { transform: "translate(0, 0) scale(1)", boxShadow: "0 1px 3px #061d1680" },
+          ];
+      const animation = el.animate(keyframes, { duration: (fromStock ? 260 : 300) * speed, easing: fromStock ? "cubic-bezier(.2, .8, .3, 1)" : SPRING });
       animation.onfinish = animation.oncancel = () => {
         el.style.zIndex = zIndex;
       };
+      // A soft glow on the foundation a card lands on.
+      if (el.dataset.location.startsWith("foundation")) {
+        el.parentElement.animate(
+          [{ boxShadow: "0 0 0 0 #ffe08a00" }, { boxShadow: "0 0 0 6px #ffe08a66", offset: 0.6 }, { boxShadow: "0 0 0 12px #ffe08a00" }],
+          { duration: 520 * speed, delay: 200 * speed },
+        );
+      }
     });
+    revealed.clear();
+  }
+
+  // New game: cards fly from the stock one at a time, row by row as in a real deal.
+  function animateDeal() {
+    const speed = motion();
+    const cards = [...board.querySelectorAll(".column .card")];
+    if (!speed) {
+      playSound("deal");
+      return;
+    }
+    const stock = $("stock").getBoundingClientRect();
+    cards
+      .map((el) => ({ el, row: Number(el.dataset.index), col: Number(el.dataset.location.slice(7)) }))
+      .sort((a, b) => a.row - b.row || a.col - b.col)
+      .forEach(({ el }, order) => {
+        const to = el.getBoundingClientRect();
+        const delay = order * 32 * speed;
+        el.animate(
+          [{ transform: `translate(${stock.left - to.left}px, ${stock.top - to.top}px) rotate(-6deg)` }, { transform: "translate(0, 0) rotate(0deg)" }],
+          { duration: 300 * speed, delay, easing: "cubic-bezier(.2, .8, .3, 1)", fill: "backwards" },
+        );
+        if (order % 2 === 0) playSound("deal", { delay: (delay + 220 * speed) / 1000 });
+      });
+  }
+
+  // Win: a fountain of cards springs from the foundations, then the dialog appears.
+  function celebrate() {
+    const speed = motion();
+    if (!speed) return 0;
+    const layer = document.createElement("div");
+    layer.className = "celebration";
+    layer.setAttribute("aria-hidden", "true");
+    document.body.append(layer);
+    const slots = [...board.querySelectorAll(".foundation")].map((slot) => slot.getBoundingClientRect());
+    const duration = 1700 * speed;
+    let longest = 0;
+    for (let rank = 13; rank >= 1; rank--) {
+      SUITS.forEach((suit, i) => {
+        const from = slots[i];
+        const el = createCardElement({ suit, rank, faceUp: true, id: suit + rank }, "celebration", 0);
+        el.removeAttribute("role");
+        el.tabIndex = -1;
+        el.style.left = from.left + "px";
+        el.style.top = from.top + "px";
+        layer.append(el);
+        const vx = (Math.random() - 0.5) * window.innerWidth * 0.9;
+        const vy = -(window.innerHeight * (0.35 + Math.random() * 0.35));
+        const spin = (Math.random() - 0.5) * 540;
+        const frames = [];
+        for (let f = 0; f <= 10; f++) {
+          const t = f / 10;
+          const x = vx * t;
+          const y = vy * t + window.innerHeight * 1.6 * t * t; // a simple arc under gravity
+          frames.push({ transform: `translate(${x}px, ${y}px) rotate(${spin * t}deg)`, opacity: t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25 });
+        }
+        const delay = ((13 - rank) * 4 + i) * 22 * speed;
+        longest = Math.max(longest, delay + duration);
+        el.animate(frames, { duration, delay, easing: "linear", fill: "both" });
+      });
+    }
+    setTimeout(() => layer.remove(), longest + 100);
+    return Math.min(longest, 1900 * speed);
   }
 
   function shake(elements) {
@@ -738,6 +939,7 @@
 
   function rejectMove(source, message) {
     setStatus(message);
+    playSound("invalid");
     if (source && validSource(source)) shake(runElements(source));
   }
 
@@ -763,15 +965,18 @@
   // Moves
   // ---------------------------------------------------------------------------
 
-  function finishMove(sound, message) {
+  function finishMove(sound, message, rank) {
+    const flipped = revealed.size > 0;
     clearSelection();
     clearHint();
     render();
-    playSound(sound);
+    playSound(sound, { rank });
+    if (flipped) playSound("flip", { delay: 0.12 });
     setStatus(message);
     startClock();
     checkWin();
     autoCompleteIfReady();
+    checkStuck();
   }
 
   function moveToColumn(source, col) {
@@ -794,7 +999,7 @@
     state.foundations[foundationIndex(run[0])].push(run[0]);
     moves++;
     score += 10;
-    finishMove("foundation", "Card moved to its foundation.");
+    finishMove("foundation", "Card moved to its foundation.", run[0].rank);
     return true;
   }
 
@@ -837,6 +1042,7 @@
       playSound("draw");
       setStatus(count === 1 ? "One card drawn. Play it to a column or foundation." : `${count} cards drawn. Play the top waste card.`);
       startClock();
+      checkStuck();
     } else if (state.waste.length) {
       snapshot();
       // Turning the waste pile over keeps the draw order: the first card drawn comes up first again.
@@ -847,6 +1053,7 @@
       playSound("shuffle");
       setStatus("Stock recycled. Draw again when ready.");
       startClock();
+      checkStuck();
     }
   }
 
@@ -855,13 +1062,15 @@
     if (!pile.length || topOf(pile).faceUp) return;
     snapshot();
     topOf(pile).faceUp = true;
+    revealed.add(topOf(pile).id);
     moves++;
     score += 5;
     render();
-    playSound("draw");
+    playSound("flip");
     setStatus("A hidden card has been turned over.");
     startClock();
     autoCompleteIfReady();
+    checkStuck();
   }
 
   function undo() {
@@ -873,6 +1082,8 @@
     clearSelection();
     clearHint();
     render();
+    playSound("undo");
+    stuckDismissed = false;
     setStatus("Last move undone.");
     startClock();
   }
@@ -884,9 +1095,14 @@
   }
 
   function checkWin() {
-    if (!isWon()) return;
+    if (!isWon() || winTimer) return;
     stopClock();
-    showWinDialog();
+    playSound("win");
+    const duration = celebrate();
+    winTimer = setTimeout(() => {
+      winTimer = null;
+      if (isWon()) showWinDialog();
+    }, duration);
   }
 
   // With the stock empty and every card face up, the game can always be finished on the foundations.
@@ -895,6 +1111,7 @@
     if (state.tableau.some((pile) => pile.some((card) => !card.faceUp))) return;
     autoCompleting = true;
     let moved = 0;
+    const ranks = [];
     let progress = true;
     while (progress) {
       progress = false;
@@ -906,13 +1123,14 @@
         moves++;
         score += 10;
         moved++;
+        ranks.push(card.rank);
         progress = true;
       }
     }
     autoCompleting = false;
     if (moved) {
       render();
-      playSound("foundation");
+      ranks.slice(0, 24).forEach((rank, i) => playSound("foundation", { rank, delay: i * 0.07 }));
       setStatus("The remaining foundation moves were completed automatically.");
       checkWin();
     }
@@ -957,8 +1175,53 @@
     return found.sort((a, b) => b.priority - a.priority);
   }
 
+  // Cards that can become the top of the waste by drawing (and recycling) without playing anything.
+  // In Draw One that is every card; in Draw Three only every third card comes up, so simulate the passes.
+  function reachableWasteCards() {
+    if (drawMode === 1) return [...state.stock, ...state.waste];
+    let stock = [...state.stock];
+    let waste = [...state.waste];
+    const tops = new Set(waste.length ? [topOf(waste)] : []);
+    const seen = new Set();
+    for (let i = 0; i < 200; i++) {
+      const key = stock.length + ":" + waste.length;
+      if (seen.has(key)) break;
+      seen.add(key);
+      if (stock.length) {
+        for (let k = 0; k < 3 && stock.length; k++) waste.push(stock.pop());
+        tops.add(topOf(waste));
+      } else if (waste.length) {
+        stock = waste.reverse();
+        waste = [];
+      } else {
+        break;
+      }
+    }
+    return [...tops];
+  }
+
+  function isStuck() {
+    return !isWon() && candidateMoves().length === 0 && !stockCouldHelp();
+  }
+
+  // When nothing useful can be played, say so plainly and offer a way forward.
+  function checkStuck(delay = 650) {
+    clearTimeout(stuckTimer);
+    stuckTimer = setTimeout(() => {
+      stuckTimer = null;
+      if (paused || !isStuck()) return;
+      const key = encodeState(state);
+      setStatus("No moves left. Undo, restart this deal, or start a new game.");
+      if (stuckDismissed || key === stuckShownFor || document.querySelector("dialog[open]")) return;
+      stuckShownFor = key;
+      $("stuck-undo").disabled = !history.length;
+      playSound("stuck");
+      $("stuck-dialog").showModal();
+    }, delay * Math.max(0.5, preferences.animationSpeed || 0.5));
+  }
+
   function stockCouldHelp() {
-    const waiting = [...state.stock, ...state.waste.slice(0, -1)];
+    const waiting = reachableWasteCards();
     return waiting.some((card) => canPlaceOnFoundation(card) || state.tableau.some((pile) => canPlaceOnTableau(card, pile)));
   }
 
@@ -985,7 +1248,7 @@
       $("stock").classList.add("hinted");
       setStatus(state.stock.length ? "Try drawing from the stock." : "Try turning the waste pile over and drawing again.");
     } else {
-      setStatus("No useful moves found. Try Undo, or start a new game.");
+      setStatus("No moves left. Undo, restart this deal, or start a new game.");
     }
     hintTimer = setTimeout(clearHint, 2200 + 800 * preferences.animationSpeed);
   }
@@ -1234,6 +1497,7 @@
     }
     snapBack(current.elements);
     if (target && target.rejected) {
+      playSound("invalid");
       setStatus(target.type === "foundation" ? foundationRejectMessage(current.source) : columnRejectMessage(current.source, target.col));
     }
   }
@@ -1261,9 +1525,14 @@
     clearSelection();
     clearHint();
     updateModeLabels();
+    clearTimeout(winTimer);
+    winTimer = null;
     render({ animate: false });
-    playSound("deal");
+    animateDeal();
     setStatus(message);
+    stuckShownFor = "";
+    stuckDismissed = false;
+    checkStuck(1800);
   }
 
   function newGame() {
@@ -1365,6 +1634,23 @@
   $("hint").addEventListener("click", hint);
   $("pause").addEventListener("click", togglePause);
 
+  $("stuck-undo").addEventListener("click", () => {
+    $("stuck-dialog").close();
+    undo();
+  });
+  $("stuck-restart").addEventListener("click", () => {
+    $("stuck-dialog").close();
+    restartDeal();
+  });
+  $("stuck-new").addEventListener("click", () => {
+    $("stuck-dialog").close();
+    newGame();
+  });
+  $("stuck-close").addEventListener("click", () => {
+    stuckDismissed = true;
+    $("stuck-dialog").close();
+  });
+
   $("play-again").addEventListener("click", () => {
     $("win-dialog").close();
     newGame();
@@ -1392,6 +1678,7 @@
   } else {
     startClock();
     if (restored) setStatus("Your saved game has been restored.");
+    checkStuck(400);
   }
 
   window.addEventListener("resize", scheduleLayout);
