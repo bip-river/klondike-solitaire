@@ -81,15 +81,15 @@
   }
   function render(){
     $("stock").innerHTML="";$("waste").innerHTML="";$("foundations").innerHTML="";$("tableau").innerHTML="";
-    if(state.stock.length){const back=document.createElement("div");back.className="card face-down";back.setAttribute("role","button");back.tabIndex=0;back.setAttribute("aria-label","Draw from stock");back.addEventListener("click",drawStock);back.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" ")drawStock();});$("stock").append(back);}
+    if(state.stock.length){const back=document.createElement("div");back.className="card face-down";back.setAttribute("role","button");back.tabIndex=0;back.setAttribute("aria-label","Draw from stock");back.addEventListener("click",drawStock);back.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();drawStock();}});$("stock").append(back);}
     if(state.waste.length){const c=state.waste[state.waste.length-1];const el=cardHTML(c,"waste",state.waste.length-1);el.style.top="0";$("waste").append(el);}
     state.foundations.forEach((pile,i)=>{
-      const target=document.createElement("div");target.className="pile foundation";target.dataset.foundation=i;target.setAttribute("aria-label","Foundation "+(i+1));target.addEventListener("click",()=>onFoundationClick(i));target.addEventListener("dragover",e=>e.preventDefault());target.addEventListener("drop",e=>{e.preventDefault();moveToFoundation(selected,i);});
+      const target=document.createElement("div");target.className="pile foundation";target.dataset.foundation=i;target.tabIndex=0;target.setAttribute("role","button");target.setAttribute("aria-label","Foundation "+(i+1));target.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onFoundationClick(i);}});target.addEventListener("click",()=>onFoundationClick(i));target.addEventListener("dragover",e=>e.preventDefault());target.addEventListener("drop",e=>{e.preventDefault();moveToFoundation(selected,i);});
       if(pile.length){const el=cardHTML(pile[pile.length-1],"foundation"+i,pile.length-1);el.style.top="0";target.append(el);}else target.textContent=SUITS[i];
       $("foundations").append(target);
     });
     state.tableau.forEach((pile,col)=>{
-      const column=document.createElement("div");column.className="column";column.dataset.column=col;column.addEventListener("click",()=>onColumnClick(col));column.addEventListener("dragover",e=>e.preventDefault());column.addEventListener("drop",e=>{e.preventDefault();moveToColumn(selected,col);});
+      const column=document.createElement("div");column.className="column";column.dataset.column=col;column.tabIndex=0;column.setAttribute("role","button");column.setAttribute("aria-label","Tableau column "+(col+1));column.addEventListener("click",()=>onColumnClick(col));column.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onColumnClick(col);}});column.addEventListener("dragover",e=>e.preventDefault());column.addEventListener("drop",e=>{e.preventDefault();moveToColumn(selected,col);});
       pile.forEach((card,index)=>{const el=cardHTML(card,"tableau"+col,index);el.style.top=(card.faceUp?index*27:index*19)+"px";column.append(el);});
       $("tableau").append(column);
     });
