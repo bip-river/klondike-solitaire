@@ -13,7 +13,7 @@
 (() => {
   "use strict";
 
-  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, unlock: Unlock, coach: Coach, games } = window.Solitaire;
+  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, games } = window.Solitaire;
   let game = games.klondike;
   const { SUITS, SUIT_NAMES, RED, RANKS, topOf, cardColor, suitText, cardName, capitalize } = Cards;
 
@@ -36,7 +36,7 @@
   // ---------------------------------------------------------------------------
 
   let state;
-  let history = []; // snapshots taken before each move: { state: encoded string, moves, move: the move made from there (js/core/coach.js) }
+  let history = []; // snapshots taken before each move: { state: encoded string, moves }
   let initialDeal = ""; // encoded opening deal, used by "Restart this deal"
   let dealNumber = null; // the deal's number (js/core/deal-numbers.js); null for games saved before numbering
   let winnableOnly = true; // deal from the checked-winnable list, where the game has one
@@ -60,10 +60,8 @@
   let stuckTimer = null;
   let stuckShownFor = ""; // the board the "no moves left" notice was last shown for
   let stuckDismissed = false; // "Close" silences the dialog until an undo or a new deal
-  let turningPoint = null; // with the Coach: the latest clearly better move passed up, when no moves are left
 
   const playSound = Sound.create(() => preferences);
-  const coachOn = () => Unlock.has("coach") && preferences.coach; // the Coach: part of the full version
 
   // Rule questions about the current table.
   const getPile = (location) => game.getPile(state, location);
@@ -78,13 +76,13 @@
   // Saving and restoring
   // ---------------------------------------------------------------------------
 
-  // A snapshot as saved: [state, moves, move]. Older saves have a score in place of the move (no longer kept),
-  // or an object.
+  // A snapshot as saved: [state, moves]. Anything after the moves (a score, or a move code, in earlier versions)
+  // is ignored, and the oldest saves keep an object.
   function readHistoryEntry(entry) {
-    const [raw, entryMoves, move] = Array.isArray(entry) ? entry : [entry && entry.state, entry && entry.moves];
+    const [raw, entryMoves] = Array.isArray(entry) ? entry : [entry && entry.state, entry && entry.moves];
     const snapshotState = game.read(raw);
     if (!snapshotState || !isCount(entryMoves)) return null;
-    return { state: game.encode(snapshotState), moves: Number(entryMoves), move: typeof move === "string" ? move : "" };
+    return { state: game.encode(snapshotState), moves: Number(entryMoves) };
   }
 
   function saveGame() {
@@ -96,7 +94,7 @@
           version: SAVE_VERSION,
           state: game.encode(state),
           initialDeal,
-          history: history.map((entry) => [entry.state, entry.moves, entry.move]),
+          history: history.map((entry) => [entry.state, entry.moves]),
           moves,
           seconds,
           ...(game.drawModes ? { drawMode } : {}),
@@ -154,9 +152,8 @@
     return true;
   }
 
-  // `move` is the move about to be made, as js/core/coach.js writes it, for the Coach to look back on.
-  function snapshot(move) {
-    history.push({ state: game.encode(state), moves, move });
+  function snapshot() {
+    history.push({ state: game.encode(state), moves });
   }
 
   // ---------------------------------------------------------------------------
@@ -164,8 +161,7 @@
   // ---------------------------------------------------------------------------
 
   // The line under the table stays quiet, showing only the game and deal, until something needs saying: why a
-  // move was refused, a hint, a choice to make. `spoken` goes before the message for screen readers only, when
-  // the table itself shows what the words refer to (the Coach's hints).
+  // move was refused, a hint, a choice to make. `spoken` is heard by screen readers only, before the message.
   function setStatus(message, spoken = "") {
     const el = $("status");
     el.textContent = message;
@@ -178,7 +174,7 @@
     $("status-row").classList.toggle("speaking", !!message);
   }
 
-  // What just happened, for screen readers; the line itself goes back to quiet.
+  // What just happened, for screen readers; the line itself stays quiet.
   const announce = (message) => setStatus("", message);
 
   // "4:05", or "1:02:05" past an hour.
@@ -640,7 +636,7 @@
 
   function moveToColumn(source, col) {
     if (!canMoveTo(source, col)) return false;
-    snapshot(Coach.encodeMove(source, { type: "tableau", col }));
+    snapshot();
     const result = game.moveToColumn(state, source, col);
     record(result);
     finishMove("move", game.describe.moved(result));
@@ -649,7 +645,7 @@
 
   function moveToFoundation(source) {
     if (!game.canMoveToFoundation(state, source)) return false;
-    snapshot(Coach.encodeMove(source, { type: "foundation" }));
+    snapshot();
     const result = game.moveToFoundation(state, source);
     record(result);
     finishMove("foundation", "Card moved to its foundation.", result.rank);
@@ -658,7 +654,7 @@
 
   function moveToCell(source, i) {
     if (!canMoveToCell(source, i)) return false;
-    snapshot(Coach.encodeMove(source, { type: "cell" }));
+    snapshot();
     const result = game.moveToCell(state, source, i);
     record(result);
     finishMove("move", game.describe.moved(result));
@@ -687,7 +683,7 @@
     clearHint();
     clearSelection();
     if (!game.canDraw(state)) return;
-    snapshot("draw");
+    snapshot();
     const result = game.draw(state, drawMode);
     record(result);
     if (result.type === "draw") {
@@ -704,7 +700,7 @@
 
   function turnOverColumnTop(col) {
     if (!game.canTurnOver(state, col)) return;
-    snapshot("turn");
+    snapshot();
     record(game.turnOver(state, col));
     render();
     playSound("flip");
@@ -714,8 +710,6 @@
     checkStuck();
   }
 
-  // Undo. With the Coach, undoing a move that passed up a clearly better one says what it cost and lights the
-  // better move: the mistake was allowed, and the lesson comes when the player goes back over it.
   function undo() {
     if (!history.length) return;
     const previous = history.pop();
@@ -726,9 +720,7 @@
     render();
     playSound("undo");
     stuckDismissed = false;
-    const lesson = coachOn() && Coach.lesson(game, state, previous.move);
-    if (lesson) teach(lesson, "Move undone. ");
-    else announce("Last move undone.");
+    announce("Last move undone.");
     startClock();
   }
 
@@ -763,7 +755,7 @@
     autoCompleting = true;
     const ranks = [];
     for (const source of game.autoFinishSources(state)) {
-      if (!game.groupAutoMoves) snapshot("auto");
+      if (!game.groupAutoMoves) snapshot();
       const result = game.moveToFoundation(state, source);
       record(result, !game.groupAutoMoves);
       ranks.push(result.rank);
@@ -792,14 +784,7 @@
       if (stuckDismissed || key === stuckShownFor || document.querySelector("dialog[open]")) return;
       stuckShownFor = key;
       $("stuck-summary").textContent = game.describe.stuckSummary;
-      // With the Coach, offer to go back to where the game turned: the latest point where a clearly better
-      // move was passed up. Undo stays in the bar below.
-      turningPoint = coachOn() ? Coach.turningPoint(game, history.map((entry) => ({ state: game.decode(entry.state), move: entry.move }))) : null;
-      $("stuck-turn").hidden = !turningPoint;
-      $("stuck-undo").hidden = !!turningPoint;
       $("stuck-undo").disabled = !history.length;
-      $("stuck-coach").hidden = !coachOn() || !!turningPoint;
-      $("stuck-coach").textContent = game.describe.noTurningPoint;
       playSound("stuck");
       $("stuck-dialog").showModal();
     }, delay * Math.max(0.5, preferences.animationSpeed || 0.5));
@@ -834,13 +819,6 @@
     return `Move the ${cardName(card)} ${where}`;
   }
 
-  // A Coach lesson: the better move lights up, and stays lit until the next thing the player does, since the
-  // words refer to it; screen readers hear the move itself as well.
-  function teach(lesson, before = "") {
-    glow(lesson.better);
-    setStatus(lesson.text, `${before}${moveName(lesson.better)} instead. `);
-  }
-
   function hint() {
     if (!preferences.hints) return;
     clearHint();
@@ -848,17 +826,10 @@
     const [best] = game.candidateMoves(state);
     if (best) {
       glow(best);
-      // With the Coach, the words say why the move helps and the glow shows which move it is, so the glow stays
-      // until the next thing the player does. (Naming the move as well doesn't fit the status line on a phone.)
-      const why = coachOn() ? game.describe.why(state, best) : "";
-      if (why) {
-        setStatus(why[0].toUpperCase() + why.slice(1), `${moveName(best)}: `);
-        return;
-      }
       setStatus(`Try ${moveName(best).replace(/^Move/, "moving")}.`);
     } else if (game.stockCouldHelp(state, drawMode)) {
       $("stock").classList.add("hinted");
-      setStatus((coachOn() && game.describe.stockWhy(state)) || game.describe.stockHint(state));
+      setStatus(game.describe.stockHint(state));
     } else {
       setStatus("No moves left. Undo, restart this deal, or start a new game.");
     }
@@ -1462,13 +1433,6 @@
     $("animation-speed").value = String(preferences.animationSpeed);
     // One control for sound: all the way down is off.
     $("sound-volume").value = String(preferences.soundEnabled ? preferences.soundVolume : 0);
-    // The Coach is part of the full version: shown either way, so it can be found, but only switchable there.
-    const unlocked = Unlock.has("coach");
-    $("coach-enabled").disabled = !unlocked;
-    $("coach-enabled").checked = unlocked && preferences.coach;
-    $("coach-note").textContent = unlocked
-      ? "Hints say why a move helps; Undo and getting stuck show a better way."
-      : "Hints that say why, and a better way when you undo or get stuck. Part of the full version.";
     $("settings-dialog").showModal();
   }
 
@@ -1488,8 +1452,6 @@
       animationSpeed: Number($("animation-speed").value),
       soundEnabled: volume > 0,
       soundVolume: volume > 0 ? volume : preferences.soundVolume, // the last volume heard, for turning it back up
-      // A locked Coach keeps the choice made before, for when it is unlocked.
-      coach: Unlock.has("coach") ? $("coach-enabled").checked : preferences.coach,
     });
     applyPreferences();
     $("settings-dialog").close();
@@ -1568,26 +1530,6 @@
   $("cancel-new-game").addEventListener("click", () => $("new-game-dialog").close());
   $("undo").addEventListener("click", undo);
   $("hint").addEventListener("click", hint);
-
-  // Back to where the game turned, as if undoing to there, with the lesson and the better move lit.
-  $("stuck-turn").addEventListener("click", () => {
-    $("stuck-dialog").close();
-    const point = turningPoint;
-    if (!point || point.index >= history.length) return;
-    const back = history.length - point.index;
-    const entry = history[point.index];
-    history = history.slice(0, point.index);
-    state = game.decode(entry.state);
-    moves = entry.moves;
-    clearSelection();
-    clearHint();
-    render();
-    playSound("undo");
-    stuckDismissed = false;
-    stuckShownFor = "";
-    teach(point, `Back ${back} ${back === 1 ? "move" : "moves"}, to where it turned. `);
-    startClock();
-  });
 
   $("stuck-undo").addEventListener("click", () => {
     $("stuck-dialog").close();

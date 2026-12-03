@@ -15,8 +15,6 @@
   <script src="js/core/deal-numbers.js" defer></script>
   <script src="js/data/klondike-deals.js" defer></script>
   <script src="js/core/stats.js" defer></script>
-  <script src="js/core/unlock.js" defer></script>
-  <script src="js/core/coach.js" defer></script>
   <script src="js/core/preferences.js" defer></script>
   <script src="js/core/sound.js" defer></script>
   <script src="js/ui/motion.js" defer></script>
@@ -103,10 +101,6 @@
       <option value="select">Selects it, then tap where it goes</option>
     </select>
     <label class="menu-check"><input id="hints-enabled" type="checkbox" checked> Hint button</label>
-    <div id="coach-row">
-      <label class="menu-check"><input id="coach-enabled" type="checkbox" checked> Coach</label>
-      <p class="menu-note" id="coach-note">Hints say why a move helps; Undo and getting stuck show a better way.</p>
-    </div>
     <label class="menu-check"><input id="auto-finish" type="checkbox" checked> Send cards home when there's nothing to decide</label>
     <h3 class="settings-group">Look</h3>
     <label class="menu-label" for="text-size">Card text</label>
@@ -145,9 +139,7 @@
     <p class="eyebrow">END OF THE ROAD</p>
     <h2 id="stuck-title">No moves left</h2>
     <p id="stuck-summary">Nothing more can be played, even after going through the stock again.</p>
-    <p id="stuck-coach" class="stuck-coach" hidden></p>
     <div class="menu-actions">
-      <button class="primary-button" id="stuck-turn" type="button" hidden>Show where it turned</button>
       <button class="primary-button" id="stuck-undo" type="button">Undo last move</button>
       <button class="secondary-button" id="stuck-restart" type="button">Restart this deal</button>
       <button class="secondary-button" id="stuck-new" type="button">New game</button>

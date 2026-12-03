@@ -400,8 +400,6 @@
     mode: (drawCount) => (drawCount === 3 ? { name: "Draw Three" } : { name: "Draw One" }),
     tableNote: () => "", // nothing to keep in view during play
     autoFinished: "The remaining foundation moves were completed automatically.",
-    // When no moves are left and the Coach finds no clear mistake to go back to.
-    noTurningPoint: "The Coach saw no clear mistake. With cards hidden, some deals turn on luck.",
     stuckSummary: "Nothing more can be played, even after going through the stock again.",
     newGame: (drawCount, deal = {}) =>
       deal.winnable
@@ -410,50 +408,6 @@
     moved: (result) => (result.fromFoundation ? "Card moved back to the tableau." : "Card moved."),
     drawn: (result) => (result.type === "recycle" ? "Stock recycled. Draw again when ready." : result.drawn.length === 1 ? "One card drawn. Play it to a column or foundation." : `${result.drawn.length} cards drawn. Play the top waste card.`),
     stockHint: (state) => (state.stock.length ? "Try drawing from the stock." : "Try turning the waste pile over and drawing again."),
-    // Why a hinted move helps, for the Coach: a short clause, shown on its own beside the glowing move (so at most
-    // 80 characters, to fit the status line on a narrow phone) and read out after "Move the 9 of clubs onto the 10 of hearts:".
-    why(state, move) {
-      const r = move.reason || {};
-      switch (r.idea) {
-        case "safe-home":
-          return r.card.rank === 1 ? "aces always go straight home." : "no card left in play needs it to build on.";
-        case "unsafe-home":
-          return `it can go home, but a ${cardColor(r.card) === "red" ? "black" : "red"} ${RANK_NAMES[r.card.rank - 1]} may still need it.`;
-        case "reveal":
-          if (r.viaHome) return "going home also turns over a hidden card.";
-          if (r.hidden === 1) return "it turns over the last hidden card in its column.";
-          return r.most ? `it turns over a card in the column hiding the most (${r.hidden}).` : `it turns over one of the ${r.hidden} hidden cards under it.`;
-        case "waste":
-          return "it brings the waste card into play.";
-        case "king-to-empty":
-          return "only a king can fill an empty column.";
-        case "empty-column":
-          return r.king ? `it empties a column for the ${cardName(r.king)}.` : "it empties a column, though no king is ready for it yet.";
-        case "free-for-home":
-          return `it uncovers the ${cardName(r.card)}, which can then go home.`;
-        case "room-for-waste":
-          return `it makes a place for the ${cardName(r.card)} from the waste.`;
-        default:
-          return "";
-      }
-    },
-    // What a move cost, for the Coach's lesson when it is undone (js/core/coach.js): a short sentence before
-    // "Better:" and why the better move helps. `move` is one of the hints' moves, or a move they skip.
-    mistake(state, move) {
-      const r = move.reason;
-      if (!r) return "That didn't open anything up.";
-      switch (r.idea) {
-        case "unsafe-home":
-          return `A ${cardColor(r.card) === "red" ? "black" : "red"} ${RANK_NAMES[r.card.rank - 1]} may still need that card.`;
-        case "empty-column":
-          return r.king ? "A stronger move was on the table." : "No king was ready for that empty column.";
-        default:
-          return "A stronger move was on the table.";
-      }
-    },
-    // The Coach's version of the stock hint, saying why.
-    stockWhy: (state) =>
-      `${state.stock.length ? "Draw from the stock" : "Turn the waste over and draw again"}: nothing on the table helps right now.`,
     emptyFoundation: (i) => `The ace of ${SUIT_NAMES[SUITS[i]]} starts this foundation.`,
     foundationBack: (card) => `Tap a highlighted column to move the ${cardName(card)} back down.`,
     // Part of every game's wording, though Klondike never needs them: its foundation cards can come back

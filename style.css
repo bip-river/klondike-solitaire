@@ -208,7 +208,7 @@ input:focus-visible,
 .status-row {
   display: flex;
   align-items: center;
-  min-height: 60px; /* three lines, for the Coach's lessons, so the table never shifts when one appears */
+  min-height: 60px; /* room for three lines, so the table never shifts when a message appears */
   margin-top: 4px;
   padding: 6px 4px 0;
   border-top: 1px solid #ffffff20;
@@ -724,5 +724,4 @@ input:focus-visible,
 .celebration .card { position: fixed; box-shadow: 0 6px 14px #0007; }
 
 .stuck-dialog { text-align: center; }
-.stuck-dialog p.stuck-coach { margin: 10px 0 0; color: var(--gold); font-size: 13px; line-height: 1.45; }
 .stuck-dialog .win-symbol { color: #a9c3b3; }

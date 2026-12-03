@@ -1,5 +1,5 @@
 /*
-  Device preferences shared by every game in the collection: tap behaviour, the Hint button, the Coach,
+  Device preferences shared by every game in the collection: tap behaviour, the Hint button,
   automatic moves home, card text size, contrast, animation and sound. Saved values are checked before use, so
   a damaged or old save can't break the table.
 */
@@ -19,7 +19,6 @@
       soundVolume: 35,
       tapMode: "auto",
       hints: true,
-      coach: true, // only used where the Coach is unlocked (js/core/unlock.js)
       autoFinish: true,
     };
   }
@@ -44,7 +43,6 @@
       soundVolume: prefs.soundVolume != null && Number.isFinite(volume) ? clamp(volume, 0, 100) : fallback.soundVolume,
       tapMode: prefs.tapMode === "auto" || prefs.tapMode === "select" ? prefs.tapMode : legacyTapMode,
       hints,
-      coach: prefs.coach !== false,
       autoFinish,
     };
   }
