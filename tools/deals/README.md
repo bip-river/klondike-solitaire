@@ -14,7 +14,7 @@ node tools/deals/solve.js --draw 3 --count 10000 --nodes 100000 --workers 4
 | `--nodes` | 100000 | the effort limit: positions the solver may examine per deal before giving up |
 | `--workers` | one per CPU | parallel solver threads |
 
-Needs Node 18 or later and nothing else. On 4 cores, 10,000 Draw One deals take about 15 minutes; Draw Three takes longer, because more of its deals run to the effort limit.
+Needs Node 18 or later and nothing else. On 4 cores, 10,000 deals took about 13 minutes for Draw One and 10 for Draw Three. Most deals solve almost at once (the median listed deal needed 48 positions in Draw One and 112 in Draw Three); the time goes on the deals that run to the effort limit, about a second each.
 
 ## What goes on the list
 
@@ -42,4 +42,4 @@ A lower limit is faster, but the deals it drops are the hard-but-winnable ones, 
 | 20,000 | 69% | 58% |
 | 100,000 | 76% | 62% |
 
-So the list leans towards deals with a clearer way through, and the lower the limit, the more it leans.
+The full run at 100,000 listed more than that small sample suggested: 81% of deals 1 to 10,000 in Draw One and 72% in Draw Three. Either way, the list leans towards deals the search finds easy, and the lower the limit, the more it leans.

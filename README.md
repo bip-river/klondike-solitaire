@@ -59,7 +59,14 @@ Every deal has a number: deal N is the deck shuffled by a seeded random generato
 
 With **Winnable deals only** on (the default), Klondike deals come from a list of numbers checked ahead of time, one list for Draw One and one for Draw Three. A deal is on the list only if a solver found a way to win it, and that solution was then played move by move through the game's own rules and ended in a win. The solver sees every card, including the face-down ones, which is how solitaire solvers define "winnable": a player who can't see them can still lose a winnable deal by guessing wrong, and the game says so.
 
-The list makes no claim about deals left off it: the solver gives up on a deal after a fixed amount of searching, so some winnable deals are missing. Those tend to be the harder ones, so the list leans a little towards deals with a clear way through. Turn the option off to play any of a million deals, unchecked. FreeCell has no list yet.
+The list makes no claim about deals left off it. Of deals 1 to 10,000:
+
+| | On the list | Solver gave up (effort limit) | Solver ran out of moves to try |
+|---|---|---|---|
+| Draw One | 8,132 (81%) | 1,608 | 260 |
+| Draw Three | 7,194 (72%) | 1,917 | 889 |
+
+Neither kind of miss proves a deal can't be won, so some winnable deals are missing, and they are the ones the solver found hardest. The list probably leans towards deals with a clearer way through, more so in Draw Three, though what a solver finds hard and what a player finds hard won't always match. Turn the option off to play any of a million deals, unchecked. FreeCell has no list yet.
 
 The lists are written by `tools/deals/solve.js` (see `tools/deals/README.md`).
 

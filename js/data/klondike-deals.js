@@ -28,17 +28,17 @@
     },
     "draw3": {
       "first": 1,
-      "count": 40,
-      "maxNodes": 5000,
-      "winnable": "SoT+3Nw=",
+      "count": 10000,
+      "maxNodes": 100000,
+      "winnable": "SoT+3NzK8/+Tm7JvN9hbd+plNdw7r/ZG357Yn/6M5j/jb//D2zm2+eP9jv8b+25X/dpb7/P8T31/W/9Ttjn9/9/+Oh7efnsfef9//875/t+96tR+u7///97ep//v0ehf/1Nmjn/n/d89F2/Fnvf3f7/ru/r2/3v7rf/3tS+++2b+//685O3ff/9XbXSt96GbPp319tpfTef77v26/f8v/25HfdfN1Pos/czS+6vzYSM79N7/z9Wu9HlP+7zev37Vv737n/d//L/3f9ev2+j9v+/7/pu/9/tp/df/c/N4Wd8Of+zj93v7/X/raebJb96f97569zhO3z5zf93+7J966/YXvn63xm6f78zp/ddYfZeH+f/K/8f/8vz4bPzmjf2/0c5+Pdee3+b7223cj1619+/jWp+/Y+2Z3/6znn9+76j/balmcdfvf/V/3s+vzfL3r/+f8q+/+7lr/3vX3Q5vp/ctf73TW7w82NmBu7X8+6/95+/Z/nX/Hv3+d/f/fPHv9uF/1ff/Z/7/Z/H36u3hX//e4iPr72//v1jmvV83V5O2L/+Of3f59f+/fPO37+rtl/9mb+fLzLrWdfr//7Nsfvf+/ezvce1sfDlLwe//n3T33ee0O7u+j+9/+ff/afb3/f1Kjf/xuu7KXvjrr2uZd3t+2v7/N/669/WRvbv7u/vy5s+/4Y333fPp03r8qTfVd58/d1d/6fO/7u97P+3n/ev/+f2P77L7P/1/p3X3Vm/9xH893OuV56d98z/4ee7c/dr7Bc/t/r//fat9/7/fr9x+/+/fbP/9970ebP99/99/7/z+8+drjO+3b/nv/3Lf+xzvr/3/qn/33s5Fbv/v//9tx665c74qn/NYOtl1Ssa/63jf/AGGf7yf//sfX/v3uXv7/e97f5dv3Pv8//t8+3PNbf2nda9bz83auf//5T3xK1d3tO/f/Wdt5dK9v3bVfru9m//p145f/t9+93/9/7d/7+y31X3XtX0J6zn/b6/5r+8i/3jrm//X32au7Pvp9ot+9fwOy6v7n6X/G/nrrL9/lZsvHvs6H/ud65vT/4u3u7fe43vpt/vyKP1+y1/f/+p7vFZGvfOv4m5436z/9X77vfv/e79T9bu/7Xt/Kdv9++7Ybfv6q/61v+N3frfied1/v279uq93ze2Rv/X/n+xHV/+zt/xsvP7/vn/rW8/+sn8Rv3ev89/t/z3P7+775//L+/+dz+v7vzzqnvd99Lnt/3+7+/b6Gfx/fstlTf77mf/vGXtf1P/L7Kfj97rfH18b2t///X9oy88XNbunuf/8v8rL+37/bc7fyHz/v/fL72n/v8etNqvv8vX/vzv9yq1zfb6ub6HPz/rW3/vvr9x+f3/hv3+6/36/LvTdf+5fphv67b7tSX943/7dnezP3ejvZvu3v5/d6+f6Wi0+53vvf/e6fvV/1733/32c7/P+e+3v/tc37P+rd9r/X+9nfI1+9OrdTf3e+d/r1f/bMaj+3/t9KyEyu3/uLtn9/urZP4ktfj/WOZPbXrS/vfK+5v0V903603lnv79G5lf/7qet+7/vQ39af/2vR/Ub6Lv39/9Xslz//3/62n5u8Hu/81dze+sfPdt6t12yp2+kzc3aq+9/t9l1+E9f3Z+uP/r922/uvXv9fb1obfS83zVrd48=",
       "stats": {
-        "checked": 40,
-        "winnable": 22,
-        "notFound": 1,
-        "unknown": 17,
+        "checked": 10000,
+        "winnable": 7194,
+        "notFound": 889,
+        "unknown": 1917,
         "replayFailed": 0,
-        "medianNodes": 120,
-        "seconds": 1
+        "medianNodes": 112,
+        "seconds": 618
       }
     }
   };
