@@ -40,13 +40,12 @@ test("a built sequence moves together, but a broken one cannot be picked up", ()
   assert.ok(!K.validSource(broken, src("tableau0", 1)), "Q♥ J♥ is not alternating");
 });
 
-test("moving cards off a column turns over the card underneath and scores 5", () => {
+test("moving cards off a column turns over the card underneath", () => {
   const state = position({ tableau: [[1, "4♣ 8♥"], "9♠"] });
   const result = K.moveToColumn(state, top(state, 0), 1);
   assert.deepEqual(result.revealed, ["♣4"]);
   assert.ok(state.tableau[0][0].faceUp);
   assert.equal(names(state.tableau[1]), "9♠ 8♥");
-  assert.equal(K.score(100, result), 105);
 });
 
 test("foundations build up by suit from the ace", () => {
@@ -57,16 +56,13 @@ test("foundations build up by suit from the ace", () => {
   const result = K.moveToFoundation(state, src("waste", 1));
   assert.equal(result.rank, 1);
   assert.equal(names(state.foundations[K.foundationIndex({ suit: "♥" })]), "A♥");
-  assert.equal(K.score(0, result), 10);
 });
 
-test("bringing a card back down from a foundation costs 15, never going below zero", () => {
+test("a card can come back down from a foundation", () => {
   const state = position({ foundations: { "♥": 7 }, tableau: ["8♣"] });
   const result = K.moveToColumn(state, src("foundation1", 6), 0);
   assert.ok(result.fromFoundation);
   assert.equal(names(state.tableau[0]), "8♣ 7♥");
-  assert.equal(K.score(40, result), 25);
-  assert.equal(K.score(10, result), 0);
 });
 
 test("Draw One and Draw Three deal from the stock, and recycling keeps the order", () => {
@@ -107,9 +103,78 @@ test("an all-face-up table with an empty stock finishes itself, left to right", 
 test("hints put turning over hidden cards first and never suggest a sideways shuffle", () => {
   const state = position({ tableau: [[1, "2♣ 8♥"], "9♠", "9♣ 8♦", "", "K♥"] });
   const moves = K.candidateMoves(state);
-  assert.deepEqual(moves[0], { source: top(state, 0), target: { type: "tableau", col: 1 }, priority: 80 });
+  assert.deepEqual(moves[0], {
+    source: top(state, 0),
+    target: { type: "tableau", col: 1 },
+    priority: 81,
+    reason: { idea: "reveal", hidden: 1, most: false, viaHome: false },
+  });
   assert.ok(!moves.some((move) => move.source.location === "tableau2"), "8♦ onto 9♠ just swaps two equal spots");
   assert.ok(!moves.some((move) => move.source.location === "tableau4"), "a king heading a column gains nothing from an empty one");
+});
+
+const why = (state, move) => K.describe.why(state, move);
+
+test("of the cards that turn over a hidden one, the column hiding the most comes first, and the hint says why", () => {
+  const state = position({ tableau: [[1, "2♣ 8♥"], "9♠", [3, "3♣ 4♣ 5♣ 8♦"], "9♣"] });
+  const [best] = K.candidateMoves(state);
+  assert.equal(best.source.location, "tableau2");
+  assert.equal(why(state, best), "it turns over a card in the column hiding the most (3).");
+  const lastHidden = K.candidateMoves(position({ tableau: [[1, "2♣ 8♥"], "9♠"] }))[0];
+  assert.equal(why(null, lastHidden), "it turns over the last hidden card in its column.");
+});
+
+test("a card goes home first only when no card could still need it", () => {
+  const ace = position({ tableau: ["A♠", [1, "2♣ 9♦"], "10♠"] });
+  const [first] = K.candidateMoves(ace);
+  assert.deepEqual([first.target.type, first.priority], ["foundation", 100]);
+  assert.equal(why(ace, first), "aces always go straight home.");
+
+  // The 5♥ could go home, but both black 4s are still in play: turning over a card comes first.
+  const early = position({ foundations: { "♥": 4 }, tableau: ["5♥", [2, "A♣ 2♣ 9♦"], "10♠"] });
+  const moves = K.candidateMoves(early);
+  assert.equal(moves[0].reason.idea, "reveal");
+  const home = moves.find((m) => m.target.type === "foundation");
+  assert.ok(home.priority < moves[0].priority);
+  assert.equal(why(early, home), "it can go home, but a black 4 may still need it.");
+
+  // Unless sending it home turns over a hidden card.
+  const uncovering = position({ foundations: { "♥": 4 }, tableau: [[2, "A♣ 2♣ 5♥"]] });
+  const [goes] = K.candidateMoves(uncovering);
+  assert.deepEqual([goes.target.type, goes.reason.idea], ["foundation", "reveal"]);
+  assert.equal(why(uncovering, goes), "going home also turns over a hidden card.");
+
+  const safe = position({ foundations: { "♥": 4, "♠": 4, "♣": 4 }, tableau: ["5♥", [1, "2♦ 9♦"], "10♠"] });
+  assert.equal(why(safe, K.candidateMoves(safe)[0]), "no card left in play needs it to build on.");
+});
+
+test("emptying a column ranks high only when a king is waiting to fill it", () => {
+  const withKing = position({ tableau: ["9♦", "10♠", [1, "2♣ K♥"]] });
+  const empties = K.candidateMoves(withKing).find((m) => m.reason.idea === "empty-column");
+  assert.equal(empties.priority, 45);
+  assert.equal(why(withKing, empties), "it empties a column for the king of hearts.");
+  const noKing = position({ tableau: ["9♦", "10♠"] });
+  const [lonely] = K.candidateMoves(noKing);
+  assert.equal(lonely.priority, 20, "still offered, since it isn't a move that changes nothing");
+  assert.equal(why(noKing, lonely), "it empties a column, though no king is ready for it yet.");
+});
+
+test("every other kind of hint says why in a few words", () => {
+  const cases = [
+    [{ waste: "8♥", tableau: ["9♠"] }, "it brings the waste card into play."],
+    [{ waste: "K♦", tableau: ["", "5♠"] }, "only a king can fill an empty column."],
+    [{ foundations: { "♣": 2 }, tableau: ["3♣ 8♦", "9♠"] }, "it uncovers the 3 of clubs, which can then go home."],
+    [{ waste: "7♣", tableau: ["8♦ 6♠", "7♥"] }, "it makes a place for the 7 of clubs from the waste."],
+  ];
+  for (const [setup, expected] of cases) {
+    const state = position(setup);
+    assert.equal(why(state, K.candidateMoves(state)[0]), expected);
+  }
+  assert.equal(K.describe.stockWhy(position({ stock: "A♠", tableau: ["9♠"] })), "Draw from the stock: nothing on the table helps right now.");
+  assert.equal(
+    K.describe.stockWhy(position({ waste: "A♠", tableau: ["9♠"] })),
+    "Turn the waste over and draw again: nothing on the table helps right now.",
+  );
 });
 
 test("Draw Three only brings every third card to the top of the waste", () => {

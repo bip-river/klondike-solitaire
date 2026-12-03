@@ -1,8 +1,8 @@
 /*
   Solitaire styles (Klondike and FreeCell), written mobile first.
-  - Base rules: phones in portrait (compact header, actions in a bottom bar within thumb reach).
-  - (min-width: 700px) and (min-height: 521px): tablets and desktops (the framed parlor table).
-  - (orientation: landscape) and (max-height: 520px): phones on their side (side rails, piles beside the tableau).
+  - Base rules: phones in portrait (a small title, every control in one bar at the bottom within thumb reach).
+  - (min-width: 700px) and (min-height: 521px): tablets and desktops (the framed parlor table, controls beneath).
+  - (orientation: landscape) and (max-height: 520px): phones on their side (controls in a right rail, piles beside the tableau).
   Card size (--card-w, --card-h, --index-size, --tableau-h) is measured and set by js/app.js so the
   whole table fits the screen; the values below are only fallbacks. <html data-game="…"> names the game
   on the table, for the few rules that differ by game.
@@ -83,27 +83,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
     calc(8px + var(--safe-left));
 }
 
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0 2px 8px;
-}
+.topbar { margin: 0 4px 6px; }
 
-.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-
-.brand-mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #668a78;
-  border-radius: 10px;
-  background: #1b493c;
-  color: var(--gold);
-  font-size: 20px;
+.topbar h1 {
+  margin: 0;
+  color: #e6dcc4;
+  font: 700 18px "Playfair Display", Georgia, serif;
+  letter-spacing: 0.2px;
 }
 
 .eyebrow {
@@ -114,58 +100,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   letter-spacing: 2px;
 }
 
-.brand .eyebrow { display: none; }
-
-.brand h1 {
-  margin: 0;
-  font: 700 22px "Playfair Display", Georgia, serif;
-  letter-spacing: 0.2px;
-}
-
-.header-actions { display: flex; align-items: center; gap: 6px; }
-
-/* Header buttons are icon-only on phones; their labels stay available to screen readers. */
-.header-actions .btn-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.header-actions .tool-button,
-.header-actions .icon-button { width: 44px; padding: 0; font-size: 19px; }
-
 /* ---------- Buttons ---------- */
 
-.icon-button,
-.tool-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid #658477;
-  border-radius: 10px;
-  background: #214c3f;
-  color: var(--cream);
-  font-size: 13px;
-  font-weight: 600;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    background calc(0.18s * var(--motion-scale, 1)),
-    border-color calc(0.18s * var(--motion-scale, 1));
-}
-
-.icon-button { color: var(--gold); }
 .btn-icon { line-height: 1; }
-.tool-button:disabled { opacity: 0.35; cursor: default; }
-.icon-button:active,
-.tool-button:active:not(:disabled) { background: #2c5e4d; }
 
 .primary-button,
 .secondary-button,
@@ -200,8 +137,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 
 @media (hover: hover) {
-  .icon-button:hover,
-  .tool-button:hover:not(:disabled) { background: #2c5e4d; border-color: #a1bca9; }
+  .control:hover:not(:disabled) { background: #ffffff12; }
+  .menu-item:hover { background: #ffffff14; }
   .secondary-button:hover { background: #ffffff10; }
   .text-button:hover { text-decoration: underline; }
 }
@@ -227,68 +164,120 @@ input:focus-visible,
   box-shadow: 0 12px 30px #071b1680, inset 0 1px #ffffff0c, 0 0 0 2px #30291e;
 }
 
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 4px 8px;
-  border-bottom: 1px solid #ffffff20;
-}
-
-.stats { display: flex; gap: clamp(14px, 5vw, 28px); }
-.stat { display: flex; flex-direction: column; gap: 2px; }
-
-.stat-label {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-}
-
-.stat strong { font-size: 16px; font-variant-numeric: tabular-nums; }
-
-/* Phones: the most-used controls sit in a bar at the bottom of the screen. */
-.actions {
+/* Phones: every control in one bar at the bottom of the screen, within thumb reach. */
+.controls {
   position: fixed;
   z-index: 50;
   left: 0;
   right: 0;
   bottom: 0;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  padding: 8px calc(12px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  display: flex;
+  gap: 6px;
+  padding: 6px calc(10px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(10px + var(--safe-left));
   border-top: 1px solid #806d4880;
   background: #0c241df0;
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
 
-.actions .tool-button { flex-direction: column; gap: 3px; min-height: 48px; font-size: 12px; }
-.actions .btn-icon { font-size: 18px; }
+.control {
+  flex: 1 1 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 44px;
+  min-height: 50px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--cream);
+  font-size: 12px;
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+  transition: background calc(0.18s * var(--motion-scale, 1));
+}
 
+.control .btn-icon { font-size: 19px; }
+.control:disabled { opacity: 0.35; cursor: default; }
+.control:active:not(:disabled) { background: #ffffff1a; }
+
+/* The line under the table: a message when something needs saying, otherwise the game and deal. */
 .status-row {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 60px; /* three lines, for the Coach's lessons, so the table never shifts when one appears */
   margin-top: 4px;
   padding: 6px 4px 0;
   border-top: 1px solid #ffffff20;
 }
 
-.status-row p {
+#status {
+  flex: 1 1 auto;
   display: -webkit-box;
+  min-width: 0;
   margin: 0;
   overflow: hidden;
-  color: #c1d2c8;
+  color: #d3e0d8;
   font-size: 13px;
   line-height: 1.35;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 
-footer { display: none; }
+.status-row:not(.speaking) #status { flex: 0 0 0; }
+.status-row.speaking .table-label { display: none; }
+
+.table-label,
+.can-move {
+  margin: 0;
+  color: #8fa99a;
+  font-size: 12px;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.table-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.can-move { flex: none; margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
+.can-move strong { color: var(--cream); font-weight: 700; }
+
+/* The menu: a small panel beside its button (placed by js/app.js). */
+.menu-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #8ba995;
+  border-radius: 14px;
+  background: #174b3d;
+  box-shadow: 0 14px 40px #0008;
+  color: var(--cream);
+}
+
+.menu-popover::backdrop { background: #061b1640; }
+.menu-popover-body { display: flex; flex-direction: column; padding: 6px; min-width: 190px; }
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--cream);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.menu-item:active { background: #ffffff1a; }
+.menu-item .icon-bars,
+.menu-item-icon { width: 18px; color: var(--gold); text-align: center; font-size: 17px; }
 
 /* ---------- Board ---------- */
 
@@ -477,26 +466,6 @@ footer { display: none; }
   40%, 80% { transform: translateX(4px); }
 }
 
-/* Paused: hide the cards so the clock can't be beaten by studying the table. */
-.board.is-paused .piles,
-.board.is-paused .foundations,
-.board.is-paused .tableau {
-  opacity: 0.5;
-  filter: blur(6px) saturate(0.6);
-}
-
-.board.is-paused::after {
-  content: "Paused · tap to resume";
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: start center;
-  padding-top: calc(var(--card-h) * 1.6);
-  color: var(--gold);
-  font: 700 20px "Playfair Display", Georgia, serif;
-  letter-spacing: 0.03em;
-}
-
 /* ---------- Dialogs ---------- */
 
 .win-dialog {
@@ -523,7 +492,21 @@ footer { display: none; }
 .win-dialog p:not(.eyebrow) { color: #c4d4ca; font-size: 14px; }
 
 .menu-dialog { text-align: left; }
-.menu-dialog h2 { margin: 4px 0 16px; text-align: center; }
+.menu-dialog h2 { margin: 0 0 14px; text-align: center; }
+
+.settings-group {
+  margin: 22px 0 2px;
+  padding-top: 14px;
+  border-top: 1px solid #ffffff1f;
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+
+.settings-group:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
+.menu-label-note { color: var(--muted); font-weight: 400; }
 
 .menu-label {
   display: block;
@@ -557,9 +540,11 @@ footer { display: none; }
 }
 
 .menu-check input { flex: none; width: 20px; height: 20px; accent-color: var(--gold); }
+.menu-check:has(input:disabled) { opacity: 0.55; }
 
 .menu-note { margin: -6px 0 8px 30px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 #current-deal { margin: 10px 0 0; }
+#deal-ends-game { margin: 6px 0 0; }
 
 .menu-actions {
   display: flex;
@@ -572,11 +557,24 @@ footer { display: none; }
 .menu-actions .primary-button { margin-top: 0; }
 .volume-control { width: 100%; min-height: 32px; accent-color: var(--gold); }
 
+/* ---------- Statistics ---------- */
+
+.icon-bars { display: block; height: 0.9em; }
+.stats-group { padding: 12px 0; border-top: 1px solid #ffffff1f; }
+.stats-group:first-child { padding-top: 0; border-top: 0; }
+.stats-group h3 { margin: 0 0 8px; color: #d8c99f; font-size: 13px; font-weight: 700; letter-spacing: 0.3px; }
+.stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; margin: 0; }
+.stats-grid div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.stats-grid dt { color: var(--muted); font-size: 13px; }
+.stats-grid dd { margin: 0; color: var(--cream); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats-dialog p.stats-empty { margin: 0; color: var(--muted); font-size: 13px; }
+.stats-dialog p.stats-rules { margin: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.win-dialog p.win-record { margin: 8px 0 0; color: var(--gold); font-size: 13px; line-height: 1.45; }
+
 /* ---------- Display preferences ---------- */
 
 .high-contrast { --cream: #fffdf5; --muted: #fff; --gold: #ffe08a; --red: #a90018; --felt: #064332; }
 .high-contrast .game-panel { border: 2px solid #ffe08a; }
-.high-contrast .stat-label,
 .high-contrast .status-row p { color: #fff; }
 .high-contrast .card { border: 2px solid #202020; }
 .high-contrast .card.face-down { border: 3px solid #fff; }
@@ -586,71 +584,57 @@ footer { display: none; }
 @media (min-width: 700px) and (min-height: 521px) {
   :root { --bar-h: 0px; }
 
-  .app { padding: calc(28px + var(--safe-top)) 28px 22px; }
-  .topbar { margin: 0 0 22px; }
-  .brand { gap: 13px; }
-  .brand-mark { width: 44px; height: 44px; border-radius: 12px; font-size: 25px; }
-  .brand .eyebrow { display: block; }
-  .brand h1 { font-size: 27px; }
-  .header-actions { gap: 8px; }
-
-  .header-actions .tool-button,
-  .header-actions .icon-button { width: auto; padding: 0 14px; font-size: 13px; }
-
-  .header-actions .btn-label {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: visible;
-    clip: auto;
-  }
+  .app { padding: calc(22px + var(--safe-top)) 28px 18px; }
+  .topbar { margin: 0 2px 14px; }
+  .topbar h1 { font-size: 24px; }
 
   .game-panel {
-    padding: 18px 20px 14px;
+    padding: 14px 20px 12px;
     border-radius: 17px;
     box-shadow: 0 22px 55px #071b1680, inset 0 1px #ffffff0c, 0 0 0 3px #30291e;
   }
 
-  .toolbar { padding: 0 2px 15px; }
-  .stats { gap: 30px; }
-  .stat-mode { display: none; }
-  /* FreeCell is unscored, so its stat (how many cards can move together) takes the score's place. */
-  [data-game="freecell"] .stat-mode { display: flex; }
-
-  .actions {
+  /* The controls sit in a row under the table. */
+  .controls {
     position: static;
-    display: flex;
-    gap: 8px;
-    padding: 0;
+    justify-content: center;
+    gap: 10px;
+    padding: 14px 0 0;
     border: 0;
     background: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
-  .actions .tool-button { flex-direction: row; gap: 6px; min-height: 40px; padding: 0 14px; font-size: 13px; }
-  .actions .btn-icon { font-size: 15px; }
-
-  .board-wrap { padding: 20px 0 6px; }
-  .status-row { min-height: 40px; margin-top: 10px; padding-top: 10px; }
-
-  footer {
-    display: flex;
-    justify-content: space-between;
-    padding: 15px 3px 0;
-    color: #90aa9b;
-    font-size: 10px;
-    letter-spacing: 1.4px;
+  .control {
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: 7px;
+    min-height: 42px;
+    padding: 0 18px;
+    border: 1px solid #658477;
+    background: #214c3f;
+    font-size: 13px;
   }
 
+  .control .btn-icon { font-size: 15px; }
+  .control:active:not(:disabled) { background: #2c5e4d; }
+
+  .board-wrap { padding: 16px 0 6px; }
+  .status-row { min-height: 46px; margin-top: 10px; padding-top: 10px; }
+  #status { -webkit-line-clamp: 2; }
+
   .win-dialog { padding: 32px 36px; }
+}
+
+@media (min-width: 700px) and (min-height: 521px) and (hover: hover) {
+  .control:hover:not(:disabled) { background: #2c5e4d; border-color: #a1bca9; }
 }
 
 /* ---------- Phones on their side ---------- */
 
 @media (orientation: landscape) and (max-height: 520px) {
-  :root { --bar-h: 0px; --rail-left: 60px; --rail-right: 86px; }
+  :root { --bar-h: 0px; --rail-right: 78px; }
 
   .app {
     max-width: none;
@@ -658,25 +642,11 @@ footer { display: none; }
       calc(6px + var(--safe-top))
       calc(var(--rail-right) + 8px + var(--safe-right))
       calc(4px + var(--safe-bottom))
-      calc(var(--rail-left) + 8px + var(--safe-left));
+      calc(8px + var(--safe-left));
   }
 
-  /* Left rail: brand mark, settings and new game. */
+  /* No room for a title: the table takes the height. */
   .topbar {
-    position: fixed;
-    z-index: 40;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: calc(var(--rail-left) + var(--safe-left));
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: 10px;
-    margin: 0;
-    padding: calc(8px + var(--safe-top)) 8px 8px calc(8px + var(--safe-left));
-  }
-
-  .brand h1 {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -684,44 +654,22 @@ footer { display: none; }
     clip: rect(0 0 0 0);
   }
 
-  .header-actions { flex-direction: column; }
-
   .game-panel { padding: 6px 8px 2px; border-radius: 10px; }
 
-  /* Right rail: stats above the game controls. */
-  .toolbar {
-    position: fixed;
-    z-index: 40;
+  /* The controls in a rail on the right. */
+  .controls {
     top: 0;
-    bottom: 0;
-    right: 0;
+    left: auto;
     width: calc(var(--rail-right) + var(--safe-right));
     flex-direction: column;
-    align-items: stretch;
-    justify-content: space-between;
-    padding: calc(8px + var(--safe-top)) calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) 8px;
-    border: 0;
-    border-left: 1px solid #806d4880;
-    background: #0c241df0;
-  }
-
-  .stats { flex-direction: column; gap: 4px; }
-  .stat-label { font-size: 9px; }
-  .stat strong { font-size: 14px; }
-
-  .actions {
-    position: static;
-    display: flex;
-    flex-direction: column;
+    justify-content: center;
     gap: 6px;
-    padding: 0;
-    border: 0;
-    background: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    padding: calc(8px + var(--safe-top)) calc(6px + var(--safe-right)) calc(8px + var(--safe-bottom)) 6px;
+    border-top: 0;
+    border-left: 1px solid #806d4880;
   }
 
-  .actions .tool-button { flex-direction: row; min-height: 44px; padding: 0 6px; font-size: 12px; }
+  .control { flex: 0 0 auto; min-height: 58px; }
 
   .board-wrap { padding: 2px 0; }
 
@@ -740,9 +688,8 @@ footer { display: none; }
   .tableau { grid-column: 2; grid-row: 1; margin-top: 0; }
   .foundations { grid-column: 3; grid-row: 1; display: grid; grid-template-columns: repeat(2, var(--card-w)); }
 
-  .status-row { min-height: 26px; margin-top: 2px; padding-top: 3px; }
-  .status-row p { font-size: 12px; -webkit-line-clamp: 1; }
-  .board.is-paused::after { padding-top: 20%; }
+  .status-row { min-height: 36px; margin-top: 2px; padding-top: 3px; }
+  #status { font-size: 12px; -webkit-line-clamp: 2; }
 
   /* FreeCell: the free cells in a 2×2 block on the left, mirroring the foundations on the right. */
   [data-game="freecell"] .board {
@@ -777,4 +724,5 @@ footer { display: none; }
 .celebration .card { position: fixed; box-shadow: 0 6px 14px #0007; }
 
 .stuck-dialog { text-align: center; }
+.stuck-dialog p.stuck-coach { margin: 10px 0 0; color: var(--gold); font-size: 13px; line-height: 1.45; }
 .stuck-dialog .win-symbol { color: #a9c3b3; }

@@ -1,6 +1,6 @@
 /*
   Behaviour-equivalence harness. It plays a seeded random walk of real player actions (taps, mouse drags,
-  keys, hints, undo, pause, new deals, settings, resizes, reloads) against one copy of the game, and records
+  keys, hints, undo, pause or the menu, new deals, settings, resizes, reloads) against one copy of the game, and records
   everything a player could observe after each action: the board's HTML, the saved game, the status line,
   open dialogs, the toolbar, focus and layout sizes.
 
@@ -209,8 +209,10 @@ async function signature(page, loose, saveKeys) {
         // Older versions may lack an element; record null rather than fail.
         winSummary: (document.getElementById("win-summary") || {}).textContent || null,
         stuckUndo: (document.getElementById("stuck-undo") || {}).disabled ?? null,
-        toolbar: document.querySelector(".toolbar").innerHTML,
-        footer: document.querySelector("footer").textContent.replace(/\s+/g, " ").trim(),
+        // The controls: a toolbar with the clock and score in older versions, one control bar since.
+        toolbar: (document.querySelector(".toolbar") || document.querySelector(".controls")).innerHTML,
+        // The game and deal: in the footer in older versions, on the quiet line under the table since.
+        footer: (document.querySelector("footer") || document.getElementById("status-row")).textContent.replace(/\s+/g, " ").trim(),
         board: board.outerHTML,
         body: document.body.className,
         focus,
@@ -313,7 +315,7 @@ async function runScenario(browser, sc) {
       await page.click("#play-again");
     } else {
       const r = rng() * 100;
-      const hintsOn = await page.$eval("#hint", (el) => !el.disabled);
+      const hintsOn = await page.$eval("#hint", (el) => !el.disabled && !el.hidden); // disabled in older versions, hidden since
       if (r < 30 && hintsOn) {
         // Play like a person following the hints: ask, then drag the card where the hint points.
         await page.click("#hint");
@@ -410,8 +412,15 @@ async function runScenario(browser, sc) {
         await page.evaluate((i) => document.querySelectorAll('#board [tabindex="0"]')[i].focus(), i);
         await page.keyboard.press(key === " " ? "Space" : key);
       } else if (r < 90) {
-        label = "pause";
-        await page.click("#pause");
+        // Older versions have a Pause button; since, the same slot opens the menu and closes it again.
+        if (await page.$("#pause")) {
+          label = "pause";
+          await page.click("#pause");
+        } else {
+          label = "menu";
+          await page.click("#open-menu");
+          await page.keyboard.press("Escape");
+        }
       } else if (r < 92) {
         const choice = pick(["start", "restart", "cancel", "start3", "start-nohints", "start-noauto", ...(sc.games ? ["switch", "switch", "switch-continue"] : [])]);
         label = "newgame:" + choice;
@@ -428,13 +437,18 @@ async function runScenario(browser, sc) {
         }
         // Draw mode is only offered for games that have it.
         if (choice === "start3" && (await page.isVisible("#draw-mode"))) await page.selectOption("#draw-mode", rng() < 0.5 ? "3" : "1");
-        if (choice === "start-nohints") await page.uncheck("#hints-enabled");
-        if (choice === "start-noauto") await page.uncheck("#auto-finish");
+        // Older versions set hints and automatic moves per game here; since, they are in Settings.
+        if (choice === "start-nohints" && (await page.isVisible("#hints-enabled"))) await page.uncheck("#hints-enabled");
+        if (choice === "start-noauto" && (await page.isVisible("#auto-finish"))) await page.uncheck("#auto-finish");
         await page.click(choice === "restart" ? "#restart-deal" : choice === "cancel" ? "#cancel-new-game" : "#start-new-game");
       } else if (r < 94) {
-        const choice = pick(["tap", "text", "contrast", "cancel", "anim"]);
+        const choice = pick(["tap", "text", "contrast", "cancel", "anim", "hints", "auto"]);
         label = "settings:" + choice;
+        // Settings is in the menu in later versions.
+        if (!(await page.isVisible("#open-settings"))) await page.click("#open-menu");
         await page.click("#open-settings");
+        if (choice === "hints" && (await page.isVisible("#hints-enabled"))) await page.click("#hints-enabled");
+        if (choice === "auto" && (await page.isVisible("#auto-finish"))) await page.click("#auto-finish");
         if (choice === "tap") await page.selectOption("#tap-mode", (await page.$eval("#tap-mode", (e) => e.value)) === "auto" ? "select" : "auto");
         if (choice === "text") await page.selectOption("#text-size", (await page.$eval("#text-size", (e) => e.value)) === "normal" ? "large" : "normal");
         if (choice === "contrast") await page.click("#high-contrast");

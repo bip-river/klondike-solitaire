@@ -2,13 +2,13 @@
 
 A safety net for refactoring: it proves a change leaves the game behaving exactly as before.
 
-`run.js` plays a seeded random walk of real player actions against one copy of the game in headless Chromium. The actions include taps, mouse drags, the keyboard, following hints, undo, pause, new and restarted deals, Draw Three, settings, five screen sizes, and reloads. The walk starts from fresh deals, near-win positions, old-format saves and damaged saves, in Klondike and FreeCell, and one scenario switches between the two games. After every action it records what a player could observe:
+`run.js` plays a seeded random walk of real player actions against one copy of the game in headless Chromium. The actions include taps, mouse drags, the keyboard, following hints, undo, pause (or the menu, in versions without Pause), new and restarted deals, Draw Three, settings, five screen sizes, and reloads. The walk starts from fresh deals, near-win positions, old-format saves and damaged saves, in Klondike and FreeCell, and one scenario switches between the two games. After every action it records what a player could observe:
 
 - the board's HTML
 - the saved game
 - the status line
 - open dialogs
-- the toolbar
+- the controls (the toolbar, in older versions)
 - keyboard focus
 - the card sizes
 
