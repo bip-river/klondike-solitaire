@@ -44,6 +44,8 @@ test("how many cards move together depends on free cells and empty columns", () 
   assert.equal(F.maxRun(oneCellUsed, false), 4);
   assert.ok(!F.canMoveToColumn(oneCellUsed, run, 1), "five cards need room for five");
   assert.match(F.describe.columnRejection(oneCellUsed, run, 1), /Only 4 cards can move together/);
+  assert.equal(F.describe.columnRejection(oneCellUsed, src("tableau1", 0), 2), "Nothing builds on a king: it can go to an empty column or a free cell.");
+  assert.equal(F.describe.columnRejection(oneCellUsed, src("tableau2", 0), 1), "The 2 of diamonds goes on a black 3.");
   const withEmpty = filled(["A♣"], tableau.slice(0, 7));
   assert.equal(F.maxRun(withEmpty, false), 8, "an empty column doubles it");
   assert.equal(F.maxRun(withEmpty, true), 4, "but not when it is the destination");

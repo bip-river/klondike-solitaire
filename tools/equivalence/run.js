@@ -77,6 +77,13 @@ const freecellNearWin = [
   ),
 ].join("|");
 
+// FreeCell one decision from the end: each king sits on a queen; free the queens and the rest goes home.
+const freecellFinish = [
+  "", "", "", "",
+  ...SUITS.map((suit) => foundationCodes(suit, 11)),
+  ...[["Q♠", "K♥"], ["Q♥", "K♠"], ["Q♦", "K♣"], ["Q♣", "K♦"], [], [], [], []].map((column) => column.map((c) => code(parse(c))).join("")),
+].join("|");
+
 // A FreeCell scenario starts with FreeCell as the game being played, and records FreeCell's save.
 const freecell = (prefs, save) => ({
   requires: FREECELL,
@@ -141,6 +148,13 @@ const scenarios = [
     seed: 24,
     steps: 120,
     ...freecell(quietPrefs(), { version: 2, state: freecellNearWin, initialDeal: freecellNearWin, history: [], moves: 40, score: 0, seconds: 300, hintsEnabled: true, autoFinish: true, paused: false }),
+  },
+  {
+    name: "freecell-finish",
+    viewport: { width: 390, height: 844 },
+    seed: 26,
+    steps: 40,
+    ...freecell(quietPrefs(), { version: 2, state: freecellFinish, initialDeal: freecellFinish, history: [], moves: 90, score: 0, seconds: 600, hintsEnabled: true, autoFinish: true, paused: false }),
   },
   // Starts in Klondike, switches between the games through the New game dialog, and records both saves.
   { name: "switch-games", viewport: { width: 390, height: 844 }, seed: 25, steps: 300, requires: FREECELL, games: true, save: { preferences: quietPrefs(), state: "x" }, saveKeys: [KEY, FREECELL_KEY] },

@@ -328,6 +328,7 @@
       if (!validSource(state, source)) return "Only the top card, or a built sequence on top, can move.";
       const destination = state.tableau[col];
       if (destination && canPlaceOnTableau(card, destination)) return tooMany(state, run.length, !destination.length);
+      if (card.rank === 13) return "Nothing builds on a king: it can go to an empty column or a free cell.";
       return `The ${cardName(card)} goes on a ${cardColor(card) === "red" ? "black" : "red"} ${RANK_NAMES[card.rank + 1]}.`;
     },
 
