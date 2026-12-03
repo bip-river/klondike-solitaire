@@ -8,7 +8,7 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 
 ## Features
 
-- Lessons (in the Menu): eight short, hands-on lessons on a small table, from how to play to playing better. Wrong answers play out, so you see what the move cost (see below)
+- Lessons (in the Menu): eight short, hands-on lessons on a small table, from how to play to playing better. Wrong answers play out, so you see what the move cost, and the Play better lessons end with what their rule is worth over 10,000 deals (see below). A first visit offers one, once, and "No moves left" suggests one
 - Two games, each with its own saved game in progress: switch in the New game dialog and pick up the other game where you left it
 - FreeCell: four free cells, eight columns, sequences that move together when the free cells and empty columns allow it (the table shows how many cards can move right now), and cards that go home on their own once no other card could need them, undone together with the move that freed them
 - Klondike: Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
@@ -70,7 +70,14 @@ A step either walks you through a move or asks you to find one:
 - **Walkthrough:** the move glows, and nothing else is allowed until you make it.
 - **Puzzle:** any move is allowed. If you're stuck, Show me (in Hint's place in the bar, even with Hint turned off) lights the answer. The answer is met with why it works. A tempting wrong move plays out, and the cards it left stuck are outlined. For example, in "Hold a card back", sending the 5♥ home leaves the 4♠ with nowhere to go, over three hidden cards. Then Try again.
 
+Klondike's Play better lessons end **by the numbers**: how often their rule won when the computer played the same 10,000 deals with it and without it, seeing only what you'd see. For example: "Holding cards back won 48 in 100; sending each home at once, 43." The numbers come from `tools/odds/run.js` (see `tools/odds/README.md`). The FreeCell lesson quotes none, because that test player couldn't show its rule's worth.
+
 A lesson never counts in Statistics, never saves over your game, and has no clock. The list ticks the lessons you've finished.
+
+Two places offer a lesson without being asked:
+
+- **A first visit**, with nothing saved on the device, shows one line under the table: "New to solitaire? Try a one-minute lesson". It goes with the first move, and never comes back.
+- **"No moves left"** suggests the first lesson for that game you haven't finished, how to play before playing better. Leaving it brings back the game as it was.
 
 Lessons are written by hand in `js/data/lessons.js` as tables and named moves ("6♥ > 7♣", "A♠ > home"). `tests/lessons.test.js` checks each one: every move it asks for or expects is legal, a tap plays it, its faded piles play no part, its hidden filler cards never turn over, and its words are short enough for a phone.
 
@@ -108,7 +115,7 @@ Statistics can be erased from the same dialog (it asks twice).
 
 ## Saved games and privacy
 
-Each game's game in progress, the preferences, the statistics, the lessons you've finished, and where each draw mode is in its list of winnable deals are stored in the browser's local storage on the device being used. There are no accounts or remote game-progress services. Clearing browser site data will remove the saved game. A saved game is not automatically shared between browsers or devices.
+Each game's game in progress, the preferences, the statistics, the lessons you've finished (and whether a first visit was offered one), and where each draw mode is in its list of winnable deals are stored in the browser's local storage on the device being used. There are no accounts or remote game-progress services. Clearing browser site data will remove the saved game. A saved game is not automatically shared between browsers or devices.
 
 ## Run locally
 
@@ -141,6 +148,8 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Test hints, the tap-to-select setting, and automatic endgame completion.
 - [ ] Open Menu → Lessons and take one of each kind: in a walkthrough, verify only the glowing move is allowed; in a puzzle, verify Show me lights the answer, then make the tempting wrong move and verify it plays out with the stuck card outlined, then Try again.
 - [ ] Leave a lesson part-way (New game becomes Leave in the bar) and verify your game, its time and Statistics are untouched; reload during a lesson and verify your game comes back. Verify finished lessons are ticked in the list.
+- [ ] Finish "Hold a card back" and verify the By the numbers screen comes before the end, then Finish.
+- [ ] Clear the site's data and reload: verify the one-line lesson offer under the table, that a move ends it, and that it doesn't come back after a reload. Play until no moves are left and verify the dialog suggests a lesson you haven't finished.
 - [ ] Take a lesson on a small phone (320 px wide) and in landscape: the table and the lesson's words should fit without scrolling, and the cards keep one size from step to step.
 - [ ] Test keyboard play and the high-contrast/larger-text settings.
 - [ ] Choose FreeCell in the New game dialog; verify eight columns, four free cells, no stock, "Can move" on the line under the table, and that Aces and 2s go home on their own.
@@ -164,14 +173,17 @@ The code is split so each game brings only its own rules; the table, cards, soun
 - `js/core/sound.js` — the synthesized card sounds
 - `js/core/lessons.js` — the lessons' working parts with no page code: setting out a lesson's table, and naming, finding and checking moves
 - `js/data/lessons.js` — the lessons themselves, in the order they are listed
+- `js/data/odds.js` — how often each Play better lesson's rule won, played both ways over 10,000 deals; generated by `tools/odds/run.js`
 - `js/ui/motion.js` — card motion: gliding, flipping, dealing, shaking, snapping back, and the win fountain
 - `js/games/klondike.js` — Klondike's rules with no page code: dealing, legal moves, the best spot for a tap, automatic finishing, hints ranked by what each move does, "no moves left", the save format, and the wording of rule explanations
 - `js/games/freecell.js` — FreeCell's rules in the same shape: dealing, legal moves and how many cards can move together, free cells, the best spot for a tap, safe automatic moves, ranked hints, "no moves left", the save format, and the wording
 - `js/solvers/klondike-solver.js` — a Klondike solver that sees every card, with a replay that checks its solutions through `js/games/klondike.js`; used to build the winnable lists, not loaded by the page
+- `js/solvers/sight-player.js` — a player that sees only what a person sees and plays the hint ranking, with each lesson's rule switchable; used to measure the odds, not loaded by the page
 - `js/data/klondike-deals.js` — the checked-winnable Klondike deal numbers, generated by `tools/deals/solve.js`
 - `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, switching games, lessons, and saving on this device. Each game describes its table (stock and waste or free cells, the number of columns), and the table asks it every rule question.
-- `tests/` — tests for the rules, hint ranking, preferences, statistics, deal numbers, the lessons and the solver, including re-solving a sample of the shipped winnable deals
+- `tests/` — tests for the rules, hint ranking, preferences, statistics, deal numbers, the lessons, the odds and the solver, including re-solving a sample of the shipped winnable deals and playing a sample of the odds again
 - `tools/deals/` — the tool that pre-solves deals and writes the winnable lists (see its README)
+- `tools/odds/` — the tool that plays deals both ways and writes the lessons' odds (see its README)
 - `tools/equivalence/` — a development check that a change leaves the games behaving exactly as before (needs Playwright; see its README)
 
 The scripts are plain files that share one `Solitaire` global, not ES modules, because browsers refuse to load modules from a page opened straight from disk.

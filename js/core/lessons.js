@@ -217,6 +217,17 @@
     return "miss";
   }
 
+  // The line on a lesson's last screen saying how often its rule won, from js/data/odds.js, or "" without
+  // one: "The computer played 10,000 deals both ways, seeing only what you'd see. Holding cards back won 48
+  // in 100; sending each home at once, 43."
+  function oddsLine(lesson, odds) {
+    const measured = lesson.odds && odds && odds[lesson.id];
+    if (!measured || !(measured.count > 0)) return "";
+    const per100 = (wins) => Math.round((100 * wins) / measured.count);
+    const deals = measured.count.toLocaleString("en-US");
+    return `The computer played ${deals} deals both ways, seeing only what you'd see. ${lesson.odds.with} won ${per100(measured.with)} in 100; ${lesson.odds.without}, ${per100(measured.without)}.`;
+  }
+
   // The lessons themselves are added by js/data/lessons.js.
-  Solitaire.lessons = { parseCard, label, build, nameMove, findMove, isLegal, legalMoves, apply, pilesOf, stepDim, touches, judge, list: [] };
+  Solitaire.lessons = { parseCard, label, build, nameMove, findMove, isLegal, legalMoves, apply, pilesOf, stepDim, touches, judge, oddsLine, list: [] };
 })((globalThis.Solitaire = globalThis.Solitaire || {}));
