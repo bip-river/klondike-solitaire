@@ -19,6 +19,7 @@
 
   const APP_KEY = "heritage-solitaire-v1";
   const saveKey = (g) => `heritage-${g.id}-save-v1`;
+  const dealOrderKey = (g) => `heritage-${g.id}-deal-order-v1`; // where each draw mode is in its winnable list
   const SAVE_VERSION = 2;
   const SIDE_LAYOUT_QUERY = "(orientation: landscape) and (max-height: 520px)";
 
@@ -1140,9 +1141,20 @@
     winnable: !!dealNumber && DealNumbers.isWinnable(game.id, drawMode, dealNumber),
   });
 
-  // A new numbered deal: from the checked-winnable list when that option is on and the game has a list.
+  // A new numbered deal: from the checked-winnable list when that option is on and the game has a list,
+  // taking the list in a shuffled order kept on this device so no deal comes round twice until all have.
   function freshDeal() {
-    dealNumber = DealNumbers.choose(game.id, drawMode, winnableOnly);
+    const orders = readSaved(dealOrderKey(game)) || {};
+    const slot = "draw" + drawMode;
+    const chosen = DealNumbers.choose(game.id, drawMode, winnableOnly, orders[slot]);
+    dealNumber = chosen.number;
+    if (chosen.order && chosen.order !== orders[slot]) {
+      try {
+        localStorage.setItem(dealOrderKey(game), JSON.stringify({ ...orders, version: 1, [slot]: chosen.order }));
+      } catch (error) {
+        // Without storage the order starts afresh each visit, so deals can repeat; nothing else is affected.
+      }
+    }
     return game.deal(Cards.seededRandom(dealNumber));
   }
 

@@ -66,13 +66,15 @@ The list makes no claim about deals left off it. Of deals 1 to 10,000:
 | Draw One | 8,132 (81%) | 1,608 | 260 |
 | Draw Three | 7,194 (72%) | 1,917 | 889 |
 
-Neither kind of miss proves a deal can't be won, so some winnable deals are missing, and they are the ones the solver found hardest. The list probably leans towards deals with a clearer way through, more so in Draw Three, though what a solver finds hard and what a player finds hard won't always match. Turn the option off to play any of a million deals, unchecked. FreeCell has no list yet.
+Neither kind of miss proves a deal can't be won, so some winnable deals are missing, and they are the ones the solver found hardest. The list probably leans towards deals with a clearer way through, more so in Draw Three, though what a solver finds hard and what a player finds hard won't always match. The option's note in the New game dialog says so.
+
+The list is dealt in a shuffled order kept on the device, one order per draw mode, so no listed deal comes round twice until every one has been dealt: 8,132 Draw One deals, or 7,194 Draw Three. Turn the option off to play any of a million deals, unchecked. FreeCell has no list yet.
 
 The lists are written by `tools/deals/solve.js` (see `tools/deals/README.md`).
 
 ## Saved games and privacy
 
-Each game's game in progress, and the preferences, are stored in the browser's local storage on the device being used. There are no accounts or remote game-progress services. Clearing browser site data will remove the saved game. A saved game is not automatically shared between browsers or devices.
+Each game's game in progress, the preferences, and where each draw mode is in its list of winnable deals are stored in the browser's local storage on the device being used. There are no accounts or remote game-progress services. Clearing browser site data will remove the saved game. A saved game is not automatically shared between browsers or devices.
 
 ## Run locally
 
