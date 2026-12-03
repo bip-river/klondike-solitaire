@@ -358,7 +358,10 @@
     autoFinishOption: "Automatically finish straightforward endings",
     autoFinished: "The remaining foundation moves were completed automatically.",
     stuckSummary: "Nothing more can be played, even after going through the stock again.",
-    newGame: (drawCount) => `New ${describe.mode(drawCount).name} game dealt. Tap the stock to draw.`,
+    newGame: (drawCount, deal = {}) =>
+      deal.winnable
+        ? `${describe.mode(drawCount).name} deal ${deal.label}: checked winnable. Tap the stock to draw.`
+        : `New ${describe.mode(drawCount).name} game dealt${deal.label ? `: deal ${deal.label}` : ""}. Tap the stock to draw.`,
     moved: (result) => (result.fromFoundation ? "Card moved back to the tableau." : "Good move. Keep alternating colors as you build down."),
     drawn: (result) => (result.type === "recycle" ? "Stock recycled. Draw again when ready." : result.drawn.length === 1 ? "One card drawn. Play it to a column or foundation." : `${result.drawn.length} cards drawn. Play the top waste card.`),
     stockHint: (state) => (state.stock.length ? "Try drawing from the stock." : "Try turning the waste pile over and drawing again."),

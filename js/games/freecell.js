@@ -304,7 +304,7 @@
     autoFinishOption: "Send cards home when no other card can need them",
     autoFinished: "Cards no other card can need were sent to the foundations.",
     stuckSummary: "Nothing more can be played: the free cells are full and no card fits anywhere.",
-    newGame: () => "New FreeCell game dealt. Every card is face up, so plan ahead.",
+    newGame: (drawCount, deal = {}) => `New FreeCell game dealt${deal.label ? `: deal ${deal.label}` : ""}. Every card is face up, so plan ahead.`,
     moved: (result) => (result.type === "cell" ? "Card parked in a free cell." : "Good move. Keep alternating colors as you build down."),
     drawn: () => "",
     stockHint: () => "",
