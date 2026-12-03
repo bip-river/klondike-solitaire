@@ -13,17 +13,17 @@
   Solitaire.deals.klondike = {
     "draw1": {
       "first": 1,
-      "count": 40,
-      "maxNodes": 5000,
-      "winnable": "ish+WN8=",
+      "count": 10000,
+      "maxNodes": 100000,
+      "winnable": "ytx+Xd/+8//7u/Jvf/z/f97nOd479/7m/9/Zl//B77/3b/0L3ym//ePsnv67+/93/d5b//f9R39/e/9b/r////ee+53//nt/ed/3/875/t+/6uZf/+/6/1/fvf//0+Df79turv/3//8/f2/9v3/1///bv773/3//rXf3sK//+ub+//79/839///X7/f997GXP73V79lf3f/7ev/+//8uP/5v/9fvxft4v477+/u7a8e/9d7/37vu5f3f+v5+vV696/X7/38/37+7//u/2+tdv/////+///8J/Nf/5vvqW9+/f237/////H33bf/Pfd6d7/5783xuv345/3367b97//6T7m638r+9/9zpL/dYd7/X+//t/+f/+rz/bv7/3///f8r+Nfu+3/b7+33+n3/9//2za9+/4+/9/37X3/9+7/n//319cf/vff1/2t+vz/93r//f+q+///li/1/33c5/p/et/73S3r8+3N2hu/L9u+//d+/33/////3/9////vH/d+V/V3//4/z/Z7P3+//1ff/+/vPr7X6/t1Du/993dd+2L//ef+f59///f/+37//9F/9sf97rzrD89fr///v/Xfe++f/v9eX/XLnvyu//33b//ff2O7uv//9/6fX/+/b//f9+3//7/v/P/vzor0v5f39+8v//t9+67/Wzv//7u/7fr8/v7+9+/bvt+3/+q3/X378/93//6fPtz/97v+/nnf/+vf3/7zrbP/1//vX/Xn9/xn8+fe+d9+d//3/5f+/999jund+t///3fat//7//v8z+u+//+P/99r2/bv//999/7/z/8e97+P+3b9nP7/vf/9777/3/7//3/v/N/vv///9t97+79//q//dY29/8Ku7/+/vf/HP//7zf//u/3/v///l7/f/7/fdvzvP+3/t9/n/dx/+vZL/b71ff+/+//333//7//u/f/uf/75H9u//1/v/723/p999f/sf+//+9/7/n/+z93/73tX2L7/v/r675r+9i//j7j//f/3Z+6O/x9sv+9f0Gj//719X3f3zv7b//1fv/fvlrT//97/vX/56vv+fd///r9//5qu3+/1////57/HZnv/+v7/t+/az+97/9v/l/e79X/f++/X//6Xn//+zc7f/+7/5///vXvvf4f93/v+/9u6917f8f/93//+xX27/+t/z8vf/7/n//X+//8t/zv/a//3//////vv7/579bv7+fzcvf/+7v/ve99/nv/37///b/ff5+9+tv/2/7v///XXvX4P9p/e////9/d/sb2t///3+oz93/ffv3+/++r+/r+z73/8/f6vX///fv/23b/9/9Nq7v//X+v7q+xv1/X//O9+Xv7br3/3vvr/5fX3/v/+/6+3a/L+zfP+5f/5v67fz7cX97397dn+/v3+3v//f3/7X9//fz/+1/13//f/e6f/X/17///3365/f//+z/+t+n/r/r357/f/9/fe9+vv//X////f9r9f///b7/3///Oy/2v3//r3v9/n/b/5u/fn///ff7fr/z/fP//v2X/33///9n//9Gr9//7uet+9//a3/+//+rz/wb/z9z9/9f8tTv/37/2v9v9PO/61f3e3s/v3//P3/ut25k79/aru////n1/E9f9j++P/r9227lvXvffb/4/fQ+3zf/384=",
       "stats": {
-        "checked": 40,
-        "winnable": 22,
-        "notFound": 0,
-        "unknown": 18,
+        "checked": 10000,
+        "winnable": 8132,
+        "notFound": 260,
+        "unknown": 1608,
         "replayFailed": 0,
-        "medianNodes": 46,
-        "seconds": 1
+        "medianNodes": 48,
+        "seconds": 752
       }
     },
     "draw3": {
