@@ -5,8 +5,10 @@ require("../js/core/cards.js");
 require("../js/core/preferences.js");
 require("../js/games/klondike.js");
 require("../js/games/freecell.js");
+require("../js/core/lessons.js");
+require("../js/data/lessons.js");
 
-const { cards: Cards, preferences: Preferences, games } = globalThis.Solitaire;
+const { cards: Cards, preferences: Preferences, lessons: Lessons, games } = globalThis.Solitaire;
 const Klondike = games.klondike;
 const FreeCell = games.freecell;
 
@@ -63,4 +65,4 @@ function seeded(seed) {
 
 const names = (pile) => pile.map((card) => Cards.RANKS[card.rank] + card.suit).join(" ");
 
-module.exports = { Cards, Preferences, Klondike, FreeCell, position, freecellPosition, seeded, names, code };
+module.exports = { Cards, Preferences, Lessons, Klondike, FreeCell, position, freecellPosition, seeded, names, code };

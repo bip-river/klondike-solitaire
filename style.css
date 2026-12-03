@@ -277,7 +277,9 @@ input:focus-visible,
 
 .menu-item:active { background: #ffffff1a; }
 .menu-item .icon-bars,
+.menu-item .icon-book,
 .menu-item-icon { width: 18px; color: var(--gold); text-align: center; font-size: 17px; }
+.icon-book { display: block; height: 1.05em; }
 
 /* ---------- Board ---------- */
 
@@ -556,6 +558,65 @@ input:focus-visible,
 
 .menu-actions .primary-button { margin-top: 0; }
 .volume-control { width: 100%; min-height: 32px; accent-color: var(--gold); }
+
+/* ---------- Lessons ---------- */
+
+/* Under the table during a lesson: where you are, what to do, and the button that goes on. */
+.lesson-panel {
+  margin-top: 4px;
+  padding: 8px 4px 2px;
+  border-top: 1px solid #ffffff20;
+}
+
+.lesson-meta {
+  margin: 0 0 3px;
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.lesson-text { margin: 0; color: var(--cream); font-size: 14px; line-height: 1.42; }
+.lesson-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; }
+.lesson-actions:has(button:not([hidden])) { margin-top: 8px; }
+.lesson-actions .primary-button { margin-top: 0; min-height: 40px; padding: 0 16px; }
+.lesson-actions .text-button { min-height: 40px; padding: 0 8px; }
+
+/* Piles that play no part in a step, and cards the lesson points at. */
+.lesson-dim { opacity: 0.28; filter: saturate(0.5); transition: opacity calc(0.25s * var(--motion-scale, 1)); }
+.card.lesson-mark { box-shadow: 0 0 0 3px #e9a23b, 0 0 14px 2px #e9a23b99; }
+
+.lessons-dialog p.lessons-intro { margin: -6px 0 12px; text-align: center; }
+.lesson-group { padding: 10px 0 4px; border-top: 1px solid #ffffff1f; }
+.lesson-group:first-child { padding-top: 0; border-top: 0; }
+.lesson-group h3 { margin: 0 0 4px; color: var(--gold); font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
+
+.lesson-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 1px 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 2px 0;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--cream);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lesson-item:active { background: #ffffff1a; }
+.lesson-item-title { grid-column: 1; font-size: 15px; font-weight: 600; }
+.lesson-item-blurb { grid-column: 1; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.lesson-item-done { grid-column: 2; grid-row: 1 / span 2; color: var(--gold); font-size: 17px; font-weight: 700; }
+
+@media (hover: hover) {
+  .lesson-item:hover { background: #ffffff14; }
+}
 
 /* ---------- Statistics ---------- */
 

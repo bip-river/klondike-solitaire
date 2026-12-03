@@ -1,6 +1,6 @@
 # Solitaire: Klondike and FreeCell
 
-Classic, mobile-friendly solitaire with a heritage parlor look: Klondike and FreeCell, chosen from the New game dialog. It is meant to be calm: nothing on the table ticks or counts while you play, the line under the table stays quiet until something needs saying, and every control sits in one bar. Built with plain HTML, CSS, and JavaScript. No build tools, package manager, account, installation, or server are required.
+Classic, mobile-friendly solitaire with a heritage parlor look: Klondike and FreeCell, chosen from the New game dialog, with short hands-on lessons for both. It is meant to be calm: nothing on the table ticks or counts while you play, the line under the table stays quiet until something needs saying, and every control sits in one bar. Built with plain HTML, CSS, and JavaScript. No build tools, package manager, account, installation, or server are required.
 
 ## Play
 
@@ -8,6 +8,7 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 
 ## Features
 
+- Lessons (in the Menu): eight short, hands-on lessons on a small table, from how to play to playing better. Wrong answers play out, so you see what the move cost (see below)
 - Two games, each with its own saved game in progress: switch in the New game dialog and pick up the other game where you left it
 - FreeCell: four free cells, eight columns, sequences that move together when the free cells and empty columns allow it (the table shows how many cards can move right now), and cards that go home on their own once no other card could need them, undone together with the move that freed them
 - Klondike: Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
@@ -30,7 +31,7 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Larger card text, high-contrast display, and card animation that follow the device's contrast and reduced-motion settings by default
 - Optional card sounds synthesized in the browser (no audio files): soft taps, paper swishes, a flick when a hidden card turns over, foundation chimes that climb a scale from Ace to King, a gentle bump for a refused move, and a closing chord on a win
 - Card animation: dealing from the stock, springy moves, 3D flips for turned and drawn cards, a glow as cards reach a foundation, a tilt while dragging, and a fountain of cards when you win (all follow the animation setting)
-- One control bar: New game, Undo, Hint and Menu (Statistics and Settings), at the bottom of a phone within thumb reach, in a rail on the right of a phone on its side, and under the table on larger screens
+- One control bar: New game, Undo, Hint and Menu (Lessons, Statistics and Settings), at the bottom of a phone within thumb reach, in a rail on the right of a phone on its side, and under the table on larger screens
 - Mobile-first layout: cards are sized to fit the whole table on screen, and phones in landscape put the piles beside the tableau
 - Keyboard play: Tab to a card or pile, Enter or Space to act, Escape to cancel a selection
 
@@ -54,6 +55,24 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Build each foundation upward by suit, starting with an Ace. Cards on the foundations stay there.
 - A sequence moves together when there is room to move it one card at a time: one more card than the empty free cells, doubled for each empty column that isn't the destination.
 - A card goes to its foundation automatically when no card left in play could still need it (an Ace or 2, or any card once both foundations of the other color reach the rank below it). This can be turned off in Settings (Send cards home when there's nothing to decide).
+
+## Lessons
+
+Lessons (in the Menu) are short and hands-on: a few steps on a small table with only the cards that matter, the rest faded. Your game waits while you take one, and comes back exactly as it was.
+
+| | Klondike | FreeCell |
+| --- | --- | --- |
+| How to play | Columns · Foundations and the stock · Kings and empty columns | Free cells and runs |
+| Play better | Dig where it's deepest · Hold a card back · Borrow from the foundation | Keep a column empty |
+
+A step either walks you through a move or asks you to find one:
+
+- **Walkthrough:** the move glows, and nothing else is allowed until you make it.
+- **Puzzle:** any move is allowed. If you're stuck, Show me (in Hint's place in the bar, even with Hint turned off) lights the answer. The answer is met with why it works. A tempting wrong move plays out, and the cards it left stuck are outlined. For example, in "Hold a card back", sending the 5♥ home leaves the 4♠ with nowhere to go, over three hidden cards. Then Try again.
+
+A lesson never counts in Statistics, never saves over your game, and has no clock. The list ticks the lessons you've finished.
+
+Lessons are written by hand in `js/data/lessons.js` as tables and named moves ("6♥ > 7♣", "A♠ > home"). `tests/lessons.test.js` checks each one: every move it asks for or expects is legal, a tap plays it, its faded piles play no part, its hidden filler cards never turn over, and its words are short enough for a phone.
 
 ## Winnable deals
 
@@ -89,7 +108,7 @@ Statistics can be erased from the same dialog (it asks twice).
 
 ## Saved games and privacy
 
-Each game's game in progress, the preferences, the statistics, and where each draw mode is in its list of winnable deals are stored in the browser's local storage on the device being used. There are no accounts or remote game-progress services. Clearing browser site data will remove the saved game. A saved game is not automatically shared between browsers or devices.
+Each game's game in progress, the preferences, the statistics, the lessons you've finished, and where each draw mode is in its list of winnable deals are stored in the browser's local storage on the device being used. There are no accounts or remote game-progress services. Clearing browser site data will remove the saved game. A saved game is not automatically shared between browsers or devices.
 
 ## Run locally
 
@@ -120,7 +139,9 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Reload the page and verify the current game is restored; reload a won game and verify the win message shows the same time.
 - [ ] Open Menu → Settings, change settings, reload, and verify preferences persist. Turn off the Hint button and verify it leaves the bar.
 - [ ] Test hints, the tap-to-select setting, and automatic endgame completion.
-- [ ] Make a move that changes nothing while a hidden card could be turned over, then Undo: verify the lesson and the lit better move. Play until no moves are left and verify "Show where it turned" goes back to a mistake.
+- [ ] Open Menu → Lessons and take one of each kind: in a walkthrough, verify only the glowing move is allowed; in a puzzle, verify Show me lights the answer, then make the tempting wrong move and verify it plays out with the stuck card outlined, then Try again.
+- [ ] Leave a lesson part-way (New game becomes Leave in the bar) and verify your game, its time and Statistics are untouched; reload during a lesson and verify your game comes back. Verify finished lessons are ticked in the list.
+- [ ] Take a lesson on a small phone (320 px wide) and in landscape: the table and the lesson's words should fit without scrolling, and the cards keep one size from step to step.
 - [ ] Test keyboard play and the high-contrast/larger-text settings.
 - [ ] Choose FreeCell in the New game dialog; verify eight columns, four free cells, no stock, "Can move" on the line under the table, and that Aces and 2s go home on their own.
 - [ ] In FreeCell, move a card to a free cell by tap and by drag; try a sequence longer than the "Can move" number and verify the reason given.
@@ -141,13 +162,15 @@ The code is split so each game brings only its own rules; the table, cards, soun
 - `js/core/stats.js` — lifetime statistics: the record for each game and draw mode, wins, games not won, streaks and personal bests, and checking stored figures
 - `js/core/preferences.js` — device preferences shared by every game, and checking saved ones
 - `js/core/sound.js` — the synthesized card sounds
+- `js/core/lessons.js` — the lessons' working parts with no page code: setting out a lesson's table, and naming, finding and checking moves
+- `js/data/lessons.js` — the lessons themselves, in the order they are listed
 - `js/ui/motion.js` — card motion: gliding, flipping, dealing, shaking, snapping back, and the win fountain
 - `js/games/klondike.js` — Klondike's rules with no page code: dealing, legal moves, the best spot for a tap, automatic finishing, hints ranked by what each move does, "no moves left", the save format, and the wording of rule explanations
 - `js/games/freecell.js` — FreeCell's rules in the same shape: dealing, legal moves and how many cards can move together, free cells, the best spot for a tap, safe automatic moves, ranked hints, "no moves left", the save format, and the wording
 - `js/solvers/klondike-solver.js` — a Klondike solver that sees every card, with a replay that checks its solutions through `js/games/klondike.js`; used to build the winnable lists, not loaded by the page
 - `js/data/klondike-deals.js` — the checked-winnable Klondike deal numbers, generated by `tools/deals/solve.js`
-- `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, switching games, and saving on this device. Each game describes its table (stock and waste or free cells, the number of columns), and the table asks it every rule question.
-- `tests/` — tests for the rules, hint ranking, preferences, statistics, deal numbers and the solver, including re-solving a sample of the shipped winnable deals
+- `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, switching games, lessons, and saving on this device. Each game describes its table (stock and waste or free cells, the number of columns), and the table asks it every rule question.
+- `tests/` — tests for the rules, hint ranking, preferences, statistics, deal numbers, the lessons and the solver, including re-solving a sample of the shipped winnable deals
 - `tools/deals/` — the tool that pre-solves deals and writes the winnable lists (see its README)
 - `tools/equivalence/` — a development check that a change leaves the games behaving exactly as before (needs Playwright; see its README)
 
