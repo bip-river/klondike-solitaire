@@ -13,7 +13,7 @@
 (() => {
   "use strict";
 
-  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, unlock: Unlock, coach: Coach, games } = window.Solitaire;
+  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, lessons: Lessons, games } = window.Solitaire;
   let game = games.klondike;
   const { SUITS, SUIT_NAMES, RED, RANKS, topOf, cardColor, suitText, cardName, capitalize } = Cards;
 
@@ -21,6 +21,7 @@
   const saveKey = (g) => `heritage-${g.id}-save-v1`;
   const dealOrderKey = (g) => `heritage-${g.id}-deal-order-v1`; // where each draw mode is in its winnable list
   const STATS_KEY = "heritage-stats-v1"; // lifetime statistics for every game (js/core/stats.js)
+  const LESSONS_KEY = "heritage-lessons-v1"; // which lessons have been finished
   const SAVE_VERSION = 2;
   const SIDE_LAYOUT_QUERY = "(orientation: landscape) and (max-height: 520px)";
 
@@ -36,7 +37,7 @@
   // ---------------------------------------------------------------------------
 
   let state;
-  let history = []; // snapshots taken before each move: { state: encoded string, moves, move: the move made from there (js/core/coach.js) }
+  let history = []; // snapshots taken before each move: { state: encoded string, moves }
   let initialDeal = ""; // encoded opening deal, used by "Restart this deal"
   let dealNumber = null; // the deal's number (js/core/deal-numbers.js); null for games saved before numbering
   let winnableOnly = true; // deal from the checked-winnable list, where the game has one
@@ -60,10 +61,9 @@
   let stuckTimer = null;
   let stuckShownFor = ""; // the board the "no moves left" notice was last shown for
   let stuckDismissed = false; // "Close" silences the dialog until an undo or a new deal
-  let turningPoint = null; // with the Coach: the latest clearly better move passed up, when no moves are left
+  let lesson = null; // a lesson on the table, with the game it stepped in for (see "Lessons" below)
 
   const playSound = Sound.create(() => preferences);
-  const coachOn = () => Unlock.has("coach") && preferences.coach; // the Coach: part of the full version
 
   // Rule questions about the current table.
   const getPile = (location) => game.getPile(state, location);
@@ -78,17 +78,17 @@
   // Saving and restoring
   // ---------------------------------------------------------------------------
 
-  // A snapshot as saved: [state, moves, move]. Older saves have a score in place of the move (no longer kept),
-  // or an object.
+  // A snapshot as saved: [state, moves]. Anything after the moves (a score, or a move code, in earlier versions)
+  // is ignored, and the oldest saves keep an object.
   function readHistoryEntry(entry) {
-    const [raw, entryMoves, move] = Array.isArray(entry) ? entry : [entry && entry.state, entry && entry.moves];
+    const [raw, entryMoves] = Array.isArray(entry) ? entry : [entry && entry.state, entry && entry.moves];
     const snapshotState = game.read(raw);
     if (!snapshotState || !isCount(entryMoves)) return null;
-    return { state: game.encode(snapshotState), moves: Number(entryMoves), move: typeof move === "string" ? move : "" };
+    return { state: game.encode(snapshotState), moves: Number(entryMoves) };
   }
 
   function saveGame() {
-    if (!state) return;
+    if (!state || lesson) return; // a lesson's cards are never saved over the game
     try {
       localStorage.setItem(
         saveKey(game),
@@ -96,7 +96,7 @@
           version: SAVE_VERSION,
           state: game.encode(state),
           initialDeal,
-          history: history.map((entry) => [entry.state, entry.moves, entry.move]),
+          history: history.map((entry) => [entry.state, entry.moves]),
           moves,
           seconds,
           ...(game.drawModes ? { drawMode } : {}),
@@ -154,9 +154,8 @@
     return true;
   }
 
-  // `move` is the move about to be made, as js/core/coach.js writes it, for the Coach to look back on.
-  function snapshot(move) {
-    history.push({ state: game.encode(state), moves, move });
+  function snapshot() {
+    history.push({ state: game.encode(state), moves });
   }
 
   // ---------------------------------------------------------------------------
@@ -164,8 +163,7 @@
   // ---------------------------------------------------------------------------
 
   // The line under the table stays quiet, showing only the game and deal, until something needs saying: why a
-  // move was refused, a hint, a choice to make. `spoken` goes before the message for screen readers only, when
-  // the table itself shows what the words refer to (the Coach's hints).
+  // move was refused, a hint, a choice to make. `spoken` is heard by screen readers only, before the message.
   function setStatus(message, spoken = "") {
     const el = $("status");
     el.textContent = message;
@@ -178,7 +176,7 @@
     $("status-row").classList.toggle("speaking", !!message);
   }
 
-  // What just happened, for screen readers; the line itself goes back to quiet.
+  // What just happened, for screen readers; the line itself stays quiet.
   const announce = (message) => setStatus("", message);
 
   // "4:05", or "1:02:05" past an hour.
@@ -192,7 +190,7 @@
   // Time counts from the first move while the game is on screen, and stops when it is won. It isn't shown
   // during play; the win message and Statistics use it.
   function startClock() {
-    if (clock || document.hidden || moves === 0 || isWon()) return;
+    if (lesson || clock || document.hidden || moves === 0 || isWon()) return;
     clock = setInterval(() => {
       seconds++;
     }, 1000);
@@ -207,6 +205,7 @@
   function updateControls() {
     $("undo").disabled = !history.length;
     $("hint").hidden = !preferences.hints;
+    if (lesson) lessonControls();
     const note = game.describe.tableNote(state);
     $("can-move").hidden = !note;
     $("can-move").textContent = note;
@@ -216,7 +215,8 @@
   function updateTableLabel() {
     const parts = [game.name];
     if (game.drawModes) parts.push(game.describe.mode(drawMode).name);
-    if (dealNumber) parts.push("Deal " + DealNumbers.format(dealNumber));
+    if (lesson) parts.splice(1, parts.length, "Lesson");
+    else if (dealNumber) parts.push("Deal " + DealNumbers.format(dealNumber));
     $("table-label").textContent = parts.join(" · ");
     document.title = `${game.name} Solitaire`;
     document.querySelector(".game-panel").setAttribute("aria-label", `${game.name} Solitaire game`);
@@ -227,6 +227,7 @@
   // ---------------------------------------------------------------------------
 
   function computeLayout() {
+    if (lesson) sizeLessonPanel();
     const app = document.querySelector(".app");
     const wrapStyle = getComputedStyle(boardWrap);
     const padX = parseFloat(wrapStyle.paddingLeft) + parseFloat(wrapStyle.paddingRight);
@@ -473,6 +474,7 @@
     // forget them now so later moves don't replay the flip sound.
     if (before) animateFrom(before, drawn);
     else revealed.clear();
+    if (lesson) decorateLesson();
     saveGame();
   }
 
@@ -583,7 +585,7 @@
 
   function showSelection(onlyColumns) {
     runElements(selected).forEach((el) => el.classList.add("selected"));
-    const columns = onlyColumns || state.tableau.map((_, col) => col).filter((col) => canMoveTo(selected, col));
+    const columns = (onlyColumns || state.tableau.map((_, col) => col).filter((col) => canMoveTo(selected, col))).filter((col) => !lessonFades(col));
     columns.forEach((col) => {
       const target = columnTargetElement(col);
       if (target) target.classList.add("legal-target");
@@ -619,7 +621,7 @@
   function record(result, counted = true) {
     if (counted) {
       moves++;
-      countThisGame();
+      if (!lesson) countThisGame();
     }
     result.revealed.forEach((id) => revealed.add(id));
   }
@@ -640,28 +642,34 @@
 
   function moveToColumn(source, col) {
     if (!canMoveTo(source, col)) return false;
-    snapshot(Coach.encodeMove(source, { type: "tableau", col }));
+    if (lessonStops({ source, target: { type: "tableau", col } })) return true;
+    snapshot();
     const result = game.moveToColumn(state, source, col);
     record(result);
     finishMove("move", game.describe.moved(result));
+    lessonMoved();
     return true;
   }
 
   function moveToFoundation(source) {
     if (!game.canMoveToFoundation(state, source)) return false;
-    snapshot(Coach.encodeMove(source, { type: "foundation" }));
+    if (lessonStops({ source, target: { type: "foundation" } })) return true;
+    snapshot();
     const result = game.moveToFoundation(state, source);
     record(result);
     finishMove("foundation", "Card moved to its foundation.", result.rank);
+    lessonMoved();
     return true;
   }
 
   function moveToCell(source, i) {
     if (!canMoveToCell(source, i)) return false;
-    snapshot(Coach.encodeMove(source, { type: "cell" }));
+    if (lessonStops({ source, target: { type: "cell", index: i } })) return true;
+    snapshot();
     const result = game.moveToCell(state, source, i);
     record(result);
     finishMove("move", game.describe.moved(result));
+    lessonMoved();
     return true;
   }
 
@@ -686,8 +694,8 @@
   function drawStock() {
     clearHint();
     clearSelection();
-    if (!game.canDraw(state)) return;
-    snapshot("draw");
+    if (!game.canDraw(state) || lessonStops({ draw: true })) return;
+    snapshot();
     const result = game.draw(state, drawMode);
     record(result);
     if (result.type === "draw") {
@@ -700,11 +708,12 @@
     announce(game.describe.drawn(result));
     startClock();
     checkStuck();
+    lessonMoved();
   }
 
   function turnOverColumnTop(col) {
-    if (!game.canTurnOver(state, col)) return;
-    snapshot("turn");
+    if (lesson || !game.canTurnOver(state, col)) return; // in a lesson, hidden cards turn over as they are uncovered
+    snapshot();
     record(game.turnOver(state, col));
     render();
     playSound("flip");
@@ -714,9 +723,12 @@
     checkStuck();
   }
 
-  // Undo. With the Coach, undoing a move that passed up a clearly better one says what it cost and lights the
-  // better move: the mistake was allowed, and the lesson comes when the player goes back over it.
   function undo() {
+    if (lesson && lesson.phase !== "do") {
+      // Once a step has been answered, going back starts it again.
+      if (lesson.phase !== "watch") loadStep(lesson.index, true);
+      return;
+    }
     if (!history.length) return;
     const previous = history.pop();
     state = game.decode(previous.state);
@@ -726,9 +738,7 @@
     render();
     playSound("undo");
     stuckDismissed = false;
-    const lesson = coachOn() && Coach.lesson(game, state, previous.move);
-    if (lesson) teach(lesson, "Move undone. ");
-    else announce("Last move undone.");
+    announce("Last move undone.");
     startClock();
   }
 
@@ -743,7 +753,7 @@
   }
 
   function checkWin() {
-    if (!isWon() || winTimer) return;
+    if (lesson || !isWon() || winTimer) return;
     stopClock();
     const bests = enterWin();
     if (bests) lastBests = bests;
@@ -759,11 +769,11 @@
   // in FreeCell cards no other card could still need. Games that group these with the move that caused
   // them undo them together with it.
   function autoCompleteIfReady({ quiet = false } = {}) {
-    if (!preferences.autoFinish || autoCompleting || !game.canAutoFinish(state)) return;
+    if (lesson || !preferences.autoFinish || autoCompleting || !game.canAutoFinish(state)) return;
     autoCompleting = true;
     const ranks = [];
     for (const source of game.autoFinishSources(state)) {
-      if (!game.groupAutoMoves) snapshot("auto");
+      if (!game.groupAutoMoves) snapshot();
       const result = game.moveToFoundation(state, source);
       record(result, !game.groupAutoMoves);
       ranks.push(result.rank);
@@ -784,6 +794,7 @@
   // When nothing useful can be played, say so plainly and offer a way forward.
   function checkStuck(delay = 650) {
     clearTimeout(stuckTimer);
+    if (lesson) return;
     stuckTimer = setTimeout(() => {
       stuckTimer = null;
       if (!game.isStuck(state, drawMode)) return;
@@ -792,14 +803,7 @@
       if (stuckDismissed || key === stuckShownFor || document.querySelector("dialog[open]")) return;
       stuckShownFor = key;
       $("stuck-summary").textContent = game.describe.stuckSummary;
-      // With the Coach, offer to go back to where the game turned: the latest point where a clearly better
-      // move was passed up. Undo stays in the bar below.
-      turningPoint = coachOn() ? Coach.turningPoint(game, history.map((entry) => ({ state: game.decode(entry.state), move: entry.move }))) : null;
-      $("stuck-turn").hidden = !turningPoint;
-      $("stuck-undo").hidden = !!turningPoint;
       $("stuck-undo").disabled = !history.length;
-      $("stuck-coach").hidden = !coachOn() || !!turningPoint;
-      $("stuck-coach").textContent = game.describe.noTurningPoint;
       playSound("stuck");
       $("stuck-dialog").showModal();
     }, delay * Math.max(0.5, preferences.animationSpeed || 0.5));
@@ -834,31 +838,21 @@
     return `Move the ${cardName(card)} ${where}`;
   }
 
-  // A Coach lesson: the better move lights up, and stays lit until the next thing the player does, since the
-  // words refer to it; screen readers hear the move itself as well.
-  function teach(lesson, before = "") {
-    glow(lesson.better);
-    setStatus(lesson.text, `${before}${moveName(lesson.better)} instead. `);
-  }
-
   function hint() {
+    if (lesson) {
+      lessonShowMe();
+      return;
+    }
     if (!preferences.hints) return;
     clearHint();
     clearSelection();
     const [best] = game.candidateMoves(state);
     if (best) {
       glow(best);
-      // With the Coach, the words say why the move helps and the glow shows which move it is, so the glow stays
-      // until the next thing the player does. (Naming the move as well doesn't fit the status line on a phone.)
-      const why = coachOn() ? game.describe.why(state, best) : "";
-      if (why) {
-        setStatus(why[0].toUpperCase() + why.slice(1), `${moveName(best)}: `);
-        return;
-      }
       setStatus(`Try ${moveName(best).replace(/^Move/, "moving")}.`);
     } else if (game.stockCouldHelp(state, drawMode)) {
       $("stock").classList.add("hinted");
-      setStatus((coachOn() && game.describe.stockWhy(state)) || game.describe.stockHint(state));
+      setStatus(game.describe.stockHint(state));
     } else {
       setStatus("No moves left. Undo, restart this deal, or start a new game.");
     }
@@ -1261,6 +1255,346 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Lessons (js/core/lessons.js, written in js/data/lessons.js). A lesson borrows the table: the game in
+  // progress is kept aside, untouched and uncounted, and comes back when the lesson is left. Each step either
+  // walks the player through one move or asks them to find it; a wrong move is allowed, then shown for what it
+  // cost, and the step can be tried again.
+  // ---------------------------------------------------------------------------
+
+  const step = () => lesson.def.steps[lesson.index];
+  const lessonFades = (pile) => !!lesson && lesson.dim.includes(pile);
+  const pace = () => 520 * Math.max(0.6, preferences.animationSpeed || 0.6);
+
+  // The words for a move named the lessons' way: "Move the 6 of hearts onto the 7 of clubs", "Tap the stock".
+  function lessonMoveName(name) {
+    const move = Lessons.findMove(game, state, name);
+    if (!move) return "";
+    return move.draw ? "Tap the stock" : moveName(move);
+  }
+
+  function glowName(name) {
+    const move = Lessons.findMove(game, state, name);
+    if (!move) return;
+    if (move.draw) $("stock").classList.add("hinted");
+    else glow(move);
+  }
+
+  // Before a move is made: a lesson may refuse it (saying why), and names it so it can be answered once made.
+  function lessonStops(move) {
+    if (!lesson || lesson.auto) return false;
+    const refuse = (message) => {
+      render({ animate: false }); // puts a dragged card back
+      setStatus(message);
+      if (message) playSound("invalid");
+      return true;
+    };
+    const current = step();
+    if (lesson.phase === "watch") return refuse("");
+    if (lesson.phase === "end") return refuse("This lesson is done. Choose what's next below.");
+    if (lesson.phase !== "do") return refuse(lesson.phase === "wrong" ? "Tap Try again to have another go." : "Tap Next to go on.");
+    if (Lessons.touches(move, lesson.dim)) return refuse("The faded cards sit this step out.");
+    if (current.say && !current.do) return refuse("Read on, then tap Next.");
+    const name = Lessons.nameMove(game, state, move);
+    if (current.do && name !== current.do) return refuse(`${lessonMoveName(current.do)}, as the glowing cards show.`);
+    lesson.pending = name;
+    return false;
+  }
+
+  // After a move: the lesson answers it.
+  function lessonMoved() {
+    if (!lesson || lesson.auto || !lesson.pending) return;
+    const name = lesson.pending;
+    const current = step();
+    lesson.pending = null;
+    clearHint();
+    if (current.do) {
+      lesson.phase = "after";
+      showLesson(current.done, "next");
+      return;
+    }
+    const verdict = Lessons.judge(current, name);
+    const wrong = verdict === "wrong" ? current.wrong[name] : null;
+    if (verdict === "miss") {
+      lesson.phase = "wrong";
+      showLesson(current.miss || "Not this time.", "again");
+      return;
+    }
+    lesson.phase = "watch";
+    updateControls();
+    playLesson(wrong ? wrong.play || [] : current.play || [], () => {
+      if (wrong) {
+        lesson.phase = "wrong";
+        lesson.marks = (wrong.mark || []).map((text) => {
+          const card = Lessons.parseCard(text);
+          return card.suit + card.rank;
+        });
+        render({ animate: false });
+        showLesson(wrong.say, "again");
+      } else {
+        lesson.phase = "right";
+        showLesson(current.right, "next");
+      }
+    });
+  }
+
+  // Moves the lesson makes itself, one at a time, to show where a move leads.
+  function playLesson(names, done) {
+    const queue = [...names];
+    const next = () => {
+      if (!lesson) return;
+      const name = queue.shift();
+      if (!name) {
+        done();
+        return;
+      }
+      const move = Lessons.findMove(game, state, name);
+      lesson.auto = true;
+      if (move && move.draw) drawStock();
+      else if (move && move.target.type === "foundation") moveToFoundation(move.source);
+      else if (move && move.target.type === "cell") moveToCell(move.source, move.target.index);
+      else if (move) moveToColumn(move.source, move.target.col);
+      lesson.auto = false;
+      lesson.timer = setTimeout(next, pace());
+    };
+    if (queue.length) lesson.timer = setTimeout(next, pace());
+    else done();
+  }
+
+  // Room under the table for the lesson's longest words and buttons, so the cards keep one size all lesson.
+  // Measured on a hidden copy of the panel, so nothing is read out.
+  function sizeLessonPanel() {
+    const panel = $("lesson-panel");
+    const { def } = lesson;
+    panel.style.minHeight = "";
+    const probe = panel.cloneNode(true);
+    probe.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+    probe.removeAttribute("id");
+    probe.setAttribute("aria-hidden", "true");
+    Object.assign(probe.style, { position: "absolute", visibility: "hidden", left: "0", top: "0", width: panel.offsetWidth + "px" });
+    const [meta, text] = probe.querySelectorAll("p");
+    text.removeAttribute("aria-live");
+    const buttons = [...probe.querySelectorAll("button")];
+    panel.parentNode.appendChild(probe);
+    meta.textContent = `${def.title} · ${def.steps.length} of ${def.steps.length}`;
+    let tallest = 0;
+    const measure = (words, shown) => {
+      text.textContent = words;
+      buttons.forEach((button) => (button.hidden = !shown.includes(button)));
+      tallest = Math.max(tallest, probe.offsetHeight);
+    };
+    // Each line with the button it's shown with (Next and Try again are the same size).
+    for (const s of def.steps) {
+      measure(s.say || s.ask, s.say && !s.do ? [buttons[0]] : []);
+      const replies = [s.done, s.right, s.miss, ...Object.values(s.wrong || {}).map((w) => w.say)];
+      for (const line of replies.filter(Boolean)) measure(line, [buttons[0]]);
+    }
+    measure(def.end, buttons.slice(2));
+    probe.remove();
+    panel.style.minHeight = tallest + "px";
+  }
+
+  // The lesson's words under the table, and the one button that goes with them.
+  function showLesson(text, action = "") {
+    const { def, index } = lesson;
+    const last = index === def.steps.length - 1;
+    $("lesson-meta").textContent = action === "end" ? `${def.title} · Done` : `${def.title} · ${index + 1} of ${def.steps.length}`;
+    $("lesson-text").textContent = text;
+    $("lesson-next").hidden = action !== "next";
+    $("lesson-next").textContent = last ? "Finish" : "Next";
+    $("lesson-again").hidden = action !== "again";
+    const following = nextLesson();
+    $("lesson-next-lesson").hidden = action !== "end" || !following;
+    $("lesson-leave").hidden = action !== "end";
+    updateControls();
+  }
+
+  // Sets out a step: a fresh table, the cards as the last step left them, or (trying again) as this one began.
+  function loadStep(index, again = false) {
+    clearTimeout(lesson.timer);
+    const current = lesson.def.steps[index];
+    if (again) {
+      state = game.decode(lesson.start);
+    } else {
+      if (current.table) {
+        lesson.built = Lessons.build(game, current.table);
+        state = lesson.built.state;
+      }
+      lesson.dim = Lessons.stepDim(lesson.built, current, lesson.dim);
+    }
+    lesson.index = index;
+    lesson.start = game.encode(state);
+    lesson.phase = "do";
+    lesson.pending = null;
+    lesson.marks = [];
+    history = [];
+    moves = 0;
+    clearSelection();
+    clearHint();
+    setStatus("");
+    render({ animate: false });
+    showLesson(current.say || current.ask, current.say && !current.do ? "next" : "");
+  }
+
+  function decorateLesson() {
+    $("stock-waste").classList.toggle("lesson-dim", lesson.dim.includes("stock"));
+    $("stock-waste").inert = lesson.dim.includes("stock");
+    board.querySelectorAll(".column").forEach((column) => {
+      const faded = lesson.dim.includes(Number(column.dataset.column));
+      column.classList.toggle("lesson-dim", faded);
+      column.inert = faded;
+    });
+    lesson.marks.forEach((id) => {
+      const card = board.querySelector(`.card[data-card="${id}"]`);
+      if (card) card.classList.add("lesson-mark");
+    });
+    // The move a walkthrough step asks for stays lit until it is made.
+    if (lesson.phase === "do" && step().do) glowName(step().do);
+  }
+
+  // "Show me": lights the move the step wants, and names it.
+  function lessonShowMe() {
+    const current = step();
+    const name = current.do || [].concat(current.answer || [])[0];
+    if (lesson.phase !== "do" || !name) return;
+    clearSelection();
+    clearHint();
+    glowName(name);
+    setStatus(`${lessonMoveName(name)}.`);
+  }
+
+  function lessonControls() {
+    const current = step();
+    $("undo").disabled = lesson.phase === "watch" || lesson.phase === "end" || (lesson.phase === "do" && !history.length);
+    $("hint").hidden = false;
+    $("hint").disabled = lesson.phase !== "do" || !(current.do || current.answer);
+  }
+
+  // The bar's first and third buttons mean "Leave" and "Show me" during a lesson.
+  function lessonLabels(on) {
+    $("new-game").querySelector(".btn-icon").textContent = on ? "✕" : "↻";
+    $("new-game").querySelector(".btn-label").textContent = on ? "Leave" : "New game";
+    $("new-game").setAttribute("aria-label", on ? "Leave the lesson" : "New game");
+    $("hint").querySelector(".btn-label").textContent = on ? "Show me" : "Hint";
+    if (!on) $("hint").disabled = false;
+  }
+
+  function startLesson(def) {
+    if (lesson) clearTimeout(lesson.timer);
+    else {
+      stopClock();
+      saveGame();
+      clearTimeout(winTimer);
+      winTimer = null;
+      clearTimeout(dealTimer);
+      clearTimeout(stuckTimer);
+    }
+    const kept = lesson
+      ? lesson.kept
+      : { game, state: game.encode(state), history, initialDeal, dealNumber, winnableOnly, tally, moves, seconds, drawMode, lastBests };
+    lesson = { def, kept, index: 0, phase: "do", dim: [], marks: [], built: null, start: "", pending: null, auto: false, timer: null };
+    game = games[def.game];
+    document.documentElement.dataset.game = game.id;
+    drawMode = 1;
+    document.body.classList.add("in-lesson");
+    $("lesson-panel").hidden = false;
+    lessonLabels(true);
+    updateTableLabel();
+    computeLayout();
+    loadStep(0);
+    announce(`Lesson: ${def.title}.`);
+  }
+
+  // Back to the game that was on the table, exactly as it was.
+  function leaveLesson() {
+    if (!lesson) return;
+    clearTimeout(lesson.timer);
+    const kept = lesson.kept;
+    lesson = null;
+    document.body.classList.remove("in-lesson");
+    $("lesson-panel").hidden = true;
+    $("stock-waste").classList.remove("lesson-dim");
+    $("stock-waste").inert = false;
+    lessonLabels(false);
+    ({ game, history, initialDeal, dealNumber, winnableOnly, tally, moves, seconds, drawMode, lastBests } = kept);
+    state = game.decode(kept.state);
+    document.documentElement.dataset.game = game.id;
+    clearSelection();
+    clearHint();
+    setStatus("");
+    updateTableLabel();
+    computeLayout();
+    render({ animate: false });
+    announce(`Back to your ${game.name} game.`);
+    startClock();
+    checkStuck(400);
+  }
+
+  function finishLesson() {
+    markLessonDone(lesson.def.id);
+    lesson.phase = "end";
+    clearHint();
+    showLesson(lesson.def.end, "end");
+    playSound("foundation", { rank: 13 });
+  }
+
+  const nextLesson = () => Lessons.list[Lessons.list.indexOf(lesson.def) + 1] || null;
+
+  function lessonsDone() {
+    const saved = readSaved(LESSONS_KEY);
+    return new Set(saved && Array.isArray(saved.done) ? saved.done.filter((id) => typeof id === "string") : []);
+  }
+
+  function markLessonDone(id) {
+    const done = lessonsDone();
+    done.add(id);
+    try {
+      localStorage.setItem(LESSONS_KEY, JSON.stringify({ version: 1, done: [...done] }));
+    } catch (error) {
+      // Without storage the tick is forgotten; the lesson itself still works.
+    }
+  }
+
+  // The list in the Lessons dialog: each game's "How to play", then its "Play better".
+  function renderLessons() {
+    const done = lessonsDone();
+    const groups = [];
+    for (const g of Object.values(games)) {
+      for (const [track, name] of [["basics", "How to play"], ["better", "Play better"]]) {
+        const items = Lessons.list.filter((l) => l.game === g.id && l.track === track);
+        if (!items.length) continue;
+        const section = document.createElement("section");
+        section.className = "lesson-group";
+        const heading = document.createElement("h3");
+        heading.textContent = `${g.name} · ${name}`;
+        section.append(heading);
+        for (const l of items) {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = "lesson-item";
+          item.dataset.lesson = l.id;
+          const title = document.createElement("span");
+          title.className = "lesson-item-title";
+          title.textContent = l.title;
+          const blurb = document.createElement("span");
+          blurb.className = "lesson-item-blurb";
+          blurb.textContent = l.blurb;
+          item.append(title, blurb);
+          if (done.has(l.id)) {
+            const tick = document.createElement("span");
+            tick.className = "lesson-item-done";
+            tick.textContent = "✓";
+            item.append(tick);
+            item.setAttribute("aria-label", `${l.title}: ${l.blurb} Done.`);
+          }
+          section.append(item);
+        }
+        groups.push(section);
+      }
+    }
+    $("lessons-list").replaceChildren(...groups);
+  }
+
+  // ---------------------------------------------------------------------------
   // Game lifecycle
   // ---------------------------------------------------------------------------
 
@@ -1462,13 +1796,6 @@
     $("animation-speed").value = String(preferences.animationSpeed);
     // One control for sound: all the way down is off.
     $("sound-volume").value = String(preferences.soundEnabled ? preferences.soundVolume : 0);
-    // The Coach is part of the full version: shown either way, so it can be found, but only switchable there.
-    const unlocked = Unlock.has("coach");
-    $("coach-enabled").disabled = !unlocked;
-    $("coach-enabled").checked = unlocked && preferences.coach;
-    $("coach-note").textContent = unlocked
-      ? "Hints say why a move helps; Undo and getting stuck show a better way."
-      : "Hints that say why, and a better way when you undo or get stuck. Part of the full version.";
     $("settings-dialog").showModal();
   }
 
@@ -1488,8 +1815,6 @@
       animationSpeed: Number($("animation-speed").value),
       soundEnabled: volume > 0,
       soundVolume: volume > 0 ? volume : preferences.soundVolume, // the last volume heard, for turning it back up
-      // A locked Coach keeps the choice made before, for when it is unlocked.
-      coach: Unlock.has("coach") ? $("coach-enabled").checked : preferences.coach,
     });
     applyPreferences();
     $("settings-dialog").close();
@@ -1529,6 +1854,10 @@
   });
 
   $("new-game").addEventListener("click", () => {
+    if (lesson) {
+      leaveLesson();
+      return;
+    }
     $("game-choice").value = game.id;
     $("draw-mode").value = String(drawMode);
     $("winnable-only").checked = winnableOnly;
@@ -1566,28 +1895,33 @@
   });
 
   $("cancel-new-game").addEventListener("click", () => $("new-game-dialog").close());
+
+  $("open-lessons").addEventListener("click", () => {
+    $("menu-dialog").close();
+    renderLessons();
+    $("lessons-dialog").showModal();
+  });
+  $("close-lessons").addEventListener("click", () => $("lessons-dialog").close());
+  $("lessons-list").addEventListener("click", (event) => {
+    const item = event.target.closest(".lesson-item");
+    const def = item && Lessons.list.find((l) => l.id === item.dataset.lesson);
+    if (!def) return;
+    $("lessons-dialog").close();
+    startLesson(def);
+  });
+  $("lesson-next").addEventListener("click", () => {
+    if (!lesson) return;
+    if (lesson.index + 1 < lesson.def.steps.length) loadStep(lesson.index + 1);
+    else finishLesson();
+  });
+  $("lesson-again").addEventListener("click", () => lesson && loadStep(lesson.index, true));
+  $("lesson-next-lesson").addEventListener("click", () => {
+    const following = lesson && nextLesson();
+    if (following) startLesson(following);
+  });
+  $("lesson-leave").addEventListener("click", leaveLesson);
   $("undo").addEventListener("click", undo);
   $("hint").addEventListener("click", hint);
-
-  // Back to where the game turned, as if undoing to there, with the lesson and the better move lit.
-  $("stuck-turn").addEventListener("click", () => {
-    $("stuck-dialog").close();
-    const point = turningPoint;
-    if (!point || point.index >= history.length) return;
-    const back = history.length - point.index;
-    const entry = history[point.index];
-    history = history.slice(0, point.index);
-    state = game.decode(entry.state);
-    moves = entry.moves;
-    clearSelection();
-    clearHint();
-    render();
-    playSound("undo");
-    stuckDismissed = false;
-    stuckShownFor = "";
-    teach(point, `Back ${back} ${back === 1 ? "move" : "moves"}, to where it turned. `);
-    startClock();
-  });
 
   $("stuck-undo").addEventListener("click", () => {
     $("stuck-dialog").close();

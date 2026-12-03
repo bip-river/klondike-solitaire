@@ -308,76 +308,14 @@
 
   const describe = {
     mode: () => ({ name: "Four free cells" }),
-    // The stat a FreeCell player most needs and can't see: how many cards can move together right now.
     // Kept in view during play: how many cards can move together right now.
     tableNote: (state) => `Can move ${maxRun(state, false)}`,
     autoFinished: "Cards no other card can need were sent to the foundations.",
-    // When no moves are left and the Coach finds no clear mistake to go back to.
-    noTurningPoint: "The Coach saw no clear mistake. This one needs a plan further ahead.",
     stuckSummary: "Nothing more can be played: the free cells are full and no card fits anywhere.",
     newGame: (drawCount, deal = {}) => `New FreeCell game dealt${deal.label ? `: deal ${deal.label}` : ""}. Every card is face up, so plan ahead.`,
     moved: (result) => (result.type === "cell" ? "Card parked in a free cell." : "Card moved."),
     drawn: () => "",
     stockHint: () => "",
-    // Why a hinted move helps, for the Coach: a short clause, shown on its own beside the glowing move (so at most
-    // 80 characters, to fit the status line on a narrow phone) and read out after "Move the 9 of clubs onto the 10 of hearts:".
-    why(state, move) {
-      const r = move.reason || {};
-      const other = (card) => `${cardColor(card) === "red" ? "black" : "red"} ${RANK_NAMES[card.rank - 1]}`;
-      switch (r.idea) {
-        case "safe-home":
-          return r.card.rank === 1 ? "aces always go straight home." : "no card left in play needs it to build on.";
-        case "unsafe-home":
-          return `it can go home, but it can't come back and a ${other(r.card)} may need it.`;
-        case "free-cell":
-          return "it empties a free cell. Keep as many free as you can.";
-        case "cell-to-empty":
-          return "it frees a cell but fills an empty column, which is worth more.";
-        case "empty-column":
-          return "it empties a column, doubling how many cards can move at once.";
-        case "free-for-home":
-          return r.toEmpty
-            ? `it uncovers the ${cardName(r.card)} for home, but uses an empty column.`
-            : `it uncovers the ${cardName(r.card)}, which can then go home.`;
-        case "uncover":
-          return r.toEmpty ? `it uncovers the ${cardName(r.card)}, but uses an empty column.` : `it uncovers the ${cardName(r.card)} without using a free cell.`;
-        case "cell-empties-column":
-          return "parking it empties a column, worth more than the cell it uses.";
-        case "cell-free-for-home":
-          return `parking it uncovers the ${cardName(r.card)}, which can then go home.`;
-        case "cell-uncover":
-          return `it uncovers the ${cardName(r.card)}, at the cost of a free cell.`;
-        case "cell-split":
-          return "it breaks up an ordered run, so only if nothing else helps.";
-        default:
-          return "";
-      }
-    },
-    // What a move cost, for the Coach's lesson when it is undone (js/core/coach.js): a short sentence before
-    // "Better:" and why the better move helps. `move` is one of the hints' moves, or a move they skip.
-    mistake(state, move) {
-      const r = move.reason;
-      if (!r) return "That didn't open anything up.";
-      const other = (card) => `${cardColor(card) === "red" ? "black" : "red"} ${RANK_NAMES[card.rank - 1]}`;
-      switch (r.idea) {
-        case "unsafe-home":
-          return `A ${other(r.card)} may still need that card.`;
-        case "cell-split":
-          return "That broke up an ordered run.";
-        case "cell-to-empty":
-          return "That used up an empty column.";
-        case "cell-uncover":
-        case "cell-free-for-home":
-        case "cell-empties-column":
-          return "That used a free cell.";
-        case "free-for-home":
-        case "uncover":
-          return r.toEmpty ? "That used up an empty column." : "A stronger move was on the table.";
-        default:
-          return "A stronger move was on the table.";
-      }
-    },
-    stockWhy: () => "",
     emptyFoundation: (i) => `The ace of ${SUIT_NAMES[SUITS[i]]} starts this foundation.`,
     foundationBack: (card) => `The ${cardName(card)} stays on its foundation.`,
     foundationFixed: "In FreeCell, cards on the foundations stay there.",

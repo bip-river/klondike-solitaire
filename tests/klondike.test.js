@@ -113,22 +113,20 @@ test("hints put turning over hidden cards first and never suggest a sideways shu
   assert.ok(!moves.some((move) => move.source.location === "tableau4"), "a king heading a column gains nothing from an empty one");
 });
 
-const why = (state, move) => K.describe.why(state, move);
-
-test("of the cards that turn over a hidden one, the column hiding the most comes first, and the hint says why", () => {
+test("of the cards that turn over a hidden one, the column hiding the most comes first", () => {
   const state = position({ tableau: [[1, "2♣ 8♥"], "9♠", [3, "3♣ 4♣ 5♣ 8♦"], "9♣"] });
   const [best] = K.candidateMoves(state);
   assert.equal(best.source.location, "tableau2");
-  assert.equal(why(state, best), "it turns over a card in the column hiding the most (3).");
+  assert.deepEqual(best.reason, { idea: "reveal", hidden: 3, most: true, viaHome: false });
   const lastHidden = K.candidateMoves(position({ tableau: [[1, "2♣ 8♥"], "9♠"] }))[0];
-  assert.equal(why(null, lastHidden), "it turns over the last hidden card in its column.");
+  assert.deepEqual(lastHidden.reason, { idea: "reveal", hidden: 1, most: false, viaHome: false });
 });
 
 test("a card goes home first only when no card could still need it", () => {
   const ace = position({ tableau: ["A♠", [1, "2♣ 9♦"], "10♠"] });
   const [first] = K.candidateMoves(ace);
   assert.deepEqual([first.target.type, first.priority], ["foundation", 100]);
-  assert.equal(why(ace, first), "aces always go straight home.");
+  assert.equal(first.reason.idea, "safe-home");
 
   // The 5♥ could go home, but both black 4s are still in play: turning over a card comes first.
   const early = position({ foundations: { "♥": 4 }, tableau: ["5♥", [2, "A♣ 2♣ 9♦"], "10♠"] });
@@ -136,45 +134,36 @@ test("a card goes home first only when no card could still need it", () => {
   assert.equal(moves[0].reason.idea, "reveal");
   const home = moves.find((m) => m.target.type === "foundation");
   assert.ok(home.priority < moves[0].priority);
-  assert.equal(why(early, home), "it can go home, but a black 4 may still need it.");
+  assert.equal(home.reason.idea, "unsafe-home");
 
   // Unless sending it home turns over a hidden card.
   const uncovering = position({ foundations: { "♥": 4 }, tableau: [[2, "A♣ 2♣ 5♥"]] });
   const [goes] = K.candidateMoves(uncovering);
-  assert.deepEqual([goes.target.type, goes.reason.idea], ["foundation", "reveal"]);
-  assert.equal(why(uncovering, goes), "going home also turns over a hidden card.");
+  assert.deepEqual([goes.target.type, goes.reason.idea, goes.reason.viaHome], ["foundation", "reveal", true]);
 
   const safe = position({ foundations: { "♥": 4, "♠": 4, "♣": 4 }, tableau: ["5♥", [1, "2♦ 9♦"], "10♠"] });
-  assert.equal(why(safe, K.candidateMoves(safe)[0]), "no card left in play needs it to build on.");
+  assert.equal(K.candidateMoves(safe)[0].reason.idea, "safe-home", "both black 4s are home, so nothing needs the 5♥");
 });
 
 test("emptying a column ranks high only when a king is waiting to fill it", () => {
   const withKing = position({ tableau: ["9♦", "10♠", [1, "2♣ K♥"]] });
   const empties = K.candidateMoves(withKing).find((m) => m.reason.idea === "empty-column");
   assert.equal(empties.priority, 45);
-  assert.equal(why(withKing, empties), "it empties a column for the king of hearts.");
+  assert.equal(empties.reason.king.id, "♥13");
   const noKing = position({ tableau: ["9♦", "10♠"] });
   const [lonely] = K.candidateMoves(noKing);
   assert.equal(lonely.priority, 20, "still offered, since it isn't a move that changes nothing");
-  assert.equal(why(noKing, lonely), "it empties a column, though no king is ready for it yet.");
+  assert.deepEqual(lonely.reason, { idea: "empty-column", king: null });
 });
 
-test("every other kind of hint says why in a few words", () => {
+test("every other kind of hint is ranked for what it does", () => {
   const cases = [
-    [{ waste: "8♥", tableau: ["9♠"] }, "it brings the waste card into play."],
-    [{ waste: "K♦", tableau: ["", "5♠"] }, "only a king can fill an empty column."],
-    [{ foundations: { "♣": 2 }, tableau: ["3♣ 8♦", "9♠"] }, "it uncovers the 3 of clubs, which can then go home."],
-    [{ waste: "7♣", tableau: ["8♦ 6♠", "7♥"] }, "it makes a place for the 7 of clubs from the waste."],
+    [{ waste: "8♥", tableau: ["9♠"] }, "waste"],
+    [{ waste: "K♦", tableau: ["", "5♠"] }, "king-to-empty"],
+    [{ foundations: { "♣": 2 }, tableau: ["3♣ 8♦", "9♠"] }, "free-for-home"],
+    [{ waste: "7♣", tableau: ["8♦ 6♠", "7♥"] }, "room-for-waste"],
   ];
-  for (const [setup, expected] of cases) {
-    const state = position(setup);
-    assert.equal(why(state, K.candidateMoves(state)[0]), expected);
-  }
-  assert.equal(K.describe.stockWhy(position({ stock: "A♠", tableau: ["9♠"] })), "Draw from the stock: nothing on the table helps right now.");
-  assert.equal(
-    K.describe.stockWhy(position({ waste: "A♠", tableau: ["9♠"] })),
-    "Turn the waste over and draw again: nothing on the table helps right now.",
-  );
+  for (const [setup, idea] of cases) assert.equal(K.candidateMoves(position(setup))[0].reason.idea, idea);
 });
 
 test("Draw Three only brings every third card to the top of the waste", () => {

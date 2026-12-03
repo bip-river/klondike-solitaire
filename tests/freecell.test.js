@@ -122,20 +122,19 @@ test("hints prefer progress and never suggest a move that changes nothing", () =
   assert.ok(!moves.some((m) => m.source.location.startsWith("cell") && m.target.type === "cell"));
 });
 
-test("hints say why in a few words, and a card someone may need waits behind freeing a card for home", () => {
-  const why = (state) => F.describe.why(state, F.candidateMoves(state)[0]);
+test("hints are ranked for what they do, and a card someone may need waits behind freeing a card for home", () => {
+  const idea = (state) => F.candidateMoves(state)[0].reason.idea;
   const mixed = position({ foundations: { "♥": 2 }, cells: ["9♣"], tableau: ["10♦", "K♠", "5♠ 3♥", "Q♥ J♣", ""] });
   const [home, cell] = F.candidateMoves(mixed);
-  assert.equal(F.describe.why(mixed, home), "it can go home, but it can't come back and a black 2 may need it.");
-  assert.equal(F.describe.why(mixed, cell), "it empties a free cell. Keep as many free as you can.");
-  assert.equal(why(position({ tableau: ["A♠", "5♣ 9♦"] })), "aces always go straight home.");
-  assert.equal(why(position({ tableau: ["4♥", "5♠", "6♦", "7♣", "8♥", "9♠", "10♦", "J♣"] })), "it empties a column, doubling how many cards can move at once.");
-  assert.equal(why(position({ foundations: { "♦": 1 }, tableau: ["2♦ 9♠", "10♥", "J♣", "Q♦", "K♣", "3♠", "4♠", "5♠"] })), "it uncovers the 2 of diamonds, which can then go home.");
-  assert.equal(why(position({ tableau: ["7♦ 9♠", "10♥", "10♦", "Q♦", "Q♥", "3♠", "4♠", "5♠"] })), "it uncovers the 7 of diamonds without using a free cell.");
+  assert.deepEqual([home.reason.idea, cell.reason.idea], ["unsafe-home", "free-cell"]);
+  assert.equal(idea(position({ tableau: ["A♠", "5♣ 9♦"] })), "safe-home");
+  assert.equal(idea(position({ tableau: ["4♥", "5♠", "6♦", "7♣", "8♥", "9♠", "10♦", "J♣"] })), "empty-column");
+  assert.equal(idea(position({ foundations: { "♦": 1 }, tableau: ["2♦ 9♠", "10♥", "J♣", "Q♦", "K♣", "3♠", "4♠", "5♠"] })), "free-for-home");
+  assert.equal(idea(position({ tableau: ["7♦ 9♠", "10♥", "10♦", "Q♦", "Q♥", "3♠", "4♠", "5♠"] })), "uncover");
 
   // A card that may still be needed goes home only after freeing a card that surely can.
   const choice = position({ foundations: { "♥": 2, "♦": 1 }, tableau: ["3♥", "2♦ 9♠", "10♥", "J♣", "Q♦", "K♣", "4♠", "5♠"] });
-  assert.equal(F.candidateMoves(choice)[0].reason.idea, "free-for-home");
+  assert.equal(idea(choice), "free-for-home");
 });
 
 test("the game is stuck only when the cells are full and nothing fits", () => {
@@ -146,7 +145,7 @@ test("the game is stuck only when the cells are full and nothing fits", () => {
   assert.ok(!F.isStuck(oneFree));
   const best = F.candidateMoves(oneFree)[0];
   assert.deepEqual([best.source, best.target], [top(oneFree, 0), { type: "cell", index: 3 }], "parking the 5♠ frees the A♥");
-  assert.equal(F.describe.why(oneFree, best), "parking it uncovers the ace of hearts, which can then go home.");
+  assert.equal(best.reason.idea, "cell-free-for-home");
 });
 
 test("a save round-trips, and damaged ones are refused", () => {
