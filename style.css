@@ -560,6 +560,7 @@ footer { display: none; }
 
 .menu-note { margin: -6px 0 8px 30px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 #current-deal { margin: 10px 0 0; }
+#deal-ends-game { margin: 6px 0 0; }
 
 .menu-actions {
   display: flex;
@@ -571,6 +572,20 @@ footer { display: none; }
 
 .menu-actions .primary-button { margin-top: 0; }
 .volume-control { width: 100%; min-height: 32px; accent-color: var(--gold); }
+
+/* ---------- Statistics ---------- */
+
+.icon-bars { display: block; width: 0.9em; height: 0.9em; }
+.stats-group { padding: 12px 0; border-top: 1px solid #ffffff1f; }
+.stats-group:first-child { padding-top: 0; border-top: 0; }
+.stats-group h3 { margin: 0 0 8px; color: #d8c99f; font-size: 13px; font-weight: 700; letter-spacing: 0.3px; }
+.stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; margin: 0; }
+.stats-grid div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.stats-grid dt { color: var(--muted); font-size: 13px; }
+.stats-grid dd { margin: 0; color: var(--cream); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats-dialog p.stats-empty { margin: 0; color: var(--muted); font-size: 13px; }
+.stats-dialog p.stats-rules { margin: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.win-dialog p.win-record { margin: 8px 0 0; color: var(--gold); font-size: 13px; line-height: 1.45; }
 
 /* ---------- Display preferences ---------- */
 

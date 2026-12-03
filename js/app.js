@@ -13,13 +13,14 @@
 (() => {
   "use strict";
 
-  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, games } = window.Solitaire;
+  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, games } = window.Solitaire;
   let game = games.klondike;
   const { SUITS, SUIT_NAMES, RED, RANKS, TEXT_STYLE, topOf, cardColor, suitText, cardName, capitalize } = Cards;
 
   const APP_KEY = "heritage-solitaire-v1";
   const saveKey = (g) => `heritage-${g.id}-save-v1`;
   const dealOrderKey = (g) => `heritage-${g.id}-deal-order-v1`; // where each draw mode is in its winnable list
+  const STATS_KEY = "heritage-stats-v1"; // lifetime statistics for every game (js/core/stats.js)
   const SAVE_VERSION = 2;
   const SIDE_LAYOUT_QUERY = "(orientation: landscape) and (max-height: 520px)";
 
@@ -39,6 +40,8 @@
   let initialDeal = ""; // encoded opening deal, used by "Restart this deal"
   let dealNumber = null; // the deal's number (js/core/deal-numbers.js); null for games saved before numbering
   let winnableOnly = true; // deal from the checked-winnable list, where the game has one
+  let tally = { bucket: null, finished: false }; // the statistics record this game counts towards, once a move is made, and whether it has been entered
+  let lastBests = null; // personal bests set by the win just played, for the win dialog
   let moves = 0;
   let score = 0;
   let seconds = 0;
@@ -102,6 +105,7 @@
           autoFinish,
           winnableOnly,
           dealNumber,
+          tally,
           paused,
         }),
       );
@@ -155,6 +159,7 @@
     autoFinish = saved.autoFinish !== false;
     winnableOnly = saved.winnableOnly !== false;
     dealNumber = DealNumbers.isDealNumber(saved.dealNumber) ? saved.dealNumber : null;
+    tally = readTally(saved);
     paused = saved.paused === true;
     return true;
   }
@@ -171,8 +176,8 @@
     $("status").textContent = message;
   }
 
-  function formatTime() {
-    return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
+  function formatTime(total = seconds) {
+    return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
   }
 
   // The clock starts with the first move and stops while paused, hidden in the background, or won.
@@ -617,7 +622,10 @@
   // ---------------------------------------------------------------------------
 
   function record(result, counted = true) {
-    if (counted) moves++;
+    if (counted) {
+      moves++;
+      countThisGame();
+    }
     result.revealed.forEach((id) => revealed.add(id));
     score = game.score(score, result);
   }
@@ -733,6 +741,9 @@
     $("win-summary").textContent = game.scored
       ? `Completed${deal} in ${formatTime()} with ${moves} moves and a score of ${score}.`
       : `Completed${deal} in ${formatTime()} with ${moves} moves.`;
+    const standing = winRecordText();
+    $("win-record").textContent = standing;
+    $("win-record").hidden = !standing;
     const dialog = $("win-dialog");
     if (!dialog.open) dialog.showModal();
   }
@@ -740,6 +751,8 @@
   function checkWin() {
     if (!isWon() || winTimer) return;
     stopClock();
+    const bests = enterWin();
+    if (bests) lastBests = bests;
     playSound("win");
     const duration = celebrate();
     winTimer = setTimeout(() => {
@@ -1106,12 +1119,129 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Lifetime statistics (js/core/stats.js). A game counts from the player's first move and ends won, or not
+  // won when a new deal replaces it first. Undo and restarting the same deal stay within the same game.
+  // ---------------------------------------------------------------------------
+
+  const statsBucket = () => Stats.bucket(game.id, game.drawModes ? drawMode : null);
+  const freshTally = () => ({ bucket: null, finished: false });
+  const unfinished = (t) => !!t.bucket && !t.finished;
+  function readTally(saved) {
+    const t = saved && saved.tally;
+    return t && typeof t === "object" && Stats.isBucket(t.bucket) ? { bucket: t.bucket, finished: t.finished === true } : freshTally();
+  }
+
+  const readStats = () => Stats.read(readSaved(STATS_KEY));
+  function writeStats(all) {
+    try {
+      localStorage.setItem(STATS_KEY, JSON.stringify(all));
+    } catch (error) {
+      // Without storage nothing is kept; the game's own save warns about that.
+    }
+  }
+
+  function countThisGame() {
+    if (!tally.bucket && !tally.finished) tally.bucket = statsBucket();
+  }
+
+  // Enter this game's win, once. Returns the personal bests it set, or null if the game wasn't counted.
+  function enterWin() {
+    if (!unfinished(tally)) return null;
+    tally.finished = true;
+    const result = Stats.won(readStats(), tally.bucket, { seconds, moves, score: game.scored ? score : null });
+    writeStats(result.stats);
+    saveGame();
+    return result.bests;
+  }
+
+  // This game is being replaced: if it counted and wasn't won, it ends not won. The next game starts uncounted.
+  function enterNotWon() {
+    if (unfinished(tally) && !isWon()) writeStats(Stats.notWon(readStats(), tally.bucket));
+    tally = freshTally();
+  }
+
+  // "Klondike Draw One", "FreeCell".
+  function bucketLabel(id) {
+    const [gameId, mode] = id.split("-draw");
+    const g = games[gameId];
+    if (!g) return gameId;
+    return mode ? `${g.name} ${g.describe.mode(Number(mode)).name}` : g.name;
+  }
+
+  const BEST_NAMES = { fastest: "fastest win", fewestMoves: "fewest moves", bestScore: "highest score", bestStreak: "longest winning streak" };
+  const listOf = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+
+  // The line under a win: how this game and mode are going, and any personal bests just set.
+  function winRecordText() {
+    if (!tally.bucket) return "";
+    const record = Stats.recordFor(readStats(), tally.bucket);
+    if (!record.played) return "";
+    const parts = [`${record.won} of ${record.played} ${bucketLabel(tally.bucket)} games won (${Stats.winRate(record)}%).`];
+    if (record.streak > 1) parts.push(`${record.streak}\u00a0wins in a row.`);
+    if (lastBests && lastBests.length) parts.push(`New personal best: ${listOf(lastBests.map((b) => BEST_NAMES[b]))}.`);
+    return parts.join(" ");
+  }
+
+  // Every record there can be, in a fixed order: each game, and each draw mode of games that have them.
+  const allBuckets = () => Object.values(games).flatMap((g) => (g.drawModes ? [1, 3].map((m) => Stats.bucket(g.id, m)) : [Stats.bucket(g.id)]));
+
+  function renderStats() {
+    const all = readStats();
+    const groups = allBuckets().map((id) => {
+      const record = Stats.recordFor(all, id);
+      const section = document.createElement("section");
+      section.className = "stats-group";
+      const heading = document.createElement("h3");
+      heading.textContent = bucketLabel(id);
+      section.append(heading);
+      if (!record.played) {
+        const empty = document.createElement("p");
+        empty.className = "stats-empty";
+        empty.textContent = "No games finished yet.";
+        section.append(empty);
+        return section;
+      }
+      const none = (value) => (value === null ? "–" : value);
+      const figures = [
+        ["Played", record.played],
+        ["Won", `${record.won} (${Stats.winRate(record)}%)`],
+        ["Win streak", record.streak],
+        ["Best streak", record.bestStreak],
+        ["Fastest win", record.fastest === null ? "–" : formatTime(record.fastest)],
+        ["Fewest moves", none(record.fewestMoves)],
+      ];
+      if (games[id.split("-draw")[0]].scored) figures.push(["Best score", none(record.bestScore)]);
+      const list = document.createElement("dl");
+      list.className = "stats-grid";
+      for (const [label, value] of figures) {
+        const item = document.createElement("div");
+        const term = document.createElement("dt");
+        const detail = document.createElement("dd");
+        term.textContent = label;
+        detail.textContent = String(value);
+        item.append(term, detail);
+        list.append(item);
+      }
+      section.append(list);
+      return section;
+    });
+    $("stats-list").replaceChildren(...groups);
+  }
+
+  let eraseArmed = false; // erasing takes a second tap
+  function disarmErase() {
+    eraseArmed = false;
+    $("erase-stats").textContent = "Erase statistics";
+  }
+
+  // ---------------------------------------------------------------------------
   // Game lifecycle
   // ---------------------------------------------------------------------------
 
   function startGame(deal, message) {
     stopClock();
     paused = false;
+    lastBests = null;
     state = deal;
     history = [];
     moves = 0;
@@ -1159,6 +1289,7 @@
   }
 
   function newGame() {
+    enterNotWon();
     const deal = freshDeal();
     initialDeal = game.encode(deal);
     startGame(deal, game.describe.newGame(drawMode, dealInfo()));
@@ -1170,6 +1301,9 @@
       newGame();
       return;
     }
+    // The same deal again stays the same game, unless that game was won (this is a new one) or the draw
+    // mode changed (a different game, so the one being left ends not won).
+    if (tally.finished || tally.bucket !== statsBucket()) enterNotWon();
     startGame(deal, "The same deal has been restarted from the beginning.");
   }
 
@@ -1207,6 +1341,8 @@
     // The deal and the board below are replaced right away; this keeps a stray render from mixing the two.
     state = game.deal();
     dealNumber = null;
+    tally = readTally(readSaved(saveKey(game))); // so dealing afresh here ends this game's saved one fairly
+    lastBests = null;
     history = [];
     computeLayout();
   }
@@ -1260,6 +1396,13 @@
     $("current-deal").textContent = current.number
       ? `This is ${game.name} deal ${current.label}${current.winnable ? ", checked winnable" : ""}.`
       : "";
+    // Say so when dealing would end a counted game before it is won.
+    const ending =
+      chosen === game
+        ? unfinished(tally) && !isWon() && "this game"
+        : unfinished(readTally(readSaved(saveKey(chosen)))) && savedGameFor(chosen) && `your saved ${chosen.name} game`;
+    $("deal-ends-game").hidden = !ending;
+    $("deal-ends-game").textContent = ending ? `Dealing new cards ends ${ending}, and it counts as not won.` : "";
     $("auto-finish-label").textContent = chosen.describe.autoFinishOption;
     const restart = $("restart-deal");
     if (chosen === game) {
@@ -1306,6 +1449,29 @@
   });
 
   $("cancel-settings").addEventListener("click", () => $("settings-dialog").close());
+
+  $("open-stats").addEventListener("click", () => {
+    renderStats();
+    disarmErase();
+    $("stats-dialog").showModal();
+  });
+  $("close-stats").addEventListener("click", () => $("stats-dialog").close());
+  $("stats-dialog").addEventListener("close", disarmErase);
+  $("erase-stats").addEventListener("click", () => {
+    if (!eraseArmed) {
+      eraseArmed = true;
+      $("erase-stats").textContent = "Tap again to erase every game's statistics";
+      return;
+    }
+    try {
+      localStorage.removeItem(STATS_KEY);
+    } catch (error) {
+      // Nothing stored, nothing to erase.
+    }
+    disarmErase();
+    renderStats();
+    setStatus("Statistics erased on this device.");
+  });
 
   $("new-game").addEventListener("click", () => {
     $("game-choice").value = game.id;

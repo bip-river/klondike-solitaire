@@ -14,6 +14,7 @@
   <script src="js/core/cards.js" defer></script>
   <script src="js/core/deal-numbers.js" defer></script>
   <script src="js/data/klondike-deals.js" defer></script>
+  <script src="js/core/stats.js" defer></script>
   <script src="js/core/preferences.js" defer></script>
   <script src="js/core/sound.js" defer></script>
   <script src="js/ui/motion.js" defer></script>
@@ -29,6 +30,7 @@
         <div><p class="eyebrow">THE CLASSIC CARD GAME</p><h1>Solitaire</h1></div>
       </div>
       <div class="header-actions">
+        <button class="tool-button" id="open-stats" type="button"><span class="btn-icon" aria-hidden="true"><svg class="icon-bars" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="8.5" width="3.4" height="6" rx="0.8"/><rect x="6.3" y="4.5" width="3.4" height="10" rx="0.8"/><rect x="11.1" y="1.5" width="3.4" height="13" rx="0.8"/></svg></span><span class="btn-label">Stats</span></button>
         <button class="tool-button" id="open-settings" type="button"><span class="btn-icon" aria-hidden="true">⚙&#xFE0E;</span><span class="btn-label">Settings</span></button>
         <button class="icon-button" id="new-game" type="button"><span class="btn-icon" aria-hidden="true">↻</span><span class="btn-label">New game</span></button>
       </div>
@@ -91,6 +93,7 @@
     <label class="menu-check"><input id="hints-enabled" type="checkbox" checked> Enable hints</label>
     <label class="menu-check"><input id="auto-finish" type="checkbox" checked> <span id="auto-finish-label">Automatically finish straightforward endings</span></label>
     <p id="current-deal" class="menu-note" hidden></p>
+    <p id="deal-ends-game" class="menu-note" hidden></p>
     <div class="menu-actions">
       <button class="primary-button" id="start-new-game" type="button">Deal new cards</button>
       <button class="secondary-button" id="restart-deal" type="button">Restart this deal</button>
@@ -127,6 +130,17 @@
     </div>
   </dialog>
 
+  <dialog id="stats-dialog" class="win-dialog menu-dialog stats-dialog" aria-labelledby="stats-title">
+    <p class="eyebrow">KEPT ON THIS DEVICE</p>
+    <h2 id="stats-title">Statistics</h2>
+    <div id="stats-list"></div>
+    <p class="stats-rules">A game counts once you make a move. It ends won, or not won if you deal new cards before finishing it. Undo and Restart this deal keep the same game going.</p>
+    <div class="menu-actions">
+      <button class="primary-button" id="close-stats" type="button">Done</button>
+      <button class="text-button" id="erase-stats" type="button">Erase statistics</button>
+    </div>
+  </dialog>
+
   <dialog id="stuck-dialog" class="win-dialog menu-dialog stuck-dialog" aria-labelledby="stuck-title" aria-describedby="stuck-summary">
     <div class="win-symbol" aria-hidden="true">♣&#xFE0E;</div>
     <p class="eyebrow">END OF THE ROAD</p>
@@ -145,6 +159,7 @@
     <p class="eyebrow">WELL PLAYED</p>
     <h2 id="win-title">Game won!</h2>
     <p id="win-summary">You completed all four foundations.</p>
+    <p id="win-record" class="win-record" hidden></p>
     <button class="primary-button" id="play-again" type="button">Play again</button>
   </dialog>
 </body>
