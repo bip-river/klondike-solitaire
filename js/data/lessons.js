@@ -9,6 +9,8 @@
       made by the table to show what the answer leads to). A `wrong` move the step expects is met with its
       own `say`, after its `play` moves, with any `mark`ed cards outlined: the player sees what the move cost,
       then tries again. Any other move is met with `miss`.
+  A lesson's `odds` names its rule played both ways, for the line on its last screen that says how often each
+  won (measured by tools/odds/run.js, in js/data/odds.js).
   A step without a `table` carries on from where the last one left the cards. `dim` fades piles that play no
   part (columns left out of a Klondike table, and an unused stock, are faded anyway).
 */
@@ -128,6 +130,7 @@
         },
       ],
       end: "When two moves both help, prefer the one that frees the bigger pile of hidden cards.",
+      odds: { with: "Digging the biggest pile first", without: "any pile" },
     },
     {
       id: "klondike-hold-back",
@@ -150,6 +153,7 @@
         },
       ],
       end: "Before sending a card home, check whether a card of the other colour still needs it to build on.",
+      odds: { with: "Holding cards back", without: "sending each home at once" },
     },
     {
       id: "klondike-borrow",
@@ -172,6 +176,7 @@
         },
       ],
       end: "Cards can come back down from the foundations in Klondike. Borrow one when it frees a stuck card.",
+      odds: { with: "Borrowing when stuck", without: "never borrowing" },
     },
   ];
 
@@ -241,6 +246,7 @@
         },
       ],
       end: "Keep empty columns empty while you can: each one doubles how many cards move together. Use a free cell first.",
+      odds: { with: "Using a free cell first", without: "the empty column first" },
     },
   ];
 

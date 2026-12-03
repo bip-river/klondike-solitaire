@@ -165,6 +165,7 @@
   // The line under the table stays quiet, showing only the game and deal, until something needs saying: why a
   // move was refused, a hint, a choice to make. `spoken` is heard by screen readers only, before the message.
   function setStatus(message, spoken = "") {
+    if (message) endWelcome();
     const el = $("status");
     el.textContent = message;
     if (spoken) {
@@ -622,6 +623,7 @@
     if (counted) {
       moves++;
       if (!lesson) countThisGame();
+      endWelcome();
     }
     result.revealed.forEach((id) => revealed.add(id));
   }
@@ -804,6 +806,12 @@
       stuckShownFor = key;
       $("stuck-summary").textContent = game.describe.stuckSummary;
       $("stuck-undo").disabled = !history.length;
+      const offer = suggestedLesson();
+      $("stuck-lesson").hidden = !offer;
+      if (offer) {
+        $("stuck-lesson").textContent = `Take a lesson: ${offer.title}`;
+        $("stuck-lesson").dataset.lesson = offer.id;
+      }
       playSound("stuck");
       $("stuck-dialog").showModal();
     }, delay * Math.max(0.5, preferences.animationSpeed || 0.5));
@@ -835,7 +843,8 @@
           : !destination.length
             ? "into the empty column"
             : `onto the ${cardName(topOf(destination))}`;
-    return `Move the ${cardName(card)} ${where}`;
+    const back = move.source.location.startsWith("foundation") ? " back down" : "";
+    return `Move the ${cardName(card)}${back} ${where}`;
   }
 
   function hint() {
@@ -847,10 +856,13 @@
     clearHint();
     clearSelection();
     const [best] = game.candidateMoves(state);
-    if (best) {
-      glow(best);
-      setStatus(`Try ${moveName(best).replace(/^Move/, "moving")}.`);
-    } else if (game.stockCouldHelp(state, drawMode)) {
+    const fromStock = !best && game.stockCouldHelp(state, drawMode);
+    // Borrowing a card back from a foundation (Klondike) only once nothing else helps.
+    const move = best || (!fromStock && game.borrowMoves && game.borrowMoves(state)[0]);
+    if (move) {
+      glow(move);
+      setStatus(`Try ${moveName(move).replace(/^Move/, "moving")}.`);
+    } else if (fromStock) {
       $("stock").classList.add("hinted");
       setStatus(game.describe.stockHint(state));
     } else {
@@ -1291,7 +1303,7 @@
     const current = step();
     if (lesson.phase === "watch") return refuse("");
     if (lesson.phase === "end") return refuse("This lesson is done. Choose what's next below.");
-    if (lesson.phase !== "do") return refuse(lesson.phase === "wrong" ? "Tap Try again to have another go." : "Tap Next to go on.");
+    if (lesson.phase !== "do") return refuse(lesson.phase === "wrong" ? "Tap Try again to have another go." : `Tap ${$("lesson-next").textContent} to go on.`);
     if (Lessons.touches(move, lesson.dim)) return refuse("The faded cards sit this step out.");
     if (current.say && !current.do) return refuse("Read on, then tap Next.");
     const name = Lessons.nameMove(game, state, move);
@@ -1371,8 +1383,8 @@
     probe.removeAttribute("id");
     probe.setAttribute("aria-hidden", "true");
     Object.assign(probe.style, { position: "absolute", visibility: "hidden", left: "0", top: "0", width: panel.offsetWidth + "px" });
+    probe.querySelectorAll("[aria-live]").forEach((el) => el.removeAttribute("aria-live"));
     const [meta, text] = probe.querySelectorAll("p");
-    text.removeAttribute("aria-live");
     const buttons = [...probe.querySelectorAll("button")];
     panel.parentNode.appendChild(probe);
     meta.textContent = `${def.title} · ${def.steps.length} of ${def.steps.length}`;
@@ -1388,6 +1400,7 @@
       const replies = [s.done, s.right, s.miss, ...Object.values(s.wrong || {}).map((w) => w.say)];
       for (const line of replies.filter(Boolean)) measure(line, [buttons[0]]);
     }
+    if (lessonNumbers(def)) measure(lessonNumbers(def), [buttons[0]]);
     measure(def.end, buttons.slice(2));
     probe.remove();
     panel.style.minHeight = tallest + "px";
@@ -1397,10 +1410,12 @@
   function showLesson(text, action = "") {
     const { def, index } = lesson;
     const last = index === def.steps.length - 1;
-    $("lesson-meta").textContent = action === "end" ? `${def.title} · Done` : `${def.title} · ${index + 1} of ${def.steps.length}`;
+    const where = { end: "Done", numbers: "By the numbers" }[action] || `${index + 1} of ${def.steps.length}`;
+    $("lesson-meta").textContent = `${def.title} · ${where}`;
     $("lesson-text").textContent = text;
-    $("lesson-next").hidden = action !== "next";
-    $("lesson-next").textContent = last ? "Finish" : "Next";
+    $("lesson-next").hidden = action !== "next" && action !== "numbers";
+    // The last step goes on to the numbers, when the lesson has them; they end with Finish.
+    $("lesson-next").textContent = action === "numbers" || (last && !lessonNumbers()) ? "Finish" : "Next";
     $("lesson-again").hidden = action !== "again";
     const following = nextLesson();
     $("lesson-next-lesson").hidden = action !== "end" || !following;
@@ -1479,6 +1494,7 @@
   }
 
   function startLesson(def) {
+    endWelcome();
     if (lesson) clearTimeout(lesson.timer);
     else {
       stopClock();
@@ -1529,6 +1545,16 @@
     checkStuck(400);
   }
 
+  // How often the lesson's rule won, played both ways by the computer (js/data/odds.js), or "".
+  const lessonNumbers = (def = lesson.def) => Lessons.oddsLine(def, window.Solitaire.odds);
+
+  // Between the last step and the end: the lesson's rule, by the numbers.
+  function showNumbers() {
+    lesson.phase = "numbers";
+    clearHint();
+    showLesson(lessonNumbers(), "numbers");
+  }
+
   function finishLesson() {
     markLessonDone(lesson.def.id);
     lesson.phase = "end";
@@ -1539,19 +1565,68 @@
 
   const nextLesson = () => Lessons.list[Lessons.list.indexOf(lesson.def) + 1] || null;
 
-  function lessonsDone() {
-    const saved = readSaved(LESSONS_KEY);
-    return new Set(saved && Array.isArray(saved.done) ? saved.done.filter((id) => typeof id === "string") : []);
+  // What's kept about lessons: the ones finished, and whether a first visit was offered one.
+  function lessonRecord() {
+    const saved = readSaved(LESSONS_KEY) || {};
+    return {
+      done: new Set(Array.isArray(saved.done) ? saved.done.filter((id) => typeof id === "string") : []),
+      offered: saved.offered === true,
+    };
   }
+
+  function keepLessonRecord(change) {
+    const record = { ...lessonRecord(), ...change };
+    try {
+      localStorage.setItem(LESSONS_KEY, JSON.stringify({ version: 1, done: [...record.done], offered: record.offered }));
+    } catch (error) {
+      // Without storage the record is forgotten; the lessons themselves still work.
+    }
+  }
+
+  const lessonsDone = () => lessonRecord().done;
 
   function markLessonDone(id) {
     const done = lessonsDone();
     done.add(id);
+    keepLessonRecord({ done });
+  }
+
+  // The lesson to suggest for a game: the first one not yet finished, how to play before playing better.
+  const suggestedLesson = () => {
+    const done = lessonsDone();
+    return Lessons.list.find((l) => l.game === game.id && !done.has(l.id)) || null;
+  };
+
+  // A first visit, with nothing yet saved on this device: one quiet offer of a lesson on the line under the
+  // table, in place of the game's name. It goes with the first move or message, and is never made again.
+  function isFirstVisit() {
     try {
-      localStorage.setItem(LESSONS_KEY, JSON.stringify({ version: 1, done: [...done] }));
+      return [APP_KEY, STATS_KEY, LESSONS_KEY, ...Object.values(games).map(saveKey)].every((key) => localStorage.getItem(key) === null);
     } catch (error) {
-      // Without storage the tick is forgotten; the lesson itself still works.
+      return false; // with no storage the offer couldn't be remembered as made, so it isn't made
     }
+  }
+
+  function offerFirstLesson() {
+    const def = suggestedLesson();
+    if (!def) return;
+    keepLessonRecord({ offered: true });
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "link-button";
+    button.id = "welcome-lesson";
+    button.textContent = "Try a one-minute lesson";
+    button.addEventListener("click", () => startLesson(def));
+    $("welcome").replaceChildren("New to solitaire? ", button);
+    $("welcome").hidden = false;
+    $("status-row").classList.add("welcoming");
+  }
+
+  function endWelcome() {
+    if ($("welcome").hidden) return;
+    $("welcome").hidden = true;
+    $("welcome").replaceChildren();
+    $("status-row").classList.remove("welcoming");
   }
 
   // The list in the Lessons dialog: each game's "How to play", then its "Play better".
@@ -1912,6 +1987,7 @@
   $("lesson-next").addEventListener("click", () => {
     if (!lesson) return;
     if (lesson.index + 1 < lesson.def.steps.length) loadStep(lesson.index + 1);
+    else if (lesson.phase !== "numbers" && lessonNumbers()) showNumbers();
     else finishLesson();
   });
   $("lesson-again").addEventListener("click", () => lesson && loadStep(lesson.index, true));
@@ -1935,6 +2011,11 @@
     $("stuck-dialog").close();
     newGame();
   });
+  $("stuck-lesson").addEventListener("click", (event) => {
+    const def = Lessons.list.find((l) => l.id === event.currentTarget.dataset.lesson);
+    $("stuck-dialog").close();
+    if (def) startLesson(def);
+  });
   $("stuck-close").addEventListener("click", () => {
     stuckDismissed = true;
     $("stuck-dialog").close();
@@ -1949,6 +2030,7 @@
   // Start up
   // ---------------------------------------------------------------------------
 
+  const firstVisit = isFirstVisit();
   restoreApp();
   document.documentElement.dataset.game = game.id;
   const restored = restoreGame();
@@ -1958,6 +2040,7 @@
     initialDeal = game.encode(state);
   }
   showTable(restored);
+  if (firstVisit) offerFirstLesson();
 
   window.addEventListener("resize", scheduleLayout);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleLayout);
