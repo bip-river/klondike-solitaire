@@ -184,3 +184,11 @@ test("every card has its own one-letter code", () => {
   assert.equal(codesSeen.size, 52);
   for (const card of deck) assert.deepEqual(Cards.decodeCard(Cards.encodeCard(card), true), { ...card, faceUp: true });
 });
+
+test("a numbered deal is the same on every run, and pinned so saved deal numbers keep meaning the same cards", () => {
+  const deal = (n) => K.encode(K.deal(Cards.seededRandom(n)));
+  assert.equal(deal(1), deal(1));
+  assert.notEqual(deal(1), deal(2));
+  // If this changes, every deal number players have seen or shared now means different cards.
+  assert.equal(names(K.deal(Cards.seededRandom(1)).tableau.map((pile) => pile[pile.length - 1])), "7♦ A♦ A♥ 4♣ 10♠ Q♦ 5♦");
+});

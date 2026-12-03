@@ -61,6 +61,22 @@
     return makeCard(SUITS[Math.floor(n / 13)], (n % 13) + 1, faceUp);
   }
 
+  // A repeatable random source: the same seed always gives the same sequence (Mulberry32). Deal number N
+  // is the deck shuffled with seededRandom(N), on every device and in every version, so a deal can be
+  // shared, replayed, and checked once by the solver ahead of time.
+  function seededRandom(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const numberedDeck = (dealNumber) => shuffledDeck(seededRandom(dealNumber));
+
   Solitaire.cards = {
     SUITS,
     SUIT_NAMES,
@@ -77,6 +93,8 @@
     makeCard,
     isCard,
     shuffledDeck,
+    seededRandom,
+    numberedDeck,
     encodeCard,
     decodeCard,
   };
