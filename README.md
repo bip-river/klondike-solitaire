@@ -82,6 +82,7 @@ The Statistics button (the bar chart at the top) shows a record for Klondike Dra
 - Undo and Restart this deal keep the same game going. Restarting in a different draw mode ends it, not won.
 - Switching to the other game leaves this one saved and still going.
 - A game still in progress isn't in the figures yet, so games played is always games won plus games not won.
+- Deals from Winnable deals only and unchecked deals count together, so with that option on, win rates run higher than they would on random deals.
 
 Statistics can be erased from the same dialog (it asks twice).
 
