@@ -137,6 +137,17 @@ test("hints are ranked for what they do, and a card someone may need waits behin
   assert.equal(idea(choice), "free-for-home");
 });
 
+test("hints keep an empty column empty: a lone card uncovers into a free cell first, as the lesson says", () => {
+  const tableau = ["7♦ 9♠", "", "J♦", "Q♦", "Q♥", "3♠", "4♠", "5♠"];
+  const ranked = (state) => F.candidateMoves(state).filter((m) => m.source.location === "tableau0").map((m) => m.target.type);
+  assert.deepEqual(ranked(position({ tableau })), ["cell", "tableau"], "the 9♠ goes to a free cell before the empty column");
+  const full = F.candidateMoves(position({ cells: ["K♠", "K♥", "K♦", "K♣"], tableau }));
+  assert.equal(full[0].reason.idea, "uncover", "with no free cell, the empty column is the way to uncover the 7♦");
+  // A run can't go to a free cell, so it still uncovers into the empty column ahead of parking cards.
+  const run = F.candidateMoves(position({ tableau: ["7♦ 10♥ 9♠", ...tableau.slice(1)] }));
+  assert.deepEqual([run[0].source.index, run[0].target], [1, { type: "tableau", col: 1 }]);
+});
+
 test("the game is stuck only when the cells are full and nothing fits", () => {
   const tableau = ["A♥ 5♠", "5♣", "7♠", "7♣", "9♠", "9♣", "J♠", "J♣"];
   const full = position({ cells: ["K♠", "K♥", "K♦", "K♣"], tableau });

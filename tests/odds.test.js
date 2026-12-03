@@ -83,4 +83,6 @@ test("the odds line reads as written", () => {
     { t: { count: 10000, with: 4830, without: 4264, how: "seeing only what you'd see" } },
   );
   assert.equal(line, "The computer played 10,000 deals both ways, seeing only what you'd see. Holding cards back won 48 in 100; sending each home at once, 43.");
+  const plain = Lessons.oddsLine({ id: "t", odds: { with: "Using a free cell first", without: "the empty column first" } }, { t: { count: 10000, with: 8462, without: 8178 } });
+  assert.equal(plain, "The computer played 10,000 deals both ways. Using a free cell first won 85 in 100; the empty column first, 82.", "without a how, it says nothing about how");
 });

@@ -211,7 +211,12 @@
     if (!below) return toEmpty ? { priority: 0 } : { priority: 60, reason: { idea: "empty-column" } };
     if (canPlaceOnFoundation(state, below)) return { priority: toEmpty ? 40 : 75, reason: { idea: "free-for-home", card: below, toEmpty } };
     if (follows(below, pile[source.index])) return { priority: 0 }; // splits a sequence between two equivalent cards
-    return { priority: toEmpty ? 25 : 50, reason: { idea: "uncover", card: below, toEmpty } };
+    // Uncovering a card into an empty column. A lone card waits behind a free cell when one is open (the cell
+    // move ranks 10): an empty column doubles how many cards move together, a free cell adds one, as the "Keep
+    // a column empty" lesson teaches. A run can't go to a free cell, so it isn't held back.
+    const lone = source.index === pile.length - 1;
+    if (toEmpty) return { priority: lone && firstFreeCell(state) >= 0 ? 8 : 25, reason: { idea: "uncover", card: below, toEmpty } };
+    return { priority: 50, reason: { idea: "uncover", card: below, toEmpty } };
   }
 
   // How much parking a card in a free cell helps, and why.

@@ -222,10 +222,11 @@
   // won 51 in 100; sending each home at once, 48."
   function oddsLine(lesson, odds) {
     const measured = lesson.odds && odds && odds[lesson.id];
-    if (!measured || !(measured.count > 0) || !measured.how) return "";
+    if (!measured || !(measured.count > 0)) return "";
     const per100 = (wins) => Math.round((100 * wins) / measured.count);
     const deals = measured.count.toLocaleString("en-US");
-    return `The computer played ${deals} deals both ways, ${measured.how}. ${lesson.odds.with} won ${per100(measured.with)} in 100; ${lesson.odds.without}, ${per100(measured.without)}.`;
+    const how = measured.how ? `, ${measured.how}` : "";
+    return `The computer played ${deals} deals both ways${how}. ${lesson.odds.with} won ${per100(measured.with)} in 100; ${lesson.odds.without}, ${per100(measured.without)}.`;
   }
 
   // The lessons themselves are added by js/data/lessons.js.

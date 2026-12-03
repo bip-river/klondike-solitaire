@@ -33,8 +33,8 @@
   const { seededRandom, SUITS, cardColor, encodeCard } = Solitaire.cards;
 
   // Each rule as the game's Hint has it, for when it isn't the one being measured. Hint suggests a borrow once
-  // nothing else helps, and in FreeCell it uncovers a card into an empty column before a free cell.
-  const DEFAULTS = { deepest: true, holdBack: true, borrow: true, cellsFirst: false };
+  // nothing else helps, and in FreeCell it parks a lone card in a free cell before an empty column.
+  const DEFAULTS = { deepest: true, holdBack: true, borrow: true, cellsFirst: true };
 
   // How many positions the FreeCell player looks ahead before each stretch of moves.
   const PLAN = 1000;
@@ -264,14 +264,16 @@
     return false;
   }
 
-  // The measurements: for each lesson with a rule to measure, its game, the rule played both ways, and how the
-  // player plays, in the lesson's words. FreeCell's planner is slow, so the tests replay fewer of its deals.
+  // The measurements: for each lesson with a rule to measure, its game, the rule played both ways, and, where
+  // it helps, how the player plays in the lesson's words. FreeCell's says nothing: "planning ahead" would
+  // undersell a player that mostly works a deal out before moving. Its planner is slow, so the tests replay
+  // fewer of its deals.
   const sees = "seeing only what you'd see";
   const experiments = {
     "klondike-deepest": { game: "klondike", rule: "deepest", how: sees },
     "klondike-hold-back": { game: "klondike", rule: "holdBack", how: sees },
     "klondike-borrow": { game: "klondike", rule: "borrow", how: sees },
-    "freecell-empty-column": { game: "freecell", rule: "cellsFirst", how: "planning ahead", sample: 20 },
+    "freecell-empty-column": { game: "freecell", rule: "cellsFirst", sample: 20 },
   };
 
   // Plays deals first … first + count − 1 with the experiment's rule on and off: { with, without } wins.

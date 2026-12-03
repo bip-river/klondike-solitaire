@@ -70,7 +70,7 @@ A step either walks you through a move or asks you to find one:
 - **Walkthrough:** the move glows, and nothing else is allowed until you make it.
 - **Puzzle:** any move is allowed. If you're stuck, Show me (in Hint's place in the bar, even with Hint turned off) lights the answer. The answer is met with why it works. A tempting wrong move plays out, and the cards it left stuck are outlined. For example, in "Hold a card back", sending the 5♥ home leaves the 4♠ with nowhere to go, over three hidden cards. Then Try again.
 
-The Play better lessons end **by the numbers**: how often their rule won when the computer played the same 10,000 deals with it and without it. In Klondike it sees only what you'd see; in FreeCell, where every card shows, it plans ahead. For example: "Using a free cell first won 85 in 100; the empty column first, 82." The numbers come from `tools/odds/run.js` (see `tools/odds/README.md`).
+The Play better lessons end **by the numbers**: how often their rule won when the computer played the same 10,000 deals with it and without it. In Klondike it sees only what you'd see; in FreeCell, where every card shows, it plans ahead. For example: "The computer played 10,000 deals both ways. Using a free cell first won 85 in 100; the empty column first, 82." The numbers come from `tools/odds/run.js` (see `tools/odds/README.md`).
 
 A lesson never counts in Statistics, never saves over your game, and has no clock. The list ticks the lessons you've finished.
 

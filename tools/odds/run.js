@@ -54,8 +54,9 @@ function write(entries) {
 
   What each lesson's rule is worth: numbered deals first … first + count − 1, Draw One for Klondike, played
   by js/solvers/sight-player.js (which sees only what a person sees, and plans in FreeCell) with the rule and
-  without it, and how many of them it won each way. "how" is how that player plays, in the words the lesson
-  quotes. "sample" is the same for the first few deals alone, which tests/odds.test.js plays again.
+  without it, and how many of them it won each way. "how", where given, is how that player plays, in the
+  words the lesson quotes. "sample" is the same for the first few deals alone, which tests/odds.test.js plays
+  again.
   Regenerate if the rules, the hint ranking or the player change.
 */
 (function (Solitaire) {

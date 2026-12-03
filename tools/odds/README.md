@@ -67,9 +67,13 @@ At every depth the rule won more. Counting an empty column as worth more than a 
 
 The direction held everywhere, but the size varies: on the first 500 deals the rule was worth about 6 in 100, and over all 10,000 about 3. The 10,000 are what the lesson quotes.
 
+## FreeCell's Hint and the lesson
+
+Hint used to uncover a card into an empty column before a free cell, the opposite of the lesson. Now a lone card goes to a free cell first when one is open; a run, which can't go to a free cell, still uses the empty column. A player that always makes Hint's first move (the first player above) won 1,211 of 10,000 deals with the new Hint and 1,147 with the old: 266 deals were won only with the new one, 202 only with the old. The broader switch that first player was measured with also held back runs and parked cards, and won fewer (1,085).
+
 ## Honest numbers
 
-- The numbers describe this player, not people. The line says how the computer played: "seeing only what you'd see" in Klondike; "planning ahead" in FreeCell, where every card shows. It rounds to "in 100".
+- The numbers describe this player, not people. In Klondike the line says the computer played "seeing only what you'd see". In FreeCell, where every card shows, it says nothing about how: "planning ahead" would undersell a player that mostly works a deal out before moving. It rounds to "in 100".
 - The FreeCell planner is slow on deals it loses (it searches until every line leads back), so the tests replay only its first 20 deals, which takes about 9 seconds.
 - `tests/odds.test.js` plays the sample again and checks it gives the recorded counts, so the file can't drift from the player or the rules without a failing test. It also checks:
   - each switch changes the player's move as its lesson says;
