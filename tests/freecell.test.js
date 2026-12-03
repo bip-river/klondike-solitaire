@@ -167,5 +167,4 @@ test("a save round-trips, and damaged ones are refused", () => {
   assert.ok(F.read(withAce(Cards.SUITS.indexOf("♥"))), "the ace of hearts starts the hearts foundation");
   assert.equal(F.read(withAce(Cards.SUITS.indexOf("♠"))), null, "but not the spades one");
   assert.equal(F.read("|||||||||||||"), null, "a Klondike-shaped save");
-  assert.equal(F.score(0, { type: "foundation", revealed: [] }), 0, "FreeCell is not scored");
 });

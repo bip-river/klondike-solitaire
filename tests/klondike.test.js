@@ -40,13 +40,12 @@ test("a built sequence moves together, but a broken one cannot be picked up", ()
   assert.ok(!K.validSource(broken, src("tableau0", 1)), "Q♥ J♥ is not alternating");
 });
 
-test("moving cards off a column turns over the card underneath and scores 5", () => {
+test("moving cards off a column turns over the card underneath", () => {
   const state = position({ tableau: [[1, "4♣ 8♥"], "9♠"] });
   const result = K.moveToColumn(state, top(state, 0), 1);
   assert.deepEqual(result.revealed, ["♣4"]);
   assert.ok(state.tableau[0][0].faceUp);
   assert.equal(names(state.tableau[1]), "9♠ 8♥");
-  assert.equal(K.score(100, result), 105);
 });
 
 test("foundations build up by suit from the ace", () => {
@@ -57,16 +56,13 @@ test("foundations build up by suit from the ace", () => {
   const result = K.moveToFoundation(state, src("waste", 1));
   assert.equal(result.rank, 1);
   assert.equal(names(state.foundations[K.foundationIndex({ suit: "♥" })]), "A♥");
-  assert.equal(K.score(0, result), 10);
 });
 
-test("bringing a card back down from a foundation costs 15, never going below zero", () => {
+test("a card can come back down from a foundation", () => {
   const state = position({ foundations: { "♥": 7 }, tableau: ["8♣"] });
   const result = K.moveToColumn(state, src("foundation1", 6), 0);
   assert.ok(result.fromFoundation);
   assert.equal(names(state.tableau[0]), "8♣ 7♥");
-  assert.equal(K.score(40, result), 25);
-  assert.equal(K.score(10, result), 0);
 });
 
 test("Draw One and Draw Three deal from the stock, and recycling keeps the order", () => {

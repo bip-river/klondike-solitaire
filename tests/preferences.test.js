@@ -14,7 +14,7 @@ test("saved preferences are checked before use", () => {
 });
 
 test("good preferences are kept as they are", () => {
-  const chosen = { textSize: "large", highContrast: true, animationSpeed: 1.5, soundEnabled: false, soundVolume: 0, tapMode: "select", coach: false };
+  const chosen = { textSize: "large", highContrast: true, animationSpeed: 1.5, soundEnabled: false, soundVolume: 0, tapMode: "select", hints: false, coach: false, autoFinish: false };
   assert.deepEqual(Preferences.sanitize(chosen), chosen);
 });
 
@@ -22,6 +22,14 @@ test("the Coach is on unless it was turned off", () => {
   assert.equal(Preferences.sanitize(null).coach, true);
   assert.equal(Preferences.sanitize({ coach: "no" }).coach, true, "only a deliberate false turns it off");
   assert.equal(Preferences.sanitize({ coach: false }).coach, false);
+});
+
+test("hint and automatic-move choices kept with each game before become preferences", () => {
+  assert.deepEqual([Preferences.sanitize(null).hints, Preferences.sanitize(null).autoFinish], [true, true]);
+  const moved = Preferences.sanitize({ textSize: "large" }, undefined, { hints: false, autoFinish: false });
+  assert.deepEqual([moved.hints, moved.autoFinish], [false, false], "taken from the game's save the first time");
+  const chosen = Preferences.sanitize({ hints: true, autoFinish: true }, undefined, { hints: false, autoFinish: false });
+  assert.deepEqual([chosen.hints, chosen.autoFinish], [true, true], "a choice made in Settings wins");
 });
 
 test("players who turned off the old automatic foundation moves keep deliberate tapping", () => {

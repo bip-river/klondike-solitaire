@@ -1,6 +1,6 @@
 /*
   The card table: sizes the cards to the screen, draws the piles, animates them, turns taps, drags and keys
-  into moves, keeps the clock and score, and saves the game on this device.
+  into moves, keeps time and moves (shown only when a game is won), and saves the game on this device.
 
   It holds no rules of its own. Every rule question (may this card go there? what does a tap do? is the
   game stuck?) goes to the current game's module in js/games. The game also describes its table: whether
@@ -13,9 +13,9 @@
 (() => {
   "use strict";
 
-  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, unlock: Unlock, games } = window.Solitaire;
+  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, unlock: Unlock, coach: Coach, games } = window.Solitaire;
   let game = games.klondike;
-  const { SUITS, SUIT_NAMES, RED, RANKS, TEXT_STYLE, topOf, cardColor, suitText, cardName, capitalize } = Cards;
+  const { SUITS, SUIT_NAMES, RED, RANKS, topOf, cardColor, suitText, cardName, capitalize } = Cards;
 
   const APP_KEY = "heritage-solitaire-v1";
   const saveKey = (g) => `heritage-${g.id}-save-v1`;
@@ -36,22 +36,18 @@
   // ---------------------------------------------------------------------------
 
   let state;
-  let history = []; // snapshots taken before each move: { state: encoded string, moves, score }
+  let history = []; // snapshots taken before each move: { state: encoded string, moves, move: the move made from there (js/core/coach.js) }
   let initialDeal = ""; // encoded opening deal, used by "Restart this deal"
   let dealNumber = null; // the deal's number (js/core/deal-numbers.js); null for games saved before numbering
   let winnableOnly = true; // deal from the checked-winnable list, where the game has one
   let tally = { bucket: null, finished: false }; // the statistics record this game counts towards, once a move is made, and whether it has been entered
   let lastBests = null; // personal bests set by the win just played, for the win dialog
   let moves = 0;
-  let score = 0;
-  let seconds = 0;
+  let seconds = 0; // counted while the game is played on screen, shown when it is won
   let clock = null;
   let selected = null; // { location, index }: the chosen card and everything on top of it
   let hintTimer = null;
   let drawMode = 1;
-  let hintsEnabled = true;
-  let autoFinish = true;
-  let paused = false;
   let preferences = Preferences.defaults();
   let drag = null;
   let suppressClick = false;
@@ -63,16 +59,17 @@
   let dealTimer = null; // FreeCell's first safe moves wait for the deal to land
   let stuckTimer = null;
   let stuckShownFor = ""; // the board the "no moves left" notice was last shown for
-  let stuckDismissed = false; // "Keep looking" silences the dialog until an undo or a new deal
+  let stuckDismissed = false; // "Close" silences the dialog until an undo or a new deal
+  let turningPoint = null; // with the Coach: the latest clearly better move passed up, when no moves are left
 
   const playSound = Sound.create(() => preferences);
   const coachOn = () => Unlock.has("coach") && preferences.coach; // the Coach: part of the full version
 
-  // Rule questions about the current table. Nothing moves while the game is paused.
+  // Rule questions about the current table.
   const getPile = (location) => game.getPile(state, location);
   const getRun = (source) => game.getRun(state, source);
   const validSource = (source) => game.validSource(state, source);
-  const canMoveTo = (source, col) => !paused && game.canMoveToColumn(state, source, col);
+  const canMoveTo = (source, col) => game.canMoveToColumn(state, source, col);
   const canPlaceOnFoundation = (card) => game.canPlaceOnFoundation(state, card);
   const isWon = () => game.isWon(state);
   const sameSource = (a, b) => !!a && !!b && a.location === b.location && a.index === b.index;
@@ -81,11 +78,13 @@
   // Saving and restoring
   // ---------------------------------------------------------------------------
 
+  // A snapshot as saved: [state, moves, move]. Older saves have a score in place of the move (no longer kept),
+  // or an object.
   function readHistoryEntry(entry) {
-    const [raw, entryMoves, entryScore] = Array.isArray(entry) ? entry : [entry && entry.state, entry && entry.moves, entry && entry.score];
+    const [raw, entryMoves, move] = Array.isArray(entry) ? entry : [entry && entry.state, entry && entry.moves];
     const snapshotState = game.read(raw);
-    if (!snapshotState || !isCount(entryMoves) || !Number.isFinite(Number(entryScore))) return null;
-    return { state: game.encode(snapshotState), moves: Number(entryMoves), score: Number(entryScore) };
+    if (!snapshotState || !isCount(entryMoves)) return null;
+    return { state: game.encode(snapshotState), moves: Number(entryMoves), move: typeof move === "string" ? move : "" };
   }
 
   function saveGame() {
@@ -97,17 +96,13 @@
           version: SAVE_VERSION,
           state: game.encode(state),
           initialDeal,
-          history: history.map((entry) => [entry.state, entry.moves, entry.score]),
+          history: history.map((entry) => [entry.state, entry.moves, entry.move]),
           moves,
-          score,
           seconds,
           ...(game.drawModes ? { drawMode } : {}),
-          hintsEnabled,
-          autoFinish,
           winnableOnly,
           dealNumber,
           tally,
-          paused,
         }),
       );
       localStorage.setItem(APP_KEY, JSON.stringify({ version: 1, game: game.id, preferences }));
@@ -129,16 +124,14 @@
     }
   }
 
-  // Preferences and the game last played. Before the collection, preferences lived in Klondike's save.
+  // Preferences and the game last played. Before the collection, preferences lived in Klondike's save; before
+  // the hint and finishing choices were preferences, they were kept with each game.
   function restoreApp() {
     const app = readSaved(APP_KEY);
-    if (app && app.preferences) {
-      preferences = Preferences.sanitize(app.preferences);
-    } else {
-      const legacy = readSaved(saveKey(games.klondike));
-      if (legacy) preferences = Preferences.sanitize(legacy.preferences, legacy.autoFoundation);
-    }
     if (app && Object.prototype.hasOwnProperty.call(games, app.game)) game = games[app.game];
+    const legacy = readSaved(saveKey(app && app.preferences ? game : games.klondike)) || {};
+    const raw = app && app.preferences ? app.preferences : legacy.preferences;
+    preferences = Preferences.sanitize(raw, legacy.autoFoundation, { hints: legacy.hintsEnabled, autoFinish: legacy.autoFinish });
   }
 
   // The current game's game in progress, if there is a sound one.
@@ -153,28 +146,26 @@
     // Earlier versions kept every snapshot, so the oldest one is the opening deal.
     initialDeal = deal ? game.encode(deal) : history.length ? history[0].state : game.encode(state);
     moves = isCount(saved.moves) ? Number(saved.moves) : 0;
-    score = Number.isFinite(Number(saved.score)) ? Number(saved.score) : 0;
     seconds = isCount(saved.seconds) ? Math.floor(Number(saved.seconds)) : 0;
     drawMode = game.drawModes && saved.drawMode === 3 ? 3 : 1;
-    hintsEnabled = saved.hintsEnabled !== false;
-    autoFinish = saved.autoFinish !== false;
     winnableOnly = saved.winnableOnly !== false;
     dealNumber = DealNumbers.isDealNumber(saved.dealNumber) ? saved.dealNumber : null;
     tally = readTally(saved);
-    paused = saved.paused === true;
     return true;
   }
 
-  function snapshot() {
-    history.push({ state: game.encode(state), moves, score });
+  // `move` is the move about to be made, as js/core/coach.js writes it, for the Coach to look back on.
+  function snapshot(move) {
+    history.push({ state: game.encode(state), moves, move });
   }
 
   // ---------------------------------------------------------------------------
   // Clock and status
   // ---------------------------------------------------------------------------
 
-  // The message under the table. `spoken` goes before it for screen readers only, when the table itself shows
-  // what the words refer to (the Coach's hints).
+  // The line under the table stays quiet, showing only the game and deal, until something needs saying: why a
+  // move was refused, a hint, a choice to make. `spoken` goes before the message for screen readers only, when
+  // the table itself shows what the words refer to (the Coach's hints).
   function setStatus(message, spoken = "") {
     const el = $("status");
     el.textContent = message;
@@ -184,18 +175,26 @@
       before.textContent = spoken;
       el.prepend(before);
     }
+    $("status-row").classList.toggle("speaking", !!message);
   }
 
+  // What just happened, for screen readers; the line itself goes back to quiet.
+  const announce = (message) => setStatus("", message);
+
+  // "4:05", or "1:02:05" past an hour.
   function formatTime(total = seconds) {
-    return String(Math.floor(total / 60)).padStart(2, "0") + ":" + String(total % 60).padStart(2, "0");
+    const pad = (n) => String(n).padStart(2, "0");
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor(total / 60) % 60;
+    return hours ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${minutes}:${pad(total % 60)}`;
   }
 
-  // The clock starts with the first move and stops while paused, hidden in the background, or won.
+  // Time counts from the first move while the game is on screen, and stops when it is won. It isn't shown
+  // during play; the win message and Statistics use it.
   function startClock() {
-    if (clock || paused || document.hidden || moves === 0 || isWon()) return;
+    if (clock || document.hidden || moves === 0 || isWon()) return;
     clock = setInterval(() => {
       seconds++;
-      $("timer").textContent = formatTime();
     }, 1000);
   }
 
@@ -204,36 +203,23 @@
     clock = null;
   }
 
-  function updateStats() {
-    $("moves").textContent = moves;
-    $("score").textContent = score;
-    $("score").parentElement.hidden = !game.scored;
-    const stat = game.describe.stat(state, drawMode);
-    $("mode-stat").previousElementSibling.textContent = stat.label;
-    $("mode-stat").textContent = stat.value;
-    $("timer").textContent = formatTime();
-    $("undo").disabled = !history.length || paused;
-    $("hint").disabled = !hintsEnabled || paused;
-    const pause = $("pause");
-    pause.querySelector(".btn-icon").textContent = paused ? "▶" + TEXT_STYLE : "Ⅱ";
-    pause.querySelector(".btn-label").textContent = paused ? "Resume" : "Pause";
-    pause.setAttribute("aria-pressed", String(paused));
+  // The controls, and the one figure that helps during play: how many cards FreeCell can move at once.
+  function updateControls() {
+    $("undo").disabled = !history.length;
+    $("hint").hidden = !preferences.hints;
+    const note = game.describe.tableNote(state);
+    $("can-move").hidden = !note;
+    $("can-move").textContent = note;
   }
 
-  function updateModeLabels() {
-    const mode = game.describe.mode(drawMode);
-    document.querySelectorAll(".mode-label").forEach((el) => {
-      el.textContent = mode.name.toUpperCase();
-    });
-    document.querySelectorAll(".game-label").forEach((el) => {
-      el.textContent = game.name.toUpperCase();
-    });
-    document.querySelectorAll(".deal-label").forEach((el) => {
-      el.textContent = dealNumber ? " · DEAL " + DealNumbers.format(dealNumber) : "";
-    });
+  // "Klondike · Draw One · Deal 5,171", shown on the quiet line under the table.
+  function updateTableLabel() {
+    const parts = [game.name];
+    if (game.drawModes) parts.push(game.describe.mode(drawMode).name);
+    if (dealNumber) parts.push("Deal " + DealNumbers.format(dealNumber));
+    $("table-label").textContent = parts.join(" · ");
     document.title = `${game.name} Solitaire`;
     document.querySelector(".game-panel").setAttribute("aria-label", `${game.name} Solitaire game`);
-    $("mode-stat").textContent = game.describe.stat(state, drawMode).value;
   }
 
   // ---------------------------------------------------------------------------
@@ -477,12 +463,11 @@
     renderCells();
     renderFoundations();
     renderTableau();
-    board.classList.toggle("is-paused", paused);
     if (selected) {
       if (validSource(selected)) showSelection();
       else selected = null;
     }
-    updateStats();
+    updateControls();
     restoreFocus(focus);
     // The cards just turned over are only news for this render; with no animation to flip them,
     // forget them now so later moves don't replay the flip sound.
@@ -589,7 +574,7 @@
   const foundationSlot = (card) => board.querySelector(`.foundation[data-foundation="${game.foundationIndex(card)}"]`);
   const cellSlot = (i) => board.querySelector(`.cell[data-cell="${i}"]`);
   const cellIndexes = () => (game.table.cells ? state.cells.map((_, i) => i) : []);
-  const canMoveToCell = (source, i) => !paused && game.canMoveToCell(state, source, i);
+  const canMoveToCell = (source, i) => game.canMoveToCell(state, source, i);
 
   function clearSelection() {
     selected = null;
@@ -628,7 +613,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Moves: the game module changes the cards; the table counts, scores, animates and sounds them
+  // Moves: the game module changes the cards; the table counts, animates and sounds them
   // ---------------------------------------------------------------------------
 
   function record(result, counted = true) {
@@ -637,7 +622,6 @@
       countThisGame();
     }
     result.revealed.forEach((id) => revealed.add(id));
-    score = game.score(score, result);
   }
 
   function finishMove(sound, message, rank) {
@@ -647,7 +631,7 @@
     render();
     playSound(sound, { rank });
     if (flipped) playSound("flip", { delay: 0.12 });
-    setStatus(message);
+    announce(message);
     startClock();
     checkWin();
     autoCompleteIfReady();
@@ -656,7 +640,7 @@
 
   function moveToColumn(source, col) {
     if (!canMoveTo(source, col)) return false;
-    snapshot();
+    snapshot(Coach.encodeMove(source, { type: "tableau", col }));
     const result = game.moveToColumn(state, source, col);
     record(result);
     finishMove("move", game.describe.moved(result));
@@ -664,8 +648,8 @@
   }
 
   function moveToFoundation(source) {
-    if (paused || !game.canMoveToFoundation(state, source)) return false;
-    snapshot();
+    if (!game.canMoveToFoundation(state, source)) return false;
+    snapshot(Coach.encodeMove(source, { type: "foundation" }));
     const result = game.moveToFoundation(state, source);
     record(result);
     finishMove("foundation", "Card moved to its foundation.", result.rank);
@@ -674,7 +658,7 @@
 
   function moveToCell(source, i) {
     if (!canMoveToCell(source, i)) return false;
-    snapshot();
+    snapshot(Coach.encodeMove(source, { type: "cell" }));
     const result = game.moveToCell(state, source, i);
     record(result);
     finishMove("move", game.describe.moved(result));
@@ -700,11 +684,10 @@
   }
 
   function drawStock() {
-    if (paused) return;
     clearHint();
     clearSelection();
     if (!game.canDraw(state)) return;
-    snapshot();
+    snapshot("draw");
     const result = game.draw(state, drawMode);
     record(result);
     if (result.type === "draw") {
@@ -714,43 +697,44 @@
       render();
       playSound("shuffle");
     }
-    setStatus(game.describe.drawn(result));
+    announce(game.describe.drawn(result));
     startClock();
     checkStuck();
   }
 
   function turnOverColumnTop(col) {
     if (!game.canTurnOver(state, col)) return;
-    snapshot();
+    snapshot("turn");
     record(game.turnOver(state, col));
     render();
     playSound("flip");
-    setStatus("A hidden card has been turned over.");
+    announce("A hidden card has been turned over.");
     startClock();
     autoCompleteIfReady();
     checkStuck();
   }
 
+  // Undo. With the Coach, undoing a move that passed up a clearly better one says what it cost and lights the
+  // better move: the mistake was allowed, and the lesson comes when the player goes back over it.
   function undo() {
-    if (!history.length || paused) return;
+    if (!history.length) return;
     const previous = history.pop();
     state = game.decode(previous.state);
     moves = previous.moves;
-    score = previous.score;
     clearSelection();
     clearHint();
     render();
     playSound("undo");
     stuckDismissed = false;
-    setStatus("Last move undone.");
+    const lesson = coachOn() && Coach.lesson(game, state, previous.move);
+    if (lesson) teach(lesson, "Move undone. ");
+    else announce("Last move undone.");
     startClock();
   }
 
   function showWinDialog() {
-    const deal = dealNumber ? ` deal ${DealNumbers.format(dealNumber)}` : "";
-    $("win-summary").textContent = game.scored
-      ? `Completed${deal} in ${formatTime()} with ${moves} moves and a score of ${score}.`
-      : `Completed${deal} in ${formatTime()} with ${moves} moves.`;
+    const deal = dealNumber ? `Deal ${DealNumbers.format(dealNumber)}, won` : "Won";
+    $("win-summary").textContent = `${deal} in ${formatTime()} with ${moves} moves.`;
     const standing = winRecordText();
     $("win-record").textContent = standing;
     $("win-record").hidden = !standing;
@@ -775,11 +759,11 @@
   // in FreeCell cards no other card could still need. Games that group these with the move that caused
   // them undo them together with it.
   function autoCompleteIfReady({ quiet = false } = {}) {
-    if (!autoFinish || autoCompleting || paused || !game.canAutoFinish(state)) return;
+    if (!preferences.autoFinish || autoCompleting || !game.canAutoFinish(state)) return;
     autoCompleting = true;
     const ranks = [];
     for (const source of game.autoFinishSources(state)) {
-      if (!game.groupAutoMoves) snapshot();
+      if (!game.groupAutoMoves) snapshot("auto");
       const result = game.moveToFoundation(state, source);
       record(result, !game.groupAutoMoves);
       ranks.push(result.rank);
@@ -788,7 +772,7 @@
     if (ranks.length) {
       render();
       ranks.slice(0, 24).forEach((rank, i) => playSound("foundation", { rank, delay: i * 0.07 }));
-      if (!quiet) setStatus(game.describe.autoFinished);
+      if (!quiet) announce(game.describe.autoFinished);
       checkWin();
     }
   }
@@ -802,13 +786,20 @@
     clearTimeout(stuckTimer);
     stuckTimer = setTimeout(() => {
       stuckTimer = null;
-      if (paused || !game.isStuck(state, drawMode)) return;
+      if (!game.isStuck(state, drawMode)) return;
       const key = game.encode(state);
       setStatus("No moves left. Undo, restart this deal, or start a new game.");
       if (stuckDismissed || key === stuckShownFor || document.querySelector("dialog[open]")) return;
       stuckShownFor = key;
       $("stuck-summary").textContent = game.describe.stuckSummary;
+      // With the Coach, offer to go back to where the game turned: the latest point where a clearly better
+      // move was passed up. Undo stays in the bar below.
+      turningPoint = coachOn() ? Coach.turningPoint(game, history.map((entry) => ({ state: game.decode(entry.state), move: entry.move }))) : null;
+      $("stuck-turn").hidden = !turningPoint;
+      $("stuck-undo").hidden = !!turningPoint;
       $("stuck-undo").disabled = !history.length;
+      $("stuck-coach").hidden = !coachOn() || !!turningPoint;
+      $("stuck-coach").textContent = game.describe.noTurningPoint;
       playSound("stuck");
       $("stuck-dialog").showModal();
     }, delay * Math.max(0.5, preferences.animationSpeed || 0.5));
@@ -820,33 +811,51 @@
     document.querySelectorAll(".hinted").forEach((el) => el.classList.remove("hinted"));
   }
 
+  // Light up a move on the table: the card that moves and where it goes.
+  function glow(move) {
+    const card = getRun(move.source)[0];
+    const targetEl =
+      move.target.type === "foundation" ? foundationSlot(card) : move.target.type === "cell" ? cellSlot(move.target.index) : columnTargetElement(move.target.col);
+    [runElements(move.source)[0], targetEl].forEach((el) => el && el.classList.add("hinted"));
+  }
+
+  // "Move the 9 of clubs onto the 10 of hearts"
+  function moveName(move) {
+    const card = getRun(move.source)[0];
+    const destination = move.target.type === "tableau" ? state.tableau[move.target.col] : null;
+    const where =
+      move.target.type === "cell"
+        ? "to a free cell"
+        : !destination
+          ? "to its foundation"
+          : !destination.length
+            ? "into the empty column"
+            : `onto the ${cardName(topOf(destination))}`;
+    return `Move the ${cardName(card)} ${where}`;
+  }
+
+  // A Coach lesson: the better move lights up, and stays lit until the next thing the player does, since the
+  // words refer to it; screen readers hear the move itself as well.
+  function teach(lesson, before = "") {
+    glow(lesson.better);
+    setStatus(lesson.text, `${before}${moveName(lesson.better)} instead. `);
+  }
+
   function hint() {
-    if (!hintsEnabled || paused) return;
+    if (!preferences.hints) return;
     clearHint();
     clearSelection();
     const [best] = game.candidateMoves(state);
     if (best) {
-      const card = getRun(best.source)[0];
-      const destination = best.target.type === "tableau" ? state.tableau[best.target.col] : null;
-      const targetEl =
-        best.target.type === "foundation" ? foundationSlot(card) : best.target.type === "cell" ? cellSlot(best.target.index) : columnTargetElement(best.target.col);
-      [runElements(best.source)[0], targetEl].forEach((el) => el && el.classList.add("hinted"));
-      const where =
-        best.target.type === "cell"
-          ? "to a free cell"
-          : !destination
-            ? "to its foundation"
-            : !destination.length
-              ? "into the empty column"
-              : `onto the ${cardName(topOf(destination))}`;
+      glow(best);
       // With the Coach, the words say why the move helps and the glow shows which move it is, so the glow stays
       // until the next thing the player does. (Naming the move as well doesn't fit the status line on a phone.)
       const why = coachOn() ? game.describe.why(state, best) : "";
       if (why) {
-        setStatus(why[0].toUpperCase() + why.slice(1), `Move the ${cardName(card)} ${where}: `);
+        setStatus(why[0].toUpperCase() + why.slice(1), `${moveName(best)}: `);
         return;
       }
-      setStatus(`Try moving the ${cardName(card)} ${where}.`);
+      setStatus(`Try ${moveName(best).replace(/^Move/, "moving")}.`);
     } else if (game.stockCouldHelp(state, drawMode)) {
       $("stock").classList.add("hinted");
       setStatus((coachOn() && game.describe.stockWhy(state)) || game.describe.stockHint(state));
@@ -885,7 +894,7 @@
       if (location.startsWith("tableau") && moveToColumn(selected, Number(location.slice(7)))) return;
       if (preferences.tapMode === "auto") {
         clearSelection();
-        setStatus("Selection cleared.");
+        announce("Selection cleared.");
         return;
       }
     }
@@ -908,7 +917,7 @@
     if (selected) {
       if (selected.location === "foundation" + i) {
         clearSelection();
-        setStatus("Selection cleared.");
+        announce("Selection cleared.");
       } else if (!moveToFoundation(selected)) {
         rejectMove(selected, game.describe.foundationRejection(state, selected));
       }
@@ -937,7 +946,7 @@
     if (selected) {
       if (selected.location === "cell" + i) {
         clearSelection();
-        setStatus("Selection cleared.");
+        announce("Selection cleared.");
       } else if (!moveToCell(selected, i)) {
         rejectMove(selected, game.describe.cellRejection(state, selected, i));
       }
@@ -953,7 +962,7 @@
       if (moveToColumn(selected, col)) return;
       if (selected.location === "tableau" + col) {
         clearSelection();
-        setStatus("Selection cleared.");
+        announce("Selection cleared.");
         return;
       }
       rejectMove(selected, game.describe.columnRejection(state, selected, col));
@@ -963,10 +972,6 @@
   }
 
   function activate(target) {
-    if (paused) {
-      togglePause();
-      return;
-    }
     const cardEl = target.closest(".card");
     if (cardEl && cardEl.dataset.location && !cardEl.classList.contains("inert")) {
       onCardTap(cardEl.dataset.location, Number(cardEl.dataset.index));
@@ -994,7 +999,7 @@
     if (selected) {
       // Tapping the empty table cancels a selection.
       clearSelection();
-      setStatus("Selection cleared.");
+      announce("Selection cleared.");
     }
   }
 
@@ -1009,7 +1014,7 @@
   board.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && selected) {
       clearSelection();
-      setStatus("Selection cleared.");
+      announce("Selection cleared.");
       return;
     }
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -1023,7 +1028,7 @@
   // ---------------------------------------------------------------------------
 
   board.addEventListener("pointerdown", (event) => {
-    if (paused || drag || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (drag || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
     const cardEl = event.target.closest(".card[data-card]");
     if (!cardEl || cardEl.classList.contains("inert")) return;
     const source = { location: cardEl.dataset.location, index: Number(cardEl.dataset.index) };
@@ -1170,7 +1175,7 @@
   function enterWin() {
     if (!unfinished(tally)) return null;
     tally.finished = true;
-    const result = Stats.won(readStats(), tally.bucket, { seconds, moves, score: game.scored ? score : null });
+    const result = Stats.won(readStats(), tally.bucket, { seconds, moves });
     writeStats(result.stats);
     saveGame();
     return result.bests;
@@ -1190,7 +1195,7 @@
     return mode ? `${g.name} ${g.describe.mode(Number(mode)).name}` : g.name;
   }
 
-  const BEST_NAMES = { fastest: "fastest win", fewestMoves: "fewest moves", bestScore: "highest score", bestStreak: "longest winning streak" };
+  const BEST_NAMES = { fastest: "fastest win", fewestMoves: "fewest moves", bestStreak: "longest winning streak" };
   const listOf = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 
   // The line under a win: how this game and mode are going, and any personal bests just set.
@@ -1232,7 +1237,6 @@
         ["Fastest win", record.fastest === null ? "–" : formatTime(record.fastest)],
         ["Fewest moves", none(record.fewestMoves)],
       ];
-      if (games[id.split("-draw")[0]].scored) figures.push(["Best score", none(record.bestScore)]);
       const list = document.createElement("dl");
       list.className = "stats-grid";
       for (const [label, value] of figures) {
@@ -1262,25 +1266,23 @@
 
   function startGame(deal, message) {
     stopClock();
-    paused = false;
     lastBests = null;
     state = deal;
     history = [];
     moves = 0;
-    score = 0;
     seconds = 0;
     clearSelection();
     clearHint();
-    updateModeLabels();
+    updateTableLabel();
     clearTimeout(winTimer);
     winTimer = null;
     clearTimeout(dealTimer);
     render({ animate: false });
     const dealing = animateDeal();
-    setStatus(message);
+    announce(message);
     stuckShownFor = "";
     stuckDismissed = false;
-    // The deal's own safe moves keep the deal's message (and its number) on the status line.
+    // The deal's own safe moves keep the deal's message for screen readers.
     if (game.groupAutoMoves) dealTimer = setTimeout(() => autoCompleteIfReady({ quiet: true }), dealing);
     checkStuck(1800);
   }
@@ -1331,17 +1333,15 @@
 
   // Lay out and show the current game as it stands, after starting up or switching to a saved game.
   function showTable(restored) {
-    updateModeLabels();
+    updateTableLabel();
     computeLayout();
     render({ animate: false });
     if (isWon()) {
-      setStatus("This game is complete. Deal again whenever you like.");
+      announce("This game is complete. Deal again whenever you like.");
       showWinDialog();
-    } else if (paused) {
-      setStatus("Saved game restored in a paused state. Tap Resume to continue.");
     } else {
       startClock();
-      if (restored) setStatus("Your saved game has been restored.");
+      announce(restored ? `Your saved ${game.name} game has been restored.` : game.describe.newGame(drawMode, dealInfo()));
       checkStuck(400);
     }
   }
@@ -1376,21 +1376,6 @@
     return position && !candidate.isWon(position) ? position : null;
   }
 
-  function togglePause() {
-    if (isWon()) return;
-    paused = !paused;
-    if (paused) {
-      stopClock();
-      clearSelection();
-      clearHint();
-      setStatus("Game paused. Tap Resume, or tap the table, to carry on.");
-    } else {
-      startClock();
-      setStatus("Game resumed.");
-    }
-    render({ animate: false });
-  }
-
   function applyPreferences() {
     document.body.classList.toggle("large-text", preferences.textSize === "large");
     document.body.classList.toggle("high-contrast", preferences.highContrast);
@@ -1399,8 +1384,6 @@
 
   function readGameOptions() {
     drawMode = game.drawModes && Number($("draw-mode").value) === 3 ? 3 : 1;
-    hintsEnabled = $("hints-enabled").checked;
-    autoFinish = $("auto-finish").checked;
     winnableOnly = $("winnable-only").checked;
   }
 
@@ -1425,7 +1408,6 @@
         : unfinished(readTally(readSaved(saveKey(chosen)))) && savedGameFor(chosen) && `your saved ${chosen.name} game`;
     $("deal-ends-game").hidden = !ending;
     $("deal-ends-game").textContent = ending ? `Dealing new cards ends ${ending}, and it counts as not won.` : "";
-    $("auto-finish-label").textContent = chosen.describe.autoFinishOption;
     const restart = $("restart-deal");
     if (chosen === game) {
       restart.hidden = false;
@@ -1443,29 +1425,69 @@
   // Buttons and dialogs
   // ---------------------------------------------------------------------------
 
-  $("open-settings").addEventListener("click", () => {
+  // The menu: Statistics and Settings, in a small panel beside its button.
+  function openMenu() {
+    const menu = $("menu-dialog");
+    menu.showModal();
+    const button = $("open-menu").getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    const margin = 8;
+    let left;
+    let top;
+    if (mediaMatches(SIDE_LAYOUT_QUERY)) {
+      // Phones on their side: to the left of the control rail.
+      left = button.left - box.width - margin;
+      top = clamp(button.bottom - box.height, margin, window.innerHeight - box.height - margin);
+    } else {
+      left = clamp(button.right - box.width, margin, window.innerWidth - box.width - margin);
+      top = button.top - box.height - margin;
+      if (top < margin) top = Math.min(button.bottom + margin, window.innerHeight - box.height - margin);
+    }
+    menu.style.left = left + "px";
+    menu.style.top = top + "px";
+  }
+
+  $("open-menu").addEventListener("click", openMenu);
+  // A tap outside the menu closes it.
+  $("menu-dialog").addEventListener("click", (event) => {
+    if (event.target === $("menu-dialog")) $("menu-dialog").close();
+  });
+
+  function openSettings() {
     $("tap-mode").value = preferences.tapMode;
+    $("hints-enabled").checked = preferences.hints;
+    $("auto-finish").checked = preferences.autoFinish;
     $("text-size").value = preferences.textSize;
     $("high-contrast").checked = preferences.highContrast;
     $("animation-speed").value = String(preferences.animationSpeed);
-    $("sound-enabled").checked = preferences.soundEnabled;
-    $("sound-volume").value = String(preferences.soundVolume);
+    // One control for sound: all the way down is off.
+    $("sound-volume").value = String(preferences.soundEnabled ? preferences.soundVolume : 0);
     // The Coach is part of the full version: shown either way, so it can be found, but only switchable there.
     const unlocked = Unlock.has("coach");
     $("coach-enabled").disabled = !unlocked;
     $("coach-enabled").checked = unlocked && preferences.coach;
-    $("coach-note").textContent = unlocked ? "Hints explain why a move helps." : "Hints that explain why a move helps. Part of the full version.";
+    $("coach-note").textContent = unlocked
+      ? "Hints say why a move helps; Undo and getting stuck show a better way."
+      : "Hints that say why, and a better way when you undo or get stuck. Part of the full version.";
     $("settings-dialog").showModal();
+  }
+
+  $("open-settings").addEventListener("click", () => {
+    $("menu-dialog").close();
+    openSettings();
   });
 
   $("save-settings").addEventListener("click", () => {
+    const volume = Number($("sound-volume").value);
     preferences = Preferences.sanitize({
       tapMode: $("tap-mode").value,
+      hints: $("hints-enabled").checked,
+      autoFinish: $("auto-finish").checked,
       textSize: $("text-size").value,
       highContrast: $("high-contrast").checked,
       animationSpeed: Number($("animation-speed").value),
-      soundEnabled: $("sound-enabled").checked,
-      soundVolume: Number($("sound-volume").value),
+      soundEnabled: volume > 0,
+      soundVolume: volume > 0 ? volume : preferences.soundVolume, // the last volume heard, for turning it back up
       // A locked Coach keeps the choice made before, for when it is unlocked.
       coach: Unlock.has("coach") ? $("coach-enabled").checked : preferences.coach,
     });
@@ -1473,13 +1495,17 @@
     $("settings-dialog").close();
     computeLayout();
     clearSelection();
+    clearHint();
     render({ animate: false });
-    setStatus("Settings saved on this device.");
+    announce("Settings saved.");
+    saveGame();
+    autoCompleteIfReady(); // switching on the automatic moves may have some to make now
   });
 
   $("cancel-settings").addEventListener("click", () => $("settings-dialog").close());
 
   $("open-stats").addEventListener("click", () => {
+    $("menu-dialog").close();
     renderStats();
     disarmErase();
     $("stats-dialog").showModal();
@@ -1499,14 +1525,12 @@
     }
     disarmErase();
     renderStats();
-    setStatus("Statistics erased on this device.");
+    announce("Statistics erased on this device.");
   });
 
   $("new-game").addEventListener("click", () => {
     $("game-choice").value = game.id;
     $("draw-mode").value = String(drawMode);
-    $("hints-enabled").checked = hintsEnabled;
-    $("auto-finish").checked = autoFinish;
     $("winnable-only").checked = winnableOnly;
     updateNewGameDialog();
     $("new-game-dialog").showModal();
@@ -1531,9 +1555,7 @@
     }
     enterGame(chosen);
     const restored = restoreGame();
-    // A game in progress keeps its draw mode and deal; the hint and finishing choices apply as set here.
-    hintsEnabled = $("hints-enabled").checked;
-    autoFinish = $("auto-finish").checked;
+    // A game in progress keeps its draw mode and deal.
     winnableOnly = $("winnable-only").checked;
     if (!restored) {
       readGameOptions();
@@ -1541,13 +1563,31 @@
       return;
     }
     showTable(true);
-    setStatus(paused ? "Saved game restored in a paused state. Tap Resume to continue." : `Your saved ${game.name} game has been restored.`);
   });
 
   $("cancel-new-game").addEventListener("click", () => $("new-game-dialog").close());
   $("undo").addEventListener("click", undo);
   $("hint").addEventListener("click", hint);
-  $("pause").addEventListener("click", togglePause);
+
+  // Back to where the game turned, as if undoing to there, with the lesson and the better move lit.
+  $("stuck-turn").addEventListener("click", () => {
+    $("stuck-dialog").close();
+    const point = turningPoint;
+    if (!point || point.index >= history.length) return;
+    const back = history.length - point.index;
+    const entry = history[point.index];
+    history = history.slice(0, point.index);
+    state = game.decode(entry.state);
+    moves = entry.moves;
+    clearSelection();
+    clearHint();
+    render();
+    playSound("undo");
+    stuckDismissed = false;
+    stuckShownFor = "";
+    teach(point, `Back ${back} ${back === 1 ? "move" : "moves"}, to where it turned. `);
+    startClock();
+  });
 
   $("stuck-undo").addEventListener("click", () => {
     $("stuck-dialog").close();

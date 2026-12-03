@@ -14,12 +14,12 @@ test("each game and draw mode has its own record", () => {
 
 test("wins and games not won add up, and a game not won ends the streak", () => {
   let all = S.empty();
-  all = S.won(all, "klondike-draw1", { seconds: 300, moves: 120, score: 500 }).stats;
-  all = S.won(all, "klondike-draw1", { seconds: 240, moves: 130, score: 450 }).stats;
+  all = S.won(all, "klondike-draw1", { seconds: 300, moves: 120 }).stats;
+  all = S.won(all, "klondike-draw1", { seconds: 240, moves: 130 }).stats;
   all = S.notWon(all, "klondike-draw1");
-  all = S.won(all, "klondike-draw1", { seconds: 400, moves: 110, score: 520 }).stats;
+  all = S.won(all, "klondike-draw1", { seconds: 400, moves: 110 }).stats;
   const r = S.recordFor(all, "klondike-draw1");
-  assert.deepEqual(r, { played: 4, won: 3, streak: 1, bestStreak: 2, fastest: 240, fewestMoves: 110, bestScore: 520 });
+  assert.deepEqual(r, { played: 4, won: 3, streak: 1, bestStreak: 2, fastest: 240, fewestMoves: 110 });
   assert.equal(S.winRate(r), 75);
   assert.equal(S.recordFor(all, "klondike-draw3").played, 0, "Draw Three is untouched");
   assert.equal(S.winRate(S.recordFor(all, "freecell")), null, "no rate before any game");
@@ -35,7 +35,6 @@ test("a win names the personal bests it set, and a first win sets none", () => {
   const all = S.notWon(result.stats, "freecell");
   result = S.won(all, "freecell", { seconds: 170, moves: 85 });
   assert.deepEqual(result.bests, [], "a streak of one beats nothing");
-  assert.equal(S.recordFor(result.stats, "freecell").bestScore, null, "FreeCell isn't scored");
 });
 
 test("the statistics on file are handed back, not changed in place", () => {
@@ -51,12 +50,12 @@ test("damaged or tampered statistics read as figures that agree with each other"
   const read = S.read({
     version: 1,
     records: {
-      freecell: { played: 2, won: 5, streak: 9, bestStreak: 1, fastest: -4, fewestMoves: 70.5, bestScore: "lots" },
+      freecell: { played: 2, won: 5, streak: 9, bestStreak: 1, fastest: -4, fewestMoves: 70.5, bestScore: 900 },
       "klondike-draw1": { played: 3, won: 0, fastest: 100 },
       "not a game": { played: 1 },
     },
   });
-  assert.deepEqual(read.records.freecell, { played: 2, won: 2, streak: 2, bestStreak: 2, fastest: null, fewestMoves: null, bestScore: null });
+  assert.deepEqual(read.records.freecell, { played: 2, won: 2, streak: 2, bestStreak: 2, fastest: null, fewestMoves: null }, "a best score from before scoring was dropped is let go");
   assert.equal(read.records["klondike-draw1"].fastest, null, "no bests without a win");
   assert.ok(!("not a game" in read.records));
 });

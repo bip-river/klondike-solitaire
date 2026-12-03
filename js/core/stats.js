@@ -1,6 +1,6 @@
 /*
   Lifetime statistics, kept on this device: for each game and draw mode, games finished and won, win streaks,
-  and personal bests. No page code: js/app.js decides when a game counts and how it ends, and stores this.
+  and personal bests (fastest win, fewest moves, longest streak). No page code: js/app.js decides when a game counts and how it ends, and stores this.
 
   A game counts once the player makes a move in it, and ends either won or, when a new deal replaces it first,
   not won. Undo and "Restart this deal" go back within the same game, so they don't end it. Played is always
@@ -16,7 +16,7 @@
   const bucket = (gameId, drawMode = null) => (drawMode === 1 || drawMode === 3 ? `${gameId}-draw${drawMode}` : gameId);
   const isBucket = (value) => typeof value === "string" && /^[a-z]+(-draw[13])?$/.test(value);
 
-  const emptyRecord = () => ({ played: 0, won: 0, streak: 0, bestStreak: 0, fastest: null, fewestMoves: null, bestScore: null });
+  const emptyRecord = () => ({ played: 0, won: 0, streak: 0, bestStreak: 0, fastest: null, fewestMoves: null });
 
   // A stored record, checked so the figures always agree with each other; anything unreadable reads as zero.
   function readRecord(raw) {
@@ -29,7 +29,6 @@
     if (record.won) {
       record.fastest = isCount(raw.fastest) ? raw.fastest : null;
       record.fewestMoves = isCount(raw.fewestMoves) ? raw.fewestMoves : null;
-      record.bestScore = isCount(raw.bestScore) ? raw.bestScore : null;
     }
     return record;
   }
@@ -47,22 +46,19 @@
   const withRecord = (all, id, record) => ({ version: VERSION, records: { ...all.records, [id]: record } });
   const lower = (best, value) => (isCount(value) ? (best === null ? value : Math.min(best, value)) : best);
 
-  // A win: the time in seconds, the moves, and the score for scored games (null otherwise). Returns the new
-  // statistics and which personal bests it set ("fastest", "fewestMoves", "bestScore", "bestStreak"); a first
-  // win sets no bests, since there was nothing to beat.
-  function won(all, id, { seconds, moves, score = null }) {
+  // A win: the time in seconds and the moves. Returns the new statistics and which personal bests it set
+  // ("fastest", "fewestMoves", "bestStreak"); a first win sets no bests, since there was nothing to beat.
+  function won(all, id, { seconds, moves }) {
     const before = recordFor(all, id);
     const after = { ...before, played: before.played + 1, won: before.won + 1, streak: before.streak + 1 };
     after.bestStreak = Math.max(before.bestStreak, after.streak);
     after.fastest = lower(before.fastest, seconds);
     after.fewestMoves = lower(before.fewestMoves, moves);
-    after.bestScore = isCount(score) ? Math.max(before.bestScore === null ? 0 : before.bestScore, score) : before.bestScore;
     const bests = !before.won
       ? []
       : [
           after.fastest < before.fastest && "fastest",
           after.fewestMoves < before.fewestMoves && "fewestMoves",
-          isCount(score) && (before.bestScore === null || score > before.bestScore) && "bestScore",
           after.bestStreak > before.bestStreak && after.streak > 1 && "bestStreak",
         ].filter(Boolean);
     return { stats: withRecord(all, id, after), bests };

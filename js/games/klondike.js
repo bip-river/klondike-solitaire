@@ -9,7 +9,7 @@
   { location, index }: one card and everything lying on top of it.
 
   Functions that change a state do so in place and assume the move was checked first. They return what
-  happened ({ type, cards, revealed, ... }) so the table can animate it, play a sound and score it.
+  happened ({ type, cards, revealed, ... }) so the table can animate it and play a sound.
 */
 (function (Solitaire) {
   "use strict";
@@ -152,14 +152,6 @@
     const card = topOf(state.tableau[col]);
     card.faceUp = true;
     return { type: "turn", revealed: [card.id] };
-  }
-
-  // Standard Klondike scoring: 5 for each hidden card turned over, 10 for each card sent to a foundation,
-  // and 15 taken back (never below zero) for bringing a card down from a foundation.
-  function score(previous, result) {
-    let total = previous + 5 * result.revealed.length + (result.type === "foundation" ? 10 : 0);
-    if (result.fromFoundation) total = Math.max(0, total - 15);
-    return total;
   }
 
   // Where one tap sends a card: its foundation if it can go there, otherwise the one column that takes it.
@@ -405,16 +397,17 @@
   // ---------------------------------------------------------------------------
 
   const describe = {
-    mode: (drawCount) => (drawCount === 3 ? { name: "Draw Three", short: "Three" } : { name: "Draw One", short: "One" }),
-    stat: (state, drawCount) => ({ label: "DRAW", value: describe.mode(drawCount).short }),
-    autoFinishOption: "Automatically finish straightforward endings",
+    mode: (drawCount) => (drawCount === 3 ? { name: "Draw Three" } : { name: "Draw One" }),
+    tableNote: () => "", // nothing to keep in view during play
     autoFinished: "The remaining foundation moves were completed automatically.",
+    // When no moves are left and the Coach finds no clear mistake to go back to.
+    noTurningPoint: "The Coach saw no clear mistake. With cards hidden, some deals turn on luck.",
     stuckSummary: "Nothing more can be played, even after going through the stock again.",
     newGame: (drawCount, deal = {}) =>
       deal.winnable
         ? `${describe.mode(drawCount).name} deal ${deal.label}: checked winnable. Tap the stock to draw.`
         : `New ${describe.mode(drawCount).name} game dealt${deal.label ? `: deal ${deal.label}` : ""}. Tap the stock to draw.`,
-    moved: (result) => (result.fromFoundation ? "Card moved back to the tableau." : "Good move. Keep alternating colors as you build down."),
+    moved: (result) => (result.fromFoundation ? "Card moved back to the tableau." : "Card moved."),
     drawn: (result) => (result.type === "recycle" ? "Stock recycled. Draw again when ready." : result.drawn.length === 1 ? "One card drawn. Play it to a column or foundation." : `${result.drawn.length} cards drawn. Play the top waste card.`),
     stockHint: (state) => (state.stock.length ? "Try drawing from the stock." : "Try turning the waste pile over and drawing again."),
     // Why a hinted move helps, for the Coach: a short clause, shown on its own beside the glowing move (so at most
@@ -444,11 +437,25 @@
           return "";
       }
     },
+    // What a move cost, for the Coach's lesson when it is undone (js/core/coach.js): a short sentence before
+    // "Better:" and why the better move helps. `move` is one of the hints' moves, or a move they skip.
+    mistake(state, move) {
+      const r = move.reason;
+      if (!r) return "That didn't open anything up.";
+      switch (r.idea) {
+        case "unsafe-home":
+          return `A ${cardColor(r.card) === "red" ? "black" : "red"} ${RANK_NAMES[r.card.rank - 1]} may still need that card.`;
+        case "empty-column":
+          return r.king ? "A stronger move was on the table." : "No king was ready for that empty column.";
+        default:
+          return "A stronger move was on the table.";
+      }
+    },
     // The Coach's version of the stock hint, saying why.
     stockWhy: (state) =>
       `${state.stock.length ? "Draw from the stock" : "Turn the waste over and draw again"}: nothing on the table helps right now.`,
     emptyFoundation: (i) => `The ace of ${SUIT_NAMES[SUITS[i]]} starts this foundation.`,
-    foundationBack: (card) => `Tap a highlighted column to move the ${cardName(card)} back down (−15 points).`,
+    foundationBack: (card) => `Tap a highlighted column to move the ${cardName(card)} back down.`,
     // Part of every game's wording, though Klondike never needs them: its foundation cards can come back
     // down, and it has no free cells.
     foundationFixed: "Cards on the foundations stay there.",
@@ -481,7 +488,6 @@
     // The table's shape. sideUnits and sideGaps size the cards for phones on their side: the card widths and
     // gaps across the screen (stock and fanned waste, seven columns, two foundations wide).
     table: { stock: true, cells: 0, columns: 7, hiddenCards: true, sideUnits: 10.44, sideGaps: 13 },
-    scored: true,
     drawModes: true,
     // Each card the automatic finish plays is its own step to undo.
     groupAutoMoves: false,
@@ -502,7 +508,6 @@
     draw,
     canTurnOver,
     turnOver,
-    score,
     tapDestination,
     canAutoFinish,
     autoFinishSources,

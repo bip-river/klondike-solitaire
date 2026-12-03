@@ -132,10 +132,9 @@
     return { type: "cell", cards, revealed: [] };
   }
 
-  // FreeCell has no stock and no hidden cards, and is not scored.
+  // FreeCell has no stock and no hidden cards.
   const canDraw = () => false;
   const canTurnOver = () => false;
-  const score = (previous) => previous;
 
   // Where one tap sends a card: its foundation, else the one column with cards that takes it, else a free
   // cell (for a single card), else an empty column. Free cells come before empty columns because an empty
@@ -308,14 +307,16 @@
   // ---------------------------------------------------------------------------
 
   const describe = {
-    mode: () => ({ name: "Four free cells", short: "" }),
+    mode: () => ({ name: "Four free cells" }),
     // The stat a FreeCell player most needs and can't see: how many cards can move together right now.
-    stat: (state) => ({ label: "CAN MOVE", value: String(maxRun(state, false)) }),
-    autoFinishOption: "Send cards home when no other card can need them",
+    // Kept in view during play: how many cards can move together right now.
+    tableNote: (state) => `Can move ${maxRun(state, false)}`,
     autoFinished: "Cards no other card can need were sent to the foundations.",
+    // When no moves are left and the Coach finds no clear mistake to go back to.
+    noTurningPoint: "The Coach saw no clear mistake. This one needs a plan further ahead.",
     stuckSummary: "Nothing more can be played: the free cells are full and no card fits anywhere.",
     newGame: (drawCount, deal = {}) => `New FreeCell game dealt${deal.label ? `: deal ${deal.label}` : ""}. Every card is face up, so plan ahead.`,
-    moved: (result) => (result.type === "cell" ? "Card parked in a free cell." : "Good move. Keep alternating colors as you build down."),
+    moved: (result) => (result.type === "cell" ? "Card parked in a free cell." : "Card moved."),
     drawn: () => "",
     stockHint: () => "",
     // Why a hinted move helps, for the Coach: a short clause, shown on its own beside the glowing move (so at most
@@ -350,6 +351,30 @@
           return "it breaks up an ordered run, so only if nothing else helps.";
         default:
           return "";
+      }
+    },
+    // What a move cost, for the Coach's lesson when it is undone (js/core/coach.js): a short sentence before
+    // "Better:" and why the better move helps. `move` is one of the hints' moves, or a move they skip.
+    mistake(state, move) {
+      const r = move.reason;
+      if (!r) return "That didn't open anything up.";
+      const other = (card) => `${cardColor(card) === "red" ? "black" : "red"} ${RANK_NAMES[card.rank - 1]}`;
+      switch (r.idea) {
+        case "unsafe-home":
+          return `A ${other(r.card)} may still need that card.`;
+        case "cell-split":
+          return "That broke up an ordered run.";
+        case "cell-to-empty":
+          return "That used up an empty column.";
+        case "cell-uncover":
+        case "cell-free-for-home":
+        case "cell-empties-column":
+          return "That used a free cell.";
+        case "free-for-home":
+        case "uncover":
+          return r.toEmpty ? "That used up an empty column." : "A stronger move was on the table.";
+        default:
+          return "A stronger move was on the table.";
       }
     },
     stockWhy: () => "",
@@ -408,7 +433,6 @@
     // The table's shape. Phones on their side fit eight columns plus the cells and foundations stacked two
     // wide on either side.
     table: { stock: false, cells: CELLS, columns: COLUMNS, hiddenCards: false, sideUnits: 12, sideGaps: 15 },
-    scored: false,
     drawModes: false,
     // Cards sent home automatically are part of the move that freed them, and undo with it.
     groupAutoMoves: true,
@@ -431,7 +455,6 @@
     draw: () => ({ type: "draw", drawn: [], revealed: [] }),
     canTurnOver,
     turnOver: () => ({ type: "turn", revealed: [] }),
-    score,
     tapDestination,
     canAutoFinish,
     autoFinishSources,
