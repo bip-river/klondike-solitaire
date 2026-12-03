@@ -186,6 +186,24 @@ test("the game knows when no moves are left, counting what the stock can bring",
   assert.ok(!K.isStuck(position({ foundations: { "♠": 13, "♥": 13, "♦": 13, "♣": 13 } }), 1), "a won game is not stuck");
 });
 
+test("a card borrowed back from a foundation is a way on, when it frees a hidden card", () => {
+  // Nothing on the table moves and there's no stock, but the 6♥ can come down onto the 7♠ and take the 5♣,
+  // which turns over the card beneath it.
+  const table = { foundations: { "♥": 6, "♠": 3, "♦": 3, "♣": 3 }, tableau: [[2, "9♦ 8♣ 5♣"], [1, "K♣ 7♠"], "Q♦", "Q♥", "10♦", "10♥", "J♥"] };
+  const state = position(table);
+  assert.equal(K.candidateMoves(state).length, 0, "no move on the table helps");
+  const borrows = K.borrowMoves(state);
+  assert.equal(borrows.length, 1);
+  assert.equal(borrows[0].source.location, "foundation" + K.foundationIndex({ suit: "♥", rank: 6 }));
+  assert.equal(borrows[0].target.col, 1);
+  assert.equal(borrows[0].reason.idea, "borrow");
+  assert.ok(!K.isStuck(state, 1), "not stuck: the borrow frees a hidden card");
+  // With nothing hidden under the 5♣, bringing the 6♥ down frees nothing, so that table is stuck.
+  const nothingHidden = position({ ...table, tableau: ["5♣", ...table.tableau.slice(1)] });
+  assert.deepEqual(K.borrowMoves(nothingHidden), []);
+  assert.ok(K.isStuck(nothingHidden, 1));
+});
+
 test("saves round-trip, and damaged saves are refused", () => {
   const state = K.deal(seeded(7));
   K.draw(state, 3);

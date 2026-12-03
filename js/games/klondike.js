@@ -312,7 +312,28 @@
     return reachableWasteCards(state, drawCount).some((card) => canPlaceOnFoundation(state, card) || state.tableau.some((pile) => canPlaceOnTableau(card, pile)));
   }
 
-  const isStuck = (state, drawCount) => !isWon(state) && candidateMoves(state).length === 0 && !stockCouldHelp(state, drawCount);
+  // Bringing a card back down from a foundation (borrowing it) when that lets a hidden card turn over: the
+  // card comes down onto a column, and a run sitting on a hidden card can then move onto it. Not among the
+  // candidate moves, because borrowing costs a move and only pays when nothing else will: Hint suggests it
+  // once the table and the stock have nothing, and the game isn't stuck while one is there.
+  function borrowMoves(state) {
+    const found = [];
+    state.foundations.forEach((pile, f) => {
+      if (pile.length < 2) return; // an ace has nowhere to go
+      const source = { location: "foundation" + f, index: pile.length - 1 };
+      for (let col = 0; col < state.tableau.length; col++) {
+        if (!canMoveToColumn(state, source, col)) continue;
+        const after = { ...state, foundations: state.foundations.map((p) => p.slice()), tableau: state.tableau.map((p) => p.slice()) };
+        moveToColumn(after, source, col);
+        const frees = candidateMoves(after).find((m) => m.reason.idea === "reveal" && m.target.type === "tableau" && m.target.col === col);
+        if (frees) found.push({ source, target: { type: "tableau", col }, priority: 10, reason: { idea: "borrow", card: topOf(pile), hidden: frees.reason.hidden } });
+      }
+    });
+    return found;
+  }
+
+  const isStuck = (state, drawCount) =>
+    !isWon(state) && candidateMoves(state).length === 0 && !stockCouldHelp(state, drawCount) && borrowMoves(state).length === 0;
 
   // ---------------------------------------------------------------------------
   // Saving: "stock|waste|f♠|f♥|f♦|f♣|t1|…|t7", one letter per card, each tableau pile starting with its
@@ -469,6 +490,7 @@
     isSafeHome,
     reachableWasteCards,
     stockCouldHelp,
+    borrowMoves,
     isStuck,
     encode,
     decode,

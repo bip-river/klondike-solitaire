@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { Lessons, Klondike: K, FreeCell: F } = require("./helpers.js");
+const { Lessons, Klondike: K, FreeCell: F, freecellPosition } = require("./helpers.js");
 require("../js/solvers/sight-player.js");
 require("../js/data/odds.js");
 
@@ -31,15 +31,18 @@ test("each rule switch changes what the player does, as its lesson says", () => 
   assert.deepEqual([...either].sort(), ["9♠ > 10♥", "9♣ > 10♥"]);
   assert.equal(firstMove("klondike-borrow", { borrow: true }), "6♥ > 7♠");
   assert.equal(firstMove("klondike-borrow", { borrow: false }), "", "without borrowing, the player is stuck");
-  // FreeCell's table has moves among its faded columns too, so compare where the two 3♦ moves rank.
-  const order = (rules) => {
-    const def = lesson("freecell-empty-column");
-    const { state } = Lessons.build(F, def.steps[0].table);
-    const names = player.ranked(F, state, { ...player.DEFAULTS, ...rules }, () => 0.5).map((m) => Lessons.nameMove(F, state, m));
-    return names.filter((n) => n.startsWith("3♦ > ")).slice(0, 2);
+});
+
+test("the FreeCell rule changes where the planner parks a card", () => {
+  // Looking one move ahead, with nothing else to gain: a free cell with the rule, the empty column without.
+  // (The lesson's own table leaves too much else to do, and the planner sees it.)
+  const table = freecellPosition({ tableau: ["Q♦ 9♠ 8♥ 7♣ 6♦ 5♠ 4♥", "J♣ 10♥ 3♦", "", "K♥ Q♥", "K♣ Q♣", "K♦ 5♦", "K♠ 8♣", "3♥ 2♥"] });
+  const parks = (cellsFirst) => {
+    const [move] = player.plan(F, table, { cellsFirst }, new Set(), 1);
+    return Lessons.nameMove(F, table, move);
   };
-  assert.deepEqual(order({ cellsFirst: true }), ["3♦ > cell", "3♦ > empty"]);
-  assert.deepEqual(order({ cellsFirst: false }), ["3♦ > empty", "3♦ > cell"]);
+  assert.equal(parks(true), "4♥ > cell");
+  assert.equal(parks(false), "8♥ > empty");
 });
 
 test("the player never looks at a face-down card", () => {
@@ -55,6 +58,7 @@ test("the shipped odds match the player: the recorded sample plays out the same 
     assert.ok(player.experiments[id], `${id} is a known experiment`);
     assert.equal(measured.game, player.experiments[id].game);
     assert.equal(measured.rule, player.experiments[id].rule);
+    assert.equal(measured.how, player.experiments[id].how);
     assert.ok(measured.with <= measured.count && measured.without <= measured.count && measured.sample.count <= measured.count);
     assert.deepEqual(player.measure(games, id, measured.first, measured.sample.count), { with: measured.sample.with, without: measured.sample.without }, `${id}: regenerate with node tools/odds/run.js`);
   }
@@ -76,7 +80,7 @@ test("every lesson that quotes odds has them, and they say something", () => {
 test("the odds line reads as written", () => {
   const line = Lessons.oddsLine(
     { id: "t", odds: { with: "Holding cards back", without: "sending each home at once" } },
-    { t: { count: 10000, with: 4830, without: 4264 } },
+    { t: { count: 10000, with: 4830, without: 4264, how: "seeing only what you'd see" } },
   );
   assert.equal(line, "The computer played 10,000 deals both ways, seeing only what you'd see. Holding cards back won 48 in 100; sending each home at once, 43.");
 });

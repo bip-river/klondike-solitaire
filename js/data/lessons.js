@@ -246,6 +246,7 @@
         },
       ],
       end: "Keep empty columns empty while you can: each one doubles how many cards move together. Use a free cell first.",
+      odds: { with: "Using a free cell first", without: "the empty column first" },
     },
   ];
 

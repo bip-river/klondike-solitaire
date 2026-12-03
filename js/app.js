@@ -843,7 +843,8 @@
           : !destination.length
             ? "into the empty column"
             : `onto the ${cardName(topOf(destination))}`;
-    return `Move the ${cardName(card)} ${where}`;
+    const back = move.source.location.startsWith("foundation") ? " back down" : "";
+    return `Move the ${cardName(card)}${back} ${where}`;
   }
 
   function hint() {
@@ -855,10 +856,13 @@
     clearHint();
     clearSelection();
     const [best] = game.candidateMoves(state);
-    if (best) {
-      glow(best);
-      setStatus(`Try ${moveName(best).replace(/^Move/, "moving")}.`);
-    } else if (game.stockCouldHelp(state, drawMode)) {
+    const fromStock = !best && game.stockCouldHelp(state, drawMode);
+    // Borrowing a card back from a foundation (Klondike) only once nothing else helps.
+    const move = best || (!fromStock && game.borrowMoves && game.borrowMoves(state)[0]);
+    if (move) {
+      glow(move);
+      setStatus(`Try ${moveName(move).replace(/^Move/, "moving")}.`);
+    } else if (fromStock) {
       $("stock").classList.add("hinted");
       setStatus(game.describe.stockHint(state));
     } else {
