@@ -14,8 +14,14 @@ test("saved preferences are checked before use", () => {
 });
 
 test("good preferences are kept as they are", () => {
-  const chosen = { textSize: "large", highContrast: true, animationSpeed: 1.5, soundEnabled: false, soundVolume: 0, tapMode: "select" };
+  const chosen = { textSize: "large", highContrast: true, animationSpeed: 1.5, soundEnabled: false, soundVolume: 0, tapMode: "select", coach: false };
   assert.deepEqual(Preferences.sanitize(chosen), chosen);
+});
+
+test("the Coach is on unless it was turned off", () => {
+  assert.equal(Preferences.sanitize(null).coach, true);
+  assert.equal(Preferences.sanitize({ coach: "no" }).coach, true, "only a deliberate false turns it off");
+  assert.equal(Preferences.sanitize({ coach: false }).coach, false);
 });
 
 test("players who turned off the old automatic foundation moves keep deliberate tapping", () => {

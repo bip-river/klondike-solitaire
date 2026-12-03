@@ -17,6 +17,7 @@
       soundEnabled: true,
       soundVolume: 35,
       tapMode: "auto",
+      coach: true, // only used where the Coach is unlocked (js/core/unlock.js)
     };
   }
 
@@ -34,6 +35,7 @@
       soundEnabled: prefs.soundEnabled !== false,
       soundVolume: prefs.soundVolume != null && Number.isFinite(volume) ? clamp(volume, 0, 100) : fallback.soundVolume,
       tapMode: prefs.tapMode === "auto" || prefs.tapMode === "select" ? prefs.tapMode : legacyTapMode,
+      coach: prefs.coach !== false,
     };
   }
 

@@ -202,20 +202,70 @@
   // Hints and "no moves left": prefer moves that make progress, never suggest one that changes nothing
   // ---------------------------------------------------------------------------
 
-  function tableauMovePriority(state, source, col, wasteTop) {
-    const destination = state.tableau[col];
-    if (source.location === "waste") return destination.length ? 60 : 40;
-    const pile = getPile(state, source.location);
-    const below = pile[source.index - 1];
-    if (!below) return destination.length ? 45 : 0; // a whole column into an empty one changes nothing
-    if (!below.faceUp) return 80; // turns over a hidden card
-    if (canPlaceOnFoundation(state, below)) return 30; // frees the card underneath for its foundation
-    if (wasteTop && canPlaceOnTableau(wasteTop, [below])) return 25; // makes room for the waste card
-    return 0; // a sideways shuffle between two equivalent cards
+  const hiddenIn = (pile) => pile.filter((card) => !card.faceUp).length;
+
+  // A card no card left in play could need as a place to build: an ace or a two, or any card once both
+  // foundations of the other colour hold the rank below it.
+  function isSafeHome(state, card) {
+    if (!canPlaceOnFoundation(state, card)) return false;
+    if (card.rank <= 2) return true;
+    return SUITS.every((suit, i) => cardColor({ suit }) === cardColor(card) || state.foundations[i].length >= card.rank - 1);
   }
 
-  // Useful moves on the table as it stands (not counting the stock), best first:
-  // [{ source, target: { type: "foundation" } | { type: "tableau", col }, priority }]
+  // A king the player can see that an empty column would take: on top of the waste, or heading a run with
+  // hidden cards beneath it.
+  function kingWaiting(state) {
+    const wasteTop = topOf(state.waste);
+    if (wasteTop && wasteTop.rank === 13) return wasteTop;
+    for (const pile of state.tableau) {
+      const index = pile.findIndex((card) => card.faceUp);
+      if (index > 0 && pile[index].rank === 13) return pile[index];
+    }
+    return null;
+  }
+
+  // Turning over a hidden card, ranked by how many that column still hides: the most first.
+  function revealing(state, pile, viaHome) {
+    const hidden = hiddenIn(pile);
+    const most = hidden > 1 && hidden === Math.max(...state.tableau.map(hiddenIn));
+    return { priority: 80 + hidden, reason: { idea: "reveal", hidden, most, viaHome } };
+  }
+
+  // How much a move to a column helps, and why: { priority, reason }. Priority 0 means it changes nothing.
+  function tableauMove(state, source, col, wasteTop) {
+    const destination = state.tableau[col];
+    if (source.location === "waste") {
+      return destination.length
+        ? { priority: 60, reason: { idea: "waste", card: wasteTop } }
+        : { priority: 40, reason: { idea: "king-to-empty", card: wasteTop } };
+    }
+    const pile = getPile(state, source.location);
+    const below = pile[source.index - 1];
+    if (!below) {
+      if (!destination.length) return { priority: 0 }; // a whole column into an empty one changes nothing
+      const king = kingWaiting(state);
+      return { priority: king ? 45 : 20, reason: { idea: "empty-column", king } };
+    }
+    if (!below.faceUp) return revealing(state, pile, false);
+    if (canPlaceOnFoundation(state, below)) return { priority: 30, reason: { idea: "free-for-home", card: below } };
+    if (wasteTop && canPlaceOnTableau(wasteTop, [below])) return { priority: 25, reason: { idea: "room-for-waste", card: wasteTop } };
+    return { priority: 0 }; // a sideways shuffle between two equivalent cards
+  }
+
+  // How much sending a card home helps, and why. Home is best when no card could still need it; otherwise
+  // it waits behind moves that open the game up, unless sending it turns over a hidden card itself.
+  function foundationMove(state, source, card) {
+    if (source.location !== "waste") {
+      const pile = getPile(state, source.location);
+      const below = pile[source.index - 1];
+      if (below && !below.faceUp) return revealing(state, pile, true);
+    }
+    if (isSafeHome(state, card)) return { priority: 100, reason: { idea: "safe-home", card } };
+    return { priority: 35, reason: { idea: "unsafe-home", card } };
+  }
+
+  // Useful moves on the table as it stands (not counting the stock), best first, each with the reason it helps:
+  // [{ source, target: { type: "foundation" } | { type: "tableau", col }, priority, reason: { idea, ... } }]
   function candidateMoves(state) {
     const found = [];
     const wasteTop = topOf(state.waste);
@@ -229,11 +279,13 @@
     for (const source of sources) {
       if (!validSource(state, source)) continue;
       const run = getRun(state, source);
-      if (run.length === 1 && canPlaceOnFoundation(state, run[0])) found.push({ source, target: { type: "foundation" }, priority: 100 });
+      if (run.length === 1 && canPlaceOnFoundation(state, run[0])) {
+        found.push({ source, target: { type: "foundation" }, ...foundationMove(state, source, run[0]) });
+      }
       for (let col = 0; col < state.tableau.length; col++) {
         if (!canMoveToColumn(state, source, col)) continue;
-        const priority = tableauMovePriority(state, source, col, wasteTop);
-        if (priority > 0) found.push({ source, target: { type: "tableau", col }, priority });
+        const move = tableauMove(state, source, col, wasteTop);
+        if (move.priority > 0) found.push({ source, target: { type: "tableau", col }, ...move });
       }
     }
     return found.sort((a, b) => b.priority - a.priority);
@@ -365,6 +417,36 @@
     moved: (result) => (result.fromFoundation ? "Card moved back to the tableau." : "Good move. Keep alternating colors as you build down."),
     drawn: (result) => (result.type === "recycle" ? "Stock recycled. Draw again when ready." : result.drawn.length === 1 ? "One card drawn. Play it to a column or foundation." : `${result.drawn.length} cards drawn. Play the top waste card.`),
     stockHint: (state) => (state.stock.length ? "Try drawing from the stock." : "Try turning the waste pile over and drawing again."),
+    // Why a hinted move helps, for the Coach: a short clause, shown on its own beside the glowing move (so at most
+    // 80 characters, to fit the status line on a narrow phone) and read out after "Move the 9 of clubs onto the 10 of hearts:".
+    why(state, move) {
+      const r = move.reason || {};
+      switch (r.idea) {
+        case "safe-home":
+          return r.card.rank === 1 ? "aces always go straight home." : "no card left in play needs it to build on.";
+        case "unsafe-home":
+          return `it can go home, but a ${cardColor(r.card) === "red" ? "black" : "red"} ${RANK_NAMES[r.card.rank - 1]} may still need it.`;
+        case "reveal":
+          if (r.viaHome) return "going home also turns over a hidden card.";
+          if (r.hidden === 1) return "it turns over the last hidden card in its column.";
+          return r.most ? `it turns over a card in the column hiding the most (${r.hidden}).` : `it turns over one of the ${r.hidden} hidden cards under it.`;
+        case "waste":
+          return "it brings the waste card into play.";
+        case "king-to-empty":
+          return "only a king can fill an empty column.";
+        case "empty-column":
+          return r.king ? `it empties a column for the ${cardName(r.king)}.` : "it empties a column, though no king is ready for it yet.";
+        case "free-for-home":
+          return `it uncovers the ${cardName(r.card)}, which can then go home.`;
+        case "room-for-waste":
+          return `it makes a place for the ${cardName(r.card)} from the waste.`;
+        default:
+          return "";
+      }
+    },
+    // The Coach's version of the stock hint, saying why.
+    stockWhy: (state) =>
+      `${state.stock.length ? "Draw from the stock" : "Turn the waste over and draw again"}: nothing on the table helps right now.`,
     emptyFoundation: (i) => `The ace of ${SUIT_NAMES[SUITS[i]]} starts this foundation.`,
     foundationBack: (card) => `Tap a highlighted column to move the ${cardName(card)} back down (−15 points).`,
     // Part of every game's wording, though Klondike never needs them: its foundation cards can come back
@@ -425,6 +507,7 @@
     canAutoFinish,
     autoFinishSources,
     candidateMoves,
+    isSafeHome,
     reachableWasteCards,
     stockCouldHelp,
     isStuck,

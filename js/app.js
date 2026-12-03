@@ -13,7 +13,7 @@
 (() => {
   "use strict";
 
-  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, games } = window.Solitaire;
+  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, unlock: Unlock, games } = window.Solitaire;
   let game = games.klondike;
   const { SUITS, SUIT_NAMES, RED, RANKS, TEXT_STYLE, topOf, cardColor, suitText, cardName, capitalize } = Cards;
 
@@ -66,6 +66,7 @@
   let stuckDismissed = false; // "Keep looking" silences the dialog until an undo or a new deal
 
   const playSound = Sound.create(() => preferences);
+  const coachOn = () => Unlock.has("coach") && preferences.coach; // the Coach: part of the full version
 
   // Rule questions about the current table. Nothing moves while the game is paused.
   const getPile = (location) => game.getPile(state, location);
@@ -172,8 +173,17 @@
   // Clock and status
   // ---------------------------------------------------------------------------
 
-  function setStatus(message) {
-    $("status").textContent = message;
+  // The message under the table. `spoken` goes before it for screen readers only, when the table itself shows
+  // what the words refer to (the Coach's hints).
+  function setStatus(message, spoken = "") {
+    const el = $("status");
+    el.textContent = message;
+    if (spoken) {
+      const before = document.createElement("span");
+      before.className = "sr-only";
+      before.textContent = spoken;
+      el.prepend(before);
+    }
   }
 
   function formatTime(total = seconds) {
@@ -821,13 +831,25 @@
       const targetEl =
         best.target.type === "foundation" ? foundationSlot(card) : best.target.type === "cell" ? cellSlot(best.target.index) : columnTargetElement(best.target.col);
       [runElements(best.source)[0], targetEl].forEach((el) => el && el.classList.add("hinted"));
-      if (best.target.type === "cell") setStatus(`Try moving the ${cardName(card)} to a free cell.`);
-      else if (!destination) setStatus(`Try moving the ${cardName(card)} to its foundation.`);
-      else if (!destination.length) setStatus(`Try moving the ${cardName(card)} into the empty column.`);
-      else setStatus(`Try moving the ${cardName(card)} onto the ${cardName(topOf(destination))}.`);
+      const where =
+        best.target.type === "cell"
+          ? "to a free cell"
+          : !destination
+            ? "to its foundation"
+            : !destination.length
+              ? "into the empty column"
+              : `onto the ${cardName(topOf(destination))}`;
+      // With the Coach, the words say why the move helps and the glow shows which move it is, so the glow stays
+      // until the next thing the player does. (Naming the move as well doesn't fit the status line on a phone.)
+      const why = coachOn() ? game.describe.why(state, best) : "";
+      if (why) {
+        setStatus(why[0].toUpperCase() + why.slice(1), `Move the ${cardName(card)} ${where}: `);
+        return;
+      }
+      setStatus(`Try moving the ${cardName(card)} ${where}.`);
     } else if (game.stockCouldHelp(state, drawMode)) {
       $("stock").classList.add("hinted");
-      setStatus(game.describe.stockHint(state));
+      setStatus((coachOn() && game.describe.stockWhy(state)) || game.describe.stockHint(state));
     } else {
       setStatus("No moves left. Undo, restart this deal, or start a new game.");
     }
@@ -1428,6 +1450,11 @@
     $("animation-speed").value = String(preferences.animationSpeed);
     $("sound-enabled").checked = preferences.soundEnabled;
     $("sound-volume").value = String(preferences.soundVolume);
+    // The Coach is part of the full version: shown either way, so it can be found, but only switchable there.
+    const unlocked = Unlock.has("coach");
+    $("coach-enabled").disabled = !unlocked;
+    $("coach-enabled").checked = unlocked && preferences.coach;
+    $("coach-note").textContent = unlocked ? "Hints explain why a move helps." : "Hints that explain why a move helps. Part of the full version.";
     $("settings-dialog").showModal();
   });
 
@@ -1439,6 +1466,8 @@
       animationSpeed: Number($("animation-speed").value),
       soundEnabled: $("sound-enabled").checked,
       soundVolume: Number($("sound-volume").value),
+      // A locked Coach keeps the choice made before, for when it is unlocked.
+      coach: Unlock.has("coach") ? $("coach-enabled").checked : preferences.coach,
     });
     applyPreferences();
     $("settings-dialog").close();

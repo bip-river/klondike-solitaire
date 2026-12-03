@@ -15,6 +15,7 @@
   <script src="js/core/deal-numbers.js" defer></script>
   <script src="js/data/klondike-deals.js" defer></script>
   <script src="js/core/stats.js" defer></script>
+  <script src="js/core/unlock.js" defer></script>
   <script src="js/core/preferences.js" defer></script>
   <script src="js/core/sound.js" defer></script>
   <script src="js/ui/motion.js" defer></script>
@@ -109,6 +110,10 @@
       <option value="auto">Moves it to the best spot</option>
       <option value="select">Selects it, then tap where it goes</option>
     </select>
+    <div id="coach-row">
+      <label class="menu-check"><input id="coach-enabled" type="checkbox" checked> Coach</label>
+      <p class="menu-note" id="coach-note">Hints explain why a move helps.</p>
+    </div>
     <label class="menu-label" for="text-size">Card text</label>
     <select id="text-size" class="menu-select">
       <option value="normal">Standard</option>

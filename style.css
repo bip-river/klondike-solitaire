@@ -557,6 +557,7 @@ footer { display: none; }
 }
 
 .menu-check input { flex: none; width: 20px; height: 20px; accent-color: var(--gold); }
+.menu-check:has(input:disabled) { opacity: 0.55; }
 
 .menu-note { margin: -6px 0 8px 30px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 #current-deal { margin: 10px 0 0; }

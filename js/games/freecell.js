@@ -200,28 +200,38 @@
     return start;
   }
 
-  function columnMovePriority(state, source, col) {
+  // How much a move to a column helps, and why: { priority, reason }. Priority 0 means it changes nothing.
+  function columnMove(state, source, col) {
     const toEmpty = !state.tableau[col].length;
-    if (source.location.startsWith("cell")) return toEmpty ? 20 : 70; // frees a cell
+    if (source.location.startsWith("cell")) {
+      return toEmpty ? { priority: 20, reason: { idea: "cell-to-empty" } } : { priority: 70, reason: { idea: "free-cell" } };
+    }
     const pile = getPile(state, source.location);
     const below = pile[source.index - 1];
-    if (!below) return toEmpty ? 0 : 60; // empties a column (moving a whole column to an empty one changes nothing)
-    if (canPlaceOnFoundation(state, below)) return toEmpty ? 40 : 75; // frees the card underneath for its foundation
-    if (follows(below, pile[source.index])) return 0; // splits a sequence between two equivalent cards
-    return toEmpty ? 25 : 50; // uncovers a new card
+    // Moving a whole column into an empty one changes nothing.
+    if (!below) return toEmpty ? { priority: 0 } : { priority: 60, reason: { idea: "empty-column" } };
+    if (canPlaceOnFoundation(state, below)) return { priority: toEmpty ? 40 : 75, reason: { idea: "free-for-home", card: below, toEmpty } };
+    if (follows(below, pile[source.index])) return { priority: 0 }; // splits a sequence between two equivalent cards
+    return { priority: toEmpty ? 25 : 50, reason: { idea: "uncover", card: below, toEmpty } };
   }
 
-  function cellMovePriority(state, source) {
+  // How much parking a card in a free cell helps, and why.
+  function cellMove(state, source) {
     const pile = getPile(state, source.location);
     const below = pile[source.index - 1];
-    if (!below) return 15; // turns a free cell into an empty column
-    if (canPlaceOnFoundation(state, below)) return 45;
-    if (follows(below, pile[source.index])) return 5;
-    return 10;
+    if (!below) return { priority: 15, reason: { idea: "cell-empties-column" } };
+    if (canPlaceOnFoundation(state, below)) return { priority: 45, reason: { idea: "cell-free-for-home", card: below } };
+    if (follows(below, pile[source.index])) return { priority: 5, reason: { idea: "cell-split" } };
+    return { priority: 10, reason: { idea: "cell-uncover", card: below } };
   }
 
-  // Useful moves on the table as it stands, best first:
-  // [{ source, target: { type: "foundation" } | { type: "tableau", col } | { type: "cell", index }, priority }]
+  // Sending a card home: first when no card could still need it. Otherwise it waits just behind freeing a card
+  // for its own foundation, since a card that goes home here never comes back.
+  const foundationMove = (state, card) =>
+    isSafeHome(state, card) ? { priority: 100, reason: { idea: "safe-home", card } } : { priority: 72, reason: { idea: "unsafe-home", card } };
+
+  // Useful moves on the table as it stands, best first, each with the reason it helps:
+  // [{ source, target: { type: "foundation" } | { type: "tableau", col } | { type: "cell", index }, priority, reason }]
   function candidateMoves(state) {
     const found = [];
     const sources = [];
@@ -234,14 +244,14 @@
     const cell = firstFreeCell(state);
     for (const source of sources) {
       const run = getRun(state, source);
-      if (canMoveToFoundation(state, source)) found.push({ source, target: { type: "foundation" }, priority: 100 });
+      if (canMoveToFoundation(state, source)) found.push({ source, target: { type: "foundation" }, ...foundationMove(state, run[0]) });
       for (let col = 0; col < state.tableau.length; col++) {
         if (!canMoveToColumn(state, source, col)) continue;
-        const priority = columnMovePriority(state, source, col);
-        if (priority > 0) found.push({ source, target: { type: "tableau", col }, priority });
+        const move = columnMove(state, source, col);
+        if (move.priority > 0) found.push({ source, target: { type: "tableau", col }, ...move });
       }
       if (cell >= 0 && run.length === 1 && source.location.startsWith("tableau")) {
-        found.push({ source, target: { type: "cell", index: cell }, priority: cellMovePriority(state, source) });
+        found.push({ source, target: { type: "cell", index: cell }, ...cellMove(state, source) });
       }
     }
     return found.sort((a, b) => b.priority - a.priority);
@@ -308,6 +318,41 @@
     moved: (result) => (result.type === "cell" ? "Card parked in a free cell." : "Good move. Keep alternating colors as you build down."),
     drawn: () => "",
     stockHint: () => "",
+    // Why a hinted move helps, for the Coach: a short clause, shown on its own beside the glowing move (so at most
+    // 80 characters, to fit the status line on a narrow phone) and read out after "Move the 9 of clubs onto the 10 of hearts:".
+    why(state, move) {
+      const r = move.reason || {};
+      const other = (card) => `${cardColor(card) === "red" ? "black" : "red"} ${RANK_NAMES[card.rank - 1]}`;
+      switch (r.idea) {
+        case "safe-home":
+          return r.card.rank === 1 ? "aces always go straight home." : "no card left in play needs it to build on.";
+        case "unsafe-home":
+          return `it can go home, but it can't come back and a ${other(r.card)} may need it.`;
+        case "free-cell":
+          return "it empties a free cell. Keep as many free as you can.";
+        case "cell-to-empty":
+          return "it frees a cell but fills an empty column, which is worth more.";
+        case "empty-column":
+          return "it empties a column, doubling how many cards can move at once.";
+        case "free-for-home":
+          return r.toEmpty
+            ? `it uncovers the ${cardName(r.card)} for home, but uses an empty column.`
+            : `it uncovers the ${cardName(r.card)}, which can then go home.`;
+        case "uncover":
+          return r.toEmpty ? `it uncovers the ${cardName(r.card)}, but uses an empty column.` : `it uncovers the ${cardName(r.card)} without using a free cell.`;
+        case "cell-empties-column":
+          return "parking it empties a column, worth more than the cell it uses.";
+        case "cell-free-for-home":
+          return `parking it uncovers the ${cardName(r.card)}, which can then go home.`;
+        case "cell-uncover":
+          return `it uncovers the ${cardName(r.card)}, at the cost of a free cell.`;
+        case "cell-split":
+          return "it breaks up an ordered run, so only if nothing else helps.";
+        default:
+          return "";
+      }
+    },
+    stockWhy: () => "",
     emptyFoundation: (i) => `The ace of ${SUIT_NAMES[SUITS[i]]} starts this foundation.`,
     foundationBack: (card) => `The ${cardName(card)} stays on its foundation.`,
     foundationFixed: "In FreeCell, cards on the foundations stay there.",
