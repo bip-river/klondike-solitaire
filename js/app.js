@@ -13,7 +13,7 @@
 (() => {
   "use strict";
 
-  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, games } = window.Solitaire;
+  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, games } = window.Solitaire;
   let game = games.klondike;
   const { SUITS, SUIT_NAMES, RED, RANKS, TEXT_STYLE, topOf, cardColor, suitText, cardName, capitalize } = Cards;
 
@@ -36,6 +36,8 @@
   let state;
   let history = []; // snapshots taken before each move: { state: encoded string, moves, score }
   let initialDeal = ""; // encoded opening deal, used by "Restart this deal"
+  let dealNumber = null; // the deal's number (js/core/deal-numbers.js); null for games saved before numbering
+  let winnableOnly = true; // deal from the checked-winnable list, where the game has one
   let moves = 0;
   let score = 0;
   let seconds = 0;
@@ -97,6 +99,8 @@
           ...(game.drawModes ? { drawMode } : {}),
           hintsEnabled,
           autoFinish,
+          winnableOnly,
+          dealNumber,
           paused,
         }),
       );
@@ -148,6 +152,8 @@
     drawMode = game.drawModes && saved.drawMode === 3 ? 3 : 1;
     hintsEnabled = saved.hintsEnabled !== false;
     autoFinish = saved.autoFinish !== false;
+    winnableOnly = saved.winnableOnly !== false;
+    dealNumber = DealNumbers.isDealNumber(saved.dealNumber) ? saved.dealNumber : null;
     paused = saved.paused === true;
     return true;
   }
@@ -205,6 +211,9 @@
     });
     document.querySelectorAll(".game-label").forEach((el) => {
       el.textContent = game.name.toUpperCase();
+    });
+    document.querySelectorAll(".deal-label").forEach((el) => {
+      el.textContent = dealNumber ? " · DEAL " + DealNumbers.format(dealNumber) : "";
     });
     document.title = `${game.name} Solitaire`;
     document.querySelector(".game-panel").setAttribute("aria-label", `${game.name} Solitaire game`);
@@ -719,9 +728,10 @@
   }
 
   function showWinDialog() {
+    const deal = dealNumber ? ` deal ${DealNumbers.format(dealNumber)}` : "";
     $("win-summary").textContent = game.scored
-      ? `Completed in ${formatTime()} with ${moves} moves and a score of ${score}.`
-      : `Completed in ${formatTime()} with ${moves} moves.`;
+      ? `Completed${deal} in ${formatTime()} with ${moves} moves and a score of ${score}.`
+      : `Completed${deal} in ${formatTime()} with ${moves} moves.`;
     const dialog = $("win-dialog");
     if (!dialog.open) dialog.showModal();
   }
@@ -740,7 +750,7 @@
   // Play out what the game says needs no decision: in Klondike a game that is a formality to finish,
   // in FreeCell cards no other card could still need. Games that group these with the move that caused
   // them undo them together with it.
-  function autoCompleteIfReady() {
+  function autoCompleteIfReady({ quiet = false } = {}) {
     if (!autoFinish || autoCompleting || paused || !game.canAutoFinish(state)) return;
     autoCompleting = true;
     const ranks = [];
@@ -754,7 +764,7 @@
     if (ranks.length) {
       render();
       ranks.slice(0, 24).forEach((rank, i) => playSound("foundation", { rank, delay: i * 0.07 }));
-      setStatus(game.describe.autoFinished);
+      if (!quiet) setStatus(game.describe.autoFinished);
       checkWin();
     }
   }
@@ -1117,14 +1127,29 @@
     setStatus(message);
     stuckShownFor = "";
     stuckDismissed = false;
-    if (game.groupAutoMoves) dealTimer = setTimeout(autoCompleteIfReady, dealing);
+    // The deal's own safe moves keep the deal's message (and its number) on the status line.
+    if (game.groupAutoMoves) dealTimer = setTimeout(() => autoCompleteIfReady({ quiet: true }), dealing);
     checkStuck(1800);
   }
 
+  // The deal being played, as the wording describes it: its number, and whether it is on the checked-winnable
+  // list for the draw mode being played (a Draw One deal restarted in Draw Three makes no claim).
+  const dealInfo = () => ({
+    number: dealNumber,
+    label: dealNumber ? DealNumbers.format(dealNumber) : "",
+    winnable: !!dealNumber && DealNumbers.isWinnable(game.id, drawMode, dealNumber),
+  });
+
+  // A new numbered deal: from the checked-winnable list when that option is on and the game has a list.
+  function freshDeal() {
+    dealNumber = DealNumbers.choose(game.id, drawMode, winnableOnly);
+    return game.deal(Cards.seededRandom(dealNumber));
+  }
+
   function newGame() {
-    const deal = game.deal();
+    const deal = freshDeal();
     initialDeal = game.encode(deal);
-    startGame(deal, game.describe.newGame(drawMode));
+    startGame(deal, game.describe.newGame(drawMode, dealInfo()));
   }
 
   function restartDeal() {
@@ -1169,6 +1194,7 @@
     document.documentElement.dataset.game = game.id;
     // The deal and the board below are replaced right away; this keeps a stray render from mixing the two.
     state = game.deal();
+    dealNumber = null;
     history = [];
     computeLayout();
   }
@@ -1205,6 +1231,7 @@
     drawMode = game.drawModes && Number($("draw-mode").value) === 3 ? 3 : 1;
     hintsEnabled = $("hints-enabled").checked;
     autoFinish = $("auto-finish").checked;
+    winnableOnly = $("winnable-only").checked;
   }
 
   const chosenGame = () => games[$("game-choice").value] || game;
@@ -1214,6 +1241,13 @@
   function updateNewGameDialog() {
     const chosen = chosenGame();
     $("draw-mode-row").hidden = !chosen.drawModes;
+    // Offered for games with a checked-winnable list.
+    $("winnable-row").hidden = !DealNumbers.winnable(chosen.id, 1).length;
+    const current = dealInfo();
+    $("current-deal").hidden = chosen !== game || !current.number;
+    $("current-deal").textContent = current.number
+      ? `This is ${game.name} deal ${current.label}${current.winnable ? ", checked winnable" : ""}.`
+      : "";
     $("auto-finish-label").textContent = chosen.describe.autoFinishOption;
     const restart = $("restart-deal");
     if (chosen === game) {
@@ -1266,6 +1300,7 @@
     $("draw-mode").value = String(drawMode);
     $("hints-enabled").checked = hintsEnabled;
     $("auto-finish").checked = autoFinish;
+    $("winnable-only").checked = winnableOnly;
     updateNewGameDialog();
     $("new-game-dialog").showModal();
   });
@@ -1289,9 +1324,10 @@
     }
     enterGame(chosen);
     const restored = restoreGame();
-    // A game in progress keeps its draw mode; the hint and finishing choices apply as set here.
+    // A game in progress keeps its draw mode and deal; the hint and finishing choices apply as set here.
     hintsEnabled = $("hints-enabled").checked;
     autoFinish = $("auto-finish").checked;
+    winnableOnly = $("winnable-only").checked;
     if (!restored) {
       readGameOptions();
       newGame();
@@ -1337,7 +1373,7 @@
   const restored = restoreGame();
   applyPreferences();
   if (!restored) {
-    state = game.deal();
+    state = freshDeal();
     initialDeal = game.encode(state);
   }
   showTable(restored);

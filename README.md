@@ -11,6 +11,8 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Two games, each with its own saved game in progress: switch in the New game dialog and pick up the other game where you left it
 - FreeCell: four free cells, eight columns, sequences that move together when the free cells and empty columns allow it (the table shows how many cards can move right now), and cards that go home on their own once no other card could need them, undone together with the move that freed them
 - Klondike: Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
+- Winnable deals only (on by default for Klondike): every Klondike deal offered has been solved ahead of time by a solver that could see every card, and the solution replayed through the game's own rules (see below)
+- Numbered deals: every deal has a number, shown under the table, in the New game dialog and when you win
 - Standard 52-card Klondike deal with seven tableau columns
 - Four suit foundations, built from Ace through King
 - Alternating-color tableau sequences, built in descending order
@@ -51,6 +53,23 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - A card goes to its foundation automatically when no card left in play could still need it (an Ace or 2, or any card once both foundations of the other color reach the rank below it). This can be turned off in the New game dialog.
 - FreeCell is not scored; the time and the number of moves are kept.
 
+## Winnable deals
+
+Every deal has a number: deal N is the deck shuffled by a seeded random generator started from N, so the same number always gives the same cards.
+
+With **Winnable deals only** on (the default), Klondike deals come from a list of numbers checked ahead of time, one list for Draw One and one for Draw Three. A deal is on the list only if a solver found a way to win it, and that solution was then played move by move through the game's own rules and ended in a win. The solver sees every card, including the face-down ones, which is how solitaire solvers define "winnable": a player who can't see them can still lose a winnable deal by guessing wrong, and the game says so.
+
+The list makes no claim about deals left off it. Of deals 1 to 10,000:
+
+| | On the list | Solver gave up (effort limit) | Solver ran out of moves to try |
+|---|---|---|---|
+| Draw One | 8,132 (81%) | 1,608 | 260 |
+| Draw Three | 7,194 (72%) | 1,917 | 889 |
+
+Neither kind of miss proves a deal can't be won, so some winnable deals are missing, and they are the ones the solver found hardest. The list probably leans towards deals with a clearer way through, more so in Draw Three, though what a solver finds hard and what a player finds hard won't always match. Turn the option off to play any of a million deals, unchecked. FreeCell has no list yet.
+
+The lists are written by `tools/deals/solve.js` (see `tools/deals/README.md`).
+
 ## Saved games and privacy
 
 Each game's game in progress, and the preferences, are stored in the browser's local storage on the device being used. There are no accounts or remote game-progress services. Clearing browser site data will remove the saved game. A saved game is not automatically shared between browsers or devices.
@@ -78,6 +97,8 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Tap a foundation card, then a highlighted column, and verify it moves back down for −15 points.
 - [ ] Verify undo restores the previous board and move count.
 - [ ] Use New game → Restart this deal and verify the same cards are dealt.
+- [ ] Verify the deal number shows under the table and in the New game dialog ("checked winnable" for Klondike with Winnable deals only on), and in the win message.
+- [ ] Turn Winnable deals only off, deal, and verify the dialog no longer says "checked winnable"; reload and verify the setting is kept.
 - [ ] Pause and resume; verify the timer stops while paused and while the app is in the background.
 - [ ] Reload the page and verify the current game is restored; reload a won game and verify the timer stays stopped.
 - [ ] Change settings, reload, and verify preferences persist.
@@ -96,13 +117,17 @@ The code is split so each game brings only its own rules; the table, cards, soun
 - `index.html` — page structure and dialogs; loads the scripts below in order
 - `style.css` — table, cards, mobile-first responsive layout, and presentation preferences
 - `js/core/cards.js` — suits, ranks, card names and colours, the shuffled deck (with an optional seeded random source, so a deal can be replayed from a number), and the one-letter card codes used in saves
+- `js/core/deal-numbers.js` — deal numbers: reading a game's checked-winnable list and choosing the next deal from it
 - `js/core/preferences.js` — device preferences shared by every game, and checking saved ones
 - `js/core/sound.js` — the synthesized card sounds
 - `js/ui/motion.js` — card motion: gliding, flipping, dealing, shaking, snapping back, and the win fountain
 - `js/games/klondike.js` — Klondike's rules with no page code: dealing, legal moves, scoring, the best spot for a tap, automatic finishing, hints, "no moves left", the save format, and the wording of rule explanations
 - `js/games/freecell.js` — FreeCell's rules in the same shape: dealing, legal moves and how many cards can move together, free cells, the best spot for a tap, safe automatic moves, hints, "no moves left", the save format, and the wording
+- `js/solvers/klondike-solver.js` — a Klondike solver that sees every card, with a replay that checks its solutions through `js/games/klondike.js`; used to build the winnable lists, not loaded by the page
+- `js/data/klondike-deals.js` — the checked-winnable Klondike deal numbers, generated by `tools/deals/solve.js`
 - `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, switching games, and saving on this device. Each game describes its table (stock and waste or free cells, the number of columns), and the table asks it every rule question.
-- `tests/` — tests for the rules and preferences
+- `tests/` — tests for the rules, preferences, deal numbers and the solver, including re-solving a sample of the shipped winnable deals
+- `tools/deals/` — the tool that pre-solves deals and writes the winnable lists (see its README)
 - `tools/equivalence/` — a development check that a change leaves the games behaving exactly as before (needs Playwright; see its README)
 
 The scripts are plain files that share one `Solitaire` global, not ES modules, because browsers refuse to load modules from a page opened straight from disk.
