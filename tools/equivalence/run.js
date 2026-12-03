@@ -1,0 +1,517 @@
+/*
+  Behaviour-equivalence harness. It plays a seeded random walk of real player actions (taps, mouse drags,
+  keys, hints, undo, pause, new deals, settings, resizes, reloads) against one copy of the game, and records
+  everything a player could observe after each action: the board's HTML, the saved game, the status line,
+  open dialogs, the toolbar, focus and layout sizes.
+
+  Timers and Math.random are faked and seeded, and every choice is made from what is on screen, so two
+  versions of the game that behave identically produce byte-identical traces. Run it on the code before and
+  after a change and compare the two with compare.js (check.sh does all three steps).
+
+  Usage: node tools/equivalence/run.js <gameFolder> <out.json> [scenarioNameFilter]
+  Needs Playwright with Chromium (see README.md in this folder).
+*/
+const { chromium } = require("playwright");
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+
+const [appDir, outFile, filter] = process.argv.slice(2);
+if (!appDir || !outFile) {
+  console.error("Usage: node run.js <gameFolder> <out.json> [scenarioNameFilter]");
+  process.exit(2);
+}
+let url;
+const KEY = "heritage-klondike-save-v1"; // Klondike's saved game
+const APP_KEY = "heritage-solitaire-v1"; // app-wide preferences and current game, in versions that have it
+const FREECELL_KEY = "heritage-freecell-save-v1";
+const FREECELL = "js/games/freecell.js";
+
+const SUITS = ["♠", "♥", "♦", "♣"];
+const CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const RANK = { A: 1, J: 11, Q: 12, K: 13 };
+function parse(card) {
+  const suit = card.slice(-1);
+  const r = card.slice(0, -1);
+  return { suit, rank: RANK[r] || Number(r) };
+}
+const code = (c) => CODES[SUITS.indexOf(c.suit) * 13 + c.rank - 1];
+const foundationCodes = (suit, n) => Array.from({ length: n }, (_, i) => code({ suit, rank: i + 1 })).join("");
+
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const quietPrefs = (extra = {}) => ({ textSize: "normal", highContrast: false, animationSpeed: 0, soundEnabled: false, soundVolume: 35, tapMode: "auto", ...extra });
+
+// Near-win: tap the 7♠ on the waste and everything else finishes itself.
+const nearWin = [
+  "",
+  code(parse("7♠")),
+  foundationCodes("♠", 6),
+  foundationCodes("♥", 7),
+  foundationCodes("♦", 7),
+  foundationCodes("♣", 7),
+  "0" + ["K♠", "Q♥", "J♣", "10♦", "9♠", "8♥"].map((c) => code(parse(c))).join(""),
+  "0" + ["K♥", "Q♣", "J♦", "10♠", "9♥", "8♣"].map((c) => code(parse(c))).join(""),
+  "0" + ["K♣", "Q♦", "J♠", "10♥", "9♣", "8♦"].map((c) => code(parse(c))).join(""),
+  "0" + ["K♦", "Q♠", "J♥", "10♣", "9♦", "8♠"].map((c) => code(parse(c))).join(""),
+  "0",
+  "0",
+  "0",
+].join("|");
+
+// FreeCell near the end: every foundation up to the 8 and the twenty cards left scrambled across the columns.
+const freecellNearWin = [
+  "", "", "", "",
+  ...SUITS.map((suit) => foundationCodes(suit, 8)),
+  ...[["K♠", "9♥", "Q♦"], ["10♣", "J♥"], ["K♥", "9♠", "Q♣"], ["10♦", "J♠"], ["K♦", "9♣", "Q♥"], ["10♠", "J♣", "9♦"], ["K♣", "10♥", "J♦"], ["Q♠"]].map(
+    (column) => column.map((c) => code(parse(c))).join(""),
+  ),
+].join("|");
+
+// FreeCell one decision from the end: each king sits on a queen; free the queens and the rest goes home.
+const freecellFinish = [
+  "", "", "", "",
+  ...SUITS.map((suit) => foundationCodes(suit, 11)),
+  ...[["Q♠", "K♥"], ["Q♥", "K♠"], ["Q♦", "K♣"], ["Q♣", "K♦"], [], [], [], []].map((column) => column.map((c) => code(parse(c))).join("")),
+].join("|");
+
+// A FreeCell scenario starts with FreeCell as the game being played, and records FreeCell's save.
+const freecell = (prefs, save) => ({
+  requires: FREECELL,
+  save: null,
+  storage: { [APP_KEY]: { version: 1, game: "freecell", preferences: prefs }, ...(save ? { [FREECELL_KEY]: save } : {}) },
+  saveKeys: [FREECELL_KEY],
+});
+
+// Legacy object-format save: foundations in the wrong slots, history as objects, old autoFoundation flag.
+function legacySave() {
+  const rng = mulberry(99);
+  const deck = [];
+  for (const suit of SUITS) for (let rank = 1; rank <= 13; rank++) deck.push({ suit, rank, faceUp: false, id: suit + rank });
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  const take = (suit, rank) => {
+    const i = deck.findIndex((c) => c.suit === suit && c.rank === rank);
+    const [c] = deck.splice(i, 1);
+    c.faceUp = true;
+    return c;
+  };
+  const foundations = [[take("♣", 1)], [take("♠", 1), take("♠", 2)], [], [take("♥", 1)]];
+  const tableau = Array.from({ length: 7 }, () => []);
+  for (let col = 0; col < 7; col++)
+    for (let row = 0; row <= col; row++) {
+      const c = deck.pop();
+      c.faceUp = row === col;
+      tableau[col].push(c);
+    }
+  const state = { stock: deck, waste: [], foundations, tableau };
+  return { state, history: [{ state: JSON.parse(JSON.stringify(state)), moves: 0, score: 0 }], moves: 4, score: 40, seconds: 33, autoFoundation: false, drawMode: 3 };
+}
+
+// Each scenario starts from its own saved game (or none) and screen size, with its own seed.
+// "loose" scenarios have animation on, which runs on the browser's real frame clock, so they ignore the
+// inline z-index and transform values that animation leaves mid-flight.
+// "requires" names a file the game folder must have; the scenario is skipped for versions without it.
+const scenarios = [
+  { name: "fresh-phone", viewport: { width: 390, height: 844 }, seed: 1, steps: 500, save: { preferences: quietPrefs(), state: "x" } },
+  { name: "fresh-phone-select", viewport: { width: 390, height: 844 }, seed: 2, steps: 300, save: { preferences: quietPrefs({ tapMode: "select" }), state: "x" } },
+  { name: "fresh-desktop", viewport: { width: 1280, height: 800 }, seed: 3, steps: 300, save: { preferences: quietPrefs({ textSize: "large", highContrast: true }), state: "x" } },
+  { name: "fresh-landscape", viewport: { width: 844, height: 390 }, seed: 4, steps: 300, save: { preferences: quietPrefs(), state: "x" } },
+  { name: "fresh-small", viewport: { width: 320, height: 568 }, seed: 5, steps: 250, save: { preferences: quietPrefs(), state: "x" } },
+  { name: "draw3-phone", viewport: { width: 390, height: 844 }, seed: 6, steps: 300, save: { preferences: quietPrefs(), state: "x" }, startDraw3: true },
+  { name: "draw3-desktop-select", viewport: { width: 1280, height: 800 }, seed: 7, steps: 300, save: { preferences: quietPrefs({ tapMode: "select" }), state: "x" }, startDraw3: true },
+  { name: "near-win", viewport: { width: 390, height: 844 }, seed: 8, steps: 120, save: { version: 2, state: nearWin, initialDeal: nearWin, history: [], moves: 50, score: 300, seconds: 100, drawMode: 1, hintsEnabled: true, autoFinish: true, paused: false, preferences: quietPrefs() } },
+  { name: "near-win-noauto", viewport: { width: 390, height: 844 }, seed: 9, steps: 120, save: { version: 2, state: nearWin, initialDeal: nearWin, history: [], moves: 50, score: 300, seconds: 100, drawMode: 1, hintsEnabled: false, autoFinish: false, paused: true, preferences: quietPrefs({ tapMode: "select" }) } },
+  { name: "legacy", viewport: { width: 390, height: 844 }, seed: 10, steps: 200, save: legacySave(), loose: true },
+  { name: "garbage", viewport: { width: 390, height: 844 }, seed: 11, steps: 60, raw: "{not json", loose: true },
+  { name: "fresh-phone-2", viewport: { width: 390, height: 844 }, seed: 12, steps: 400, save: { preferences: quietPrefs(), state: "x" } },
+  { name: "fresh-desktop-2", viewport: { width: 1280, height: 800 }, seed: 13, steps: 400, save: { preferences: quietPrefs({ tapMode: "select" }), state: "x" } },
+  // Animation and sound on: also checks Math.random is consumed in the same order (sound/celebration use it).
+  { name: "animated-phone", viewport: { width: 390, height: 844 }, seed: 14, steps: 200, save: null, loose: true },
+  { name: "freecell-phone", viewport: { width: 390, height: 844 }, seed: 21, steps: 300, ...freecell(quietPrefs()) },
+  { name: "freecell-desktop-select", viewport: { width: 1280, height: 800 }, seed: 22, steps: 250, ...freecell(quietPrefs({ tapMode: "select" })) },
+  { name: "freecell-landscape", viewport: { width: 844, height: 390 }, seed: 23, steps: 200, ...freecell(quietPrefs()) },
+  {
+    name: "freecell-near-win",
+    viewport: { width: 390, height: 844 },
+    seed: 24,
+    steps: 120,
+    ...freecell(quietPrefs(), { version: 2, state: freecellNearWin, initialDeal: freecellNearWin, history: [], moves: 40, score: 0, seconds: 300, hintsEnabled: true, autoFinish: true, paused: false }),
+  },
+  {
+    name: "freecell-finish",
+    viewport: { width: 390, height: 844 },
+    seed: 26,
+    steps: 40,
+    ...freecell(quietPrefs(), { version: 2, state: freecellFinish, initialDeal: freecellFinish, history: [], moves: 90, score: 0, seconds: 600, hintsEnabled: true, autoFinish: true, paused: false }),
+  },
+  // Starts in Klondike, switches between the games through the New game dialog, and records both saves.
+  { name: "switch-games", viewport: { width: 390, height: 844 }, seed: 25, steps: 300, requires: FREECELL, games: true, save: { preferences: quietPrefs(), state: "x" }, saveKeys: [KEY, FREECELL_KEY] },
+  { name: "animated-near-win", viewport: { width: 390, height: 844 }, seed: 15, steps: 80, loose: true, save: { version: 2, state: nearWin, initialDeal: nearWin, history: [], moves: 50, score: 300, seconds: 100, drawMode: 1, hintsEnabled: true, autoFinish: true, paused: false, preferences: { ...quietPrefs(), animationSpeed: 1, soundEnabled: true } } },
+];
+
+async function signature(page, loose, saveKeys) {
+  return page.evaluate(
+    ({ KEY, APP_KEY, loose, saveKeys }) => {
+      const board = document.getElementById("board").cloneNode(true);
+      if (loose) {
+        board.querySelectorAll("[style]").forEach((el) => {
+          el.style.removeProperty("z-index");
+          el.style.removeProperty("transform");
+          el.removeAttribute("data-z");
+        });
+        board.querySelectorAll(".shake, .dragging").forEach((el) => el.classList.remove("shake", "dragging"));
+      }
+      const a = document.activeElement;
+      const focus = a ? [a.tagName, a.id, a.className, a.dataset && JSON.stringify(a.dataset)].join("/") : "";
+      const root = document.documentElement.style;
+      const vars = ["--card-w", "--card-h", "--gap", "--row-gap", "--tableau-h", "--index-size", "--motion-scale"].map((v) => root.getPropertyValue(v)).join(",");
+      // Preferences moved from Klondike's save to an app-wide save when the collection began; record them
+      // separately, from wherever this version keeps them, so versions before and after compare.
+      let prefs = null;
+      const saves = saveKeys.map((key) => {
+        let save = localStorage.getItem(key);
+        try {
+          const parsed = JSON.parse(save);
+          if (key === KEY && parsed && typeof parsed === "object" && "preferences" in parsed) {
+            prefs = parsed.preferences;
+            delete parsed.preferences;
+            save = JSON.stringify(parsed);
+          }
+        } catch (error) {
+          // not JSON: record as it is
+        }
+        return save;
+      });
+      const save = saves.length === 1 ? saves[0] : JSON.stringify(saves);
+      try {
+        const app = JSON.parse(localStorage.getItem(APP_KEY));
+        if (app && app.preferences) prefs = app.preferences;
+      } catch (error) {
+        // no app-wide save in this version
+      }
+      return {
+        save,
+        prefs: JSON.stringify(prefs),
+        status: document.getElementById("status").textContent,
+        dialogs: [...document.querySelectorAll("dialog[open]")].map((d) => d.id).join(","),
+        // Older versions may lack an element; record null rather than fail.
+        winSummary: (document.getElementById("win-summary") || {}).textContent || null,
+        stuckUndo: (document.getElementById("stuck-undo") || {}).disabled ?? null,
+        toolbar: document.querySelector(".toolbar").innerHTML,
+        footer: document.querySelector("footer").textContent.replace(/\s+/g, " ").trim(),
+        board: board.outerHTML,
+        body: document.body.className,
+        focus,
+        vars,
+      };
+    },
+    { KEY, APP_KEY, loose, saveKeys },
+  );
+}
+
+async function centre(page, selector, index = 0, offset) {
+  return page.evaluate(
+    ({ selector, index, offset }) => {
+      const el = document.querySelectorAll(selector)[index];
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return offset ? { x: r.left + Math.min(offset.x, r.width / 2), y: r.top + Math.min(offset.y, r.height / 2) } : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    },
+    { selector, index, offset },
+  );
+}
+
+// Web Animations run on the browser's own frame clock, not the faked timers, so wait for them to finish.
+async function settle(page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+}
+
+async function runScenario(browser, sc) {
+  const value = sc.raw != null ? sc.raw : sc.save ? JSON.stringify(sc.save) : null;
+  const origin = new URL(url).origin;
+  const entries = [...(value == null ? [] : [{ name: KEY, value }]), ...Object.entries(sc.storage || {}).map(([name, v]) => ({ name, value: JSON.stringify(v) }))];
+  const context = await browser.newContext({
+    viewport: sc.viewport,
+    storageState: { cookies: [], origins: entries.length ? [{ origin, localStorage: entries }] : [] },
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e && e.message)));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !/fonts\.googleapis|fonts\.gstatic|ERR_|net::/.test(m.text())) errors.push("console: " + m.text());
+  });
+  await page.addInitScript(
+    ({ seed }) => {
+      window.__resizes = 0;
+      window.addEventListener("resize", () => window.__resizes++);
+      // Seeded Math.random for the page (deck shuffles, sound, celebration).
+      let a = seed >>> 0;
+      Math.random = () => {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    },
+    { seed: sc.seed * 7919 },
+  );
+  // Web fonts can't load in the sandbox; fail them at once so a late relayout can't move cards mid-click.
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
+  await page.goto(url);
+  await page.evaluate(() => document.fonts.ready);
+  await page.clock.runFor(2500);
+  if (sc.loose) await settle(page);
+  const rng = mulberry(sc.seed);
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+  const trace = [];
+  const record = async (label) => trace.push({ label, ...(await signature(page, sc.loose, sc.saveKeys || [KEY])), errors: errors.splice(0) });
+  await record("load");
+
+  if (sc.startDraw3) {
+    await page.click("#new-game");
+    await page.selectOption("#draw-mode", "3");
+    await page.click("#start-new-game");
+    await page.clock.runFor(2500);
+    await record("draw3");
+  }
+
+  const sizes = [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }, { width: 360, height: 640 }, { width: 768, height: 1024 }];
+
+  for (let step = 0; step < sc.steps; step++) {
+    const info = await page.evaluate(() => ({
+      dialogs: [...document.querySelectorAll("dialog[open]")].map((d) => d.id),
+      cards: document.querySelectorAll("#board .card[data-card]:not(.inert)").length,
+      allCards: document.querySelectorAll("#board .card").length,
+      columns: document.querySelectorAll("#board .column").length,
+      hinted: document.querySelectorAll("#board .hinted").length,
+      focusables: document.querySelectorAll('#board [tabindex="0"]').length,
+      cells: document.querySelectorAll("#board .cell").length,
+    }));
+    let label;
+    if (info.dialogs.includes("stuck-dialog")) {
+      const b = pick(["stuck-undo", "stuck-restart", "stuck-new", "stuck-close", "stuck-undo"]);
+      label = "stuck:" + b;
+      if (await page.$eval("#" + b, (el) => el.disabled)) await page.click("#stuck-close");
+      else await page.click("#" + b);
+    } else if (info.dialogs.includes("win-dialog")) {
+      label = "win:play-again";
+      await page.click("#play-again");
+    } else {
+      const r = rng() * 100;
+      const hintsOn = await page.$eval("#hint", (el) => !el.disabled);
+      if (r < 30 && hintsOn) {
+        // Play like a person following the hints: ask, then drag the card where the hint points.
+        await page.click("#hint");
+        const h = await page.evaluate(() => {
+          const status = document.getElementById("status").textContent;
+          const m = /^Try moving the (.+?) (to its foundation|into the empty column|to a free cell|onto the .+)\.$/.exec(status);
+          const els = [...document.querySelectorAll("#board .hinted")];
+          const box = (el, top) => {
+            const r = el.getBoundingClientRect();
+            return top ? { x: r.left + Math.min(10, r.width / 2), y: r.top + Math.min(7, r.height / 2) } : { x: r.left + r.width / 2, y: r.top + Math.min(20, r.height / 2) };
+          };
+          if (!m) return { stock: els.some((el) => el.id === "stock") };
+          const name = m[1].charAt(0).toUpperCase() + m[1].slice(1);
+          const source = els.find((el) => el.getAttribute("aria-label") === name);
+          const target = els.find((el) => el !== source);
+          return source && target ? { from: box(source, true), to: box(target, false) } : {};
+        });
+        label = "follow-hint";
+        if (h.stock) {
+          label += ":stock";
+          const p = await centre(page, "#stock");
+          await page.mouse.click(p.x, p.y);
+        } else if (h.from) {
+          label += ":drag";
+          await page.mouse.move(h.from.x, h.from.y);
+          await page.mouse.down();
+          await page.mouse.move(h.from.x + 3, h.from.y + 3);
+          await page.mouse.move(h.to.x, h.to.y, { steps: 4 });
+          await page.mouse.up();
+        }
+      } else if (r < 52 && info.cards) {
+        const i = Math.floor(rng() * info.cards);
+        const p = await centre(page, "#board .card[data-card]:not(.inert)", i, { x: 10, y: 7 });
+        label = "tap-card:" + i;
+        await page.mouse.click(p.x, p.y);
+      } else if (r < 54) {
+        if (info.hinted) {
+          const p = await centre(page, "#board .hinted", 0, { x: 10, y: 7 });
+          label = "tap-hinted";
+          await page.mouse.click(p.x, p.y);
+        } else {
+          label = "hint";
+          await page.click("#hint", { force: true, trial: false }).catch(() => {});
+        }
+      } else if (r < 66 && info.cells) {
+        const i = Math.floor(rng() * info.cells);
+        label = "cell:" + i;
+        const p = await centre(page, "#board .cell", i);
+        await page.mouse.click(p.x, p.y);
+      } else if (r < 66) {
+        label = "stock";
+        const p = await centre(page, "#stock");
+        await page.mouse.click(p.x, p.y);
+      } else if (r < 69) {
+        const i = Math.floor(rng() * info.columns);
+        label = "column-dispatch:" + i;
+        await page.evaluate((i) => document.querySelectorAll("#board .column")[i].click(), i);
+      } else if (r < 72) {
+        const i = Math.floor(rng() * 4);
+        label = "foundation:" + i;
+        const p = await centre(page, "#board .foundation", i);
+        await page.mouse.click(p.x, p.y);
+      } else if (r < 79 && info.cards) {
+        const i = Math.floor(rng() * info.cards);
+        const from = await centre(page, "#board .card[data-card]:not(.inert)", i, { x: 10, y: 7 });
+        const toCell = info.cells > 0 && rng() < 0.2;
+        const toFoundation = !toCell && rng() < 0.25;
+        const j = toCell ? Math.floor(rng() * info.cells) : toFoundation ? Math.floor(rng() * 4) : Math.floor(rng() * info.columns);
+        const to = toCell
+          ? await centre(page, "#board .cell", j)
+          : toFoundation
+          ? await centre(page, "#board .foundation", j)
+          : await page.evaluate((j) => {
+              const col = document.querySelectorAll("#board .column")[j];
+              const last = col.querySelector(".card:last-child") || col;
+              const r = last.getBoundingClientRect();
+              return { x: r.left + r.width / 2, y: r.top + Math.min(20, r.height / 2) };
+            }, j);
+        const jitter = (rng() - 0.5) * 30;
+        label = `drag:${i}->${toCell ? "cell" : toFoundation ? "f" : "c"}${j}`;
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(from.x + 3, from.y + 3);
+        await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 3 });
+        await page.mouse.move(to.x + jitter, to.y + jitter, { steps: 3 });
+        await page.mouse.up();
+      } else if (r < 84) {
+        label = "undo";
+        await page.click("#undo", { timeout: 200 }).catch(() => {});
+      } else if (r < 89 && info.focusables) {
+        const i = Math.floor(rng() * info.focusables);
+        const key = pick(["Enter", "Enter", " ", "Escape"]);
+        label = `key:${i}:${key}`;
+        await page.evaluate((i) => document.querySelectorAll('#board [tabindex="0"]')[i].focus(), i);
+        await page.keyboard.press(key === " " ? "Space" : key);
+      } else if (r < 90) {
+        label = "pause";
+        await page.click("#pause");
+      } else if (r < 92) {
+        const choice = pick(["start", "restart", "cancel", "start3", "start-nohints", "start-noauto", ...(sc.games ? ["switch", "switch", "switch-continue"] : [])]);
+        label = "newgame:" + choice;
+        await page.click("#new-game");
+        if (choice.startsWith("switch")) {
+          const other = (await page.$eval("#game-choice", (e) => e.value)) === "klondike" ? "freecell" : "klondike";
+          await page.selectOption("#game-choice", other);
+          const resume = choice === "switch-continue" && (await page.isVisible("#restart-deal"));
+          await page.click(resume ? "#restart-deal" : "#start-new-game");
+          await page.clock.runFor(2500);
+          if (sc.loose) await settle(page);
+          await record(step + ":" + label + ":" + other + (resume ? ":continue" : ":new"));
+          continue;
+        }
+        // Draw mode is only offered for games that have it.
+        if (choice === "start3" && (await page.isVisible("#draw-mode"))) await page.selectOption("#draw-mode", rng() < 0.5 ? "3" : "1");
+        if (choice === "start-nohints") await page.uncheck("#hints-enabled");
+        if (choice === "start-noauto") await page.uncheck("#auto-finish");
+        await page.click(choice === "restart" ? "#restart-deal" : choice === "cancel" ? "#cancel-new-game" : "#start-new-game");
+      } else if (r < 94) {
+        const choice = pick(["tap", "text", "contrast", "cancel", "anim"]);
+        label = "settings:" + choice;
+        await page.click("#open-settings");
+        if (choice === "tap") await page.selectOption("#tap-mode", (await page.$eval("#tap-mode", (e) => e.value)) === "auto" ? "select" : "auto");
+        if (choice === "text") await page.selectOption("#text-size", (await page.$eval("#text-size", (e) => e.value)) === "normal" ? "large" : "normal");
+        if (choice === "contrast") await page.click("#high-contrast");
+        if (choice === "anim" && sc.loose) await page.selectOption("#animation-speed", pick(["0", "1", "1.5"]));
+        await page.click(choice === "cancel" ? "#cancel-settings" : "#save-settings");
+      } else if (r < 96.5) {
+        const size = pick(sizes);
+        label = `resize:${size.width}x${size.height}`;
+        const before = page.viewportSize();
+        const seen = await page.evaluate(() => window.__resizes);
+        await page.setViewportSize(size);
+        // The resize event arrives on the browser's frame clock; wait for it before advancing the fake timers.
+        if (before.width !== size.width || before.height !== size.height) {
+          for (let tries = 0; tries < 200 && (await page.evaluate(() => window.__resizes)) === seen; tries++) await new Promise((r) => setTimeout(r, 5));
+        }
+      } else if (r < 98) {
+        label = "reload";
+        await page.reload();
+        await page.evaluate(() => document.fonts.ready);
+      } else {
+        label = "tap-empty-table";
+        const box = await page.evaluate(() => {
+          const r = document.getElementById("board-wrap").getBoundingClientRect();
+          return { x: r.right - 3, y: r.bottom - 3 };
+        });
+        await page.mouse.click(box.x, box.y);
+      }
+    }
+    // Long enough for the "no moves left" check, short enough that a hint is still showing next step.
+    await page.clock.runFor(1200);
+    if (sc.loose) await settle(page);
+    await record(step + ":" + label);
+  }
+  await context.close();
+  return trace;
+}
+
+(async () => {
+  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+  const root = path.resolve(appDir);
+  const server = http.createServer((req, res) => {
+    const requested = decodeURIComponent(req.url.split("?")[0]);
+    const file = path.join(root, requested === "/" ? "index.html" : requested);
+    if (!file.startsWith(root + path.sep)) {
+      res.writeHead(403);
+      res.end();
+      return;
+    }
+    fs.readFile(file, (err, data) => {
+      if (err) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "content-type": (types[path.extname(file)] || "application/octet-stream") + "; charset=utf-8" });
+      res.end(data);
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  url = `http://127.0.0.1:${server.address().port}/index.html`;
+  const browser = await chromium.launch();
+  const chosen = scenarios.filter((s) => (!filter || s.name.includes(filter)) && (!s.requires || fs.existsSync(path.join(root, s.requires))));
+  const results = {};
+  console.log(`Playing ${chosen.length} scenarios against ${root}`);
+  // Run a few scenarios at once; each has its own isolated browser context.
+  const queue = [...chosen];
+  const workers = Array.from({ length: 4 }, async () => {
+    while (queue.length) {
+      const sc = queue.shift();
+      const t0 = Date.now();
+      results[sc.name] = await runScenario(browser, sc);
+      const errs = results[sc.name].flatMap((s) => s.errors);
+      console.log(`${sc.name}: ${results[sc.name].length} steps in ${((Date.now() - t0) / 1000).toFixed(1)}s, ${errs.length} page errors`);
+    }
+  });
+  await Promise.all(workers);
+  await browser.close();
+  server.close();
+  fs.writeFileSync(outFile, JSON.stringify(results));
+})();

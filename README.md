@@ -1,6 +1,6 @@
-# Klondike Solitaire
+# Solitaire: Klondike and FreeCell
 
-A classic, mobile-friendly Klondike Solitaire game with a heritage parlor look. Built with plain HTML, CSS, and JavaScript. No build tools, package manager, account, installation, or server are required.
+Classic, mobile-friendly solitaire with a heritage parlor look: Klondike and FreeCell, chosen from the New game dialog. Built with plain HTML, CSS, and JavaScript. No build tools, package manager, account, installation, or server are required.
 
 ## Play
 
@@ -8,7 +8,9 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 
 ## Features
 
-- Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
+- Two games, each with its own saved game in progress: switch in the New game dialog and pick up the other game where you left it
+- FreeCell: four free cells, eight columns, sequences that move together when the free cells and empty columns allow it (the table shows how many cards can move right now), and cards that go home on their own once no other card could need them, undone together with the move that freed them
+- Klondike: Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
 - Standard 52-card Klondike deal with seven tableau columns
 - Four suit foundations, built from Ace through King
 - Alternating-color tableau sequences, built in descending order
@@ -29,6 +31,8 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 
 ## Rules
 
+### Klondike
+
 - Build tableau columns downward in alternating colors (for example, a black 8 on a red 9).
 - Only a King can start an empty tableau column.
 - Build each foundation upward by suit, starting with an Ace.
@@ -37,9 +41,19 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Move a face-up sequence together when its first card fits the destination column.
 - Turning the waste pile over keeps the cards in the order they were drawn.
 
+### FreeCell
+
+- All 52 cards are dealt face up into eight columns.
+- Build tableau columns downward in alternating colors. Any card can start an empty column.
+- Each of the four free cells holds one card.
+- Build each foundation upward by suit, starting with an Ace. Cards on the foundations stay there.
+- A sequence moves together when there is room to move it one card at a time: one more card than the empty free cells, doubled for each empty column that isn't the destination.
+- A card goes to its foundation automatically when no card left in play could still need it (an Ace or 2, or any card once both foundations of the other color reach the rank below it). This can be turned off in the New game dialog.
+- FreeCell is not scored; the time and the number of moves are kept.
+
 ## Saved games and privacy
 
-The current game and preferences are stored in the browser's local storage on the device being used. There are no accounts or remote game-progress services. Clearing browser site data will remove the saved game. A saved game is not automatically shared between browsers or devices.
+Each game's game in progress, and the preferences, are stored in the browser's local storage on the device being used. There are no accounts or remote game-progress services. Clearing browser site data will remove the saved game. A saved game is not automatically shared between browsers or devices.
 
 ## Run locally
 
@@ -69,10 +83,15 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Change settings, reload, and verify preferences persist.
 - [ ] Test hints, the tap-to-select setting, and automatic endgame completion.
 - [ ] Test keyboard play and the high-contrast/larger-text settings.
+- [ ] Choose FreeCell in the New game dialog; verify eight columns, four free cells, no stock or score, and that Aces and 2s go home on their own.
+- [ ] In FreeCell, move a card to a free cell by tap and by drag; try a sequence longer than the "Can move" number and verify the reason given.
+- [ ] Undo in FreeCell after a move that sent cards home automatically; verify they come back with it.
+- [ ] Switch back to Klondike with "Continue saved Klondike game" and verify it is exactly where you left it; reload and verify the last game played opens.
+- [ ] Run `tools/equivalence/check.sh` after any change meant to leave behavior alone (see `tools/equivalence/README.md`).
 
 ## Project files
 
-The code is split so more solitaire games can join Klondike later, each bringing only its own rules.
+The code is split so each game brings only its own rules; the table, cards, sounds, motion and preferences are shared.
 
 - `index.html` — page structure and dialogs; loads the scripts below in order
 - `style.css` — table, cards, mobile-first responsive layout, and presentation preferences
@@ -81,8 +100,10 @@ The code is split so more solitaire games can join Klondike later, each bringing
 - `js/core/sound.js` — the synthesized card sounds
 - `js/ui/motion.js` — card motion: gliding, flipping, dealing, shaking, snapping back, and the win fountain
 - `js/games/klondike.js` — Klondike's rules with no page code: dealing, legal moves, scoring, the best spot for a tap, automatic finishing, hints, "no moves left", the save format, and the wording of rule explanations
-- `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, and saving on this device. It asks the game module every rule question. Its layout is still Klondike's shape and becomes data-driven when a second game arrives.
+- `js/games/freecell.js` — FreeCell's rules in the same shape: dealing, legal moves and how many cards can move together, free cells, the best spot for a tap, safe automatic moves, hints, "no moves left", the save format, and the wording
+- `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, switching games, and saving on this device. Each game describes its table (stock and waste or free cells, the number of columns), and the table asks it every rule question.
 - `tests/` — tests for the rules and preferences
+- `tools/equivalence/` — a development check that a change leaves the games behaving exactly as before (needs Playwright; see its README)
 
 The scripts are plain files that share one `Solitaire` global, not ES modules, because browsers refuse to load modules from a page opened straight from disk.
 
@@ -93,6 +114,8 @@ The rules are tested with Node's built-in test runner (Node 18 or later; nothing
 ```sh
 node --test
 ```
+
+To check that a refactor changes nothing a player could see, `tools/equivalence/check.sh` plays the same seeded games in a headless browser before and after the change and compares every step (see `tools/equivalence/README.md`).
 
 ## License
 

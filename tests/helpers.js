@@ -4,9 +4,11 @@ globalThis.window = globalThis; // the preferences module asks the "window" abou
 require("../js/core/cards.js");
 require("../js/core/preferences.js");
 require("../js/games/klondike.js");
+require("../js/games/freecell.js");
 
 const { cards: Cards, preferences: Preferences, games } = globalThis.Solitaire;
 const Klondike = games.klondike;
+const FreeCell = games.freecell;
 
 const RANK_LETTERS = { A: 1, J: 11, Q: 12, K: 13 };
 
@@ -36,6 +38,17 @@ function position({ stock = "", waste = "", foundations = {}, tableau = [] } = {
   return state;
 }
 
+// A FreeCell position the same way, with up to four free cells and eight columns, every card face up:
+//   freecellPosition({ cells: ["K♠", "", "7♦"], foundations: { "♥": 2 }, tableau: ["9♣ 8♦", "Q♥"] })
+function freecellPosition({ cells = [], foundations = {}, tableau = [] } = {}) {
+  const c = Array.from({ length: 4 }, (_, i) => codes(cells[i] || ""));
+  const f = Cards.SUITS.map((suit) => Array.from({ length: foundations[suit] || 0 }, (_, i) => Cards.encodeCard({ suit, rank: i + 1 })).join(""));
+  const t = Array.from({ length: 8 }, (_, i) => codes(tableau[i] || ""));
+  const state = FreeCell.decode([...c, ...f, ...t].join("|"));
+  if (!state) throw new Error("Bad position");
+  return state;
+}
+
 // The same small seeded random source the tests use for repeatable deals.
 function seeded(seed) {
   let a = seed >>> 0;
@@ -50,4 +63,4 @@ function seeded(seed) {
 
 const names = (pile) => pile.map((card) => Cards.RANKS[card.rank] + card.suit).join(" ");
 
-module.exports = { Cards, Preferences, Klondike, position, seeded, names, code };
+module.exports = { Cards, Preferences, Klondike, FreeCell, position, freecellPosition, seeded, names, code };

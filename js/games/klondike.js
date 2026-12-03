@@ -354,12 +354,21 @@
 
   const describe = {
     mode: (drawCount) => (drawCount === 3 ? { name: "Draw Three", short: "Three" } : { name: "Draw One", short: "One" }),
+    stat: (state, drawCount) => ({ label: "DRAW", value: describe.mode(drawCount).short }),
+    autoFinishOption: "Automatically finish straightforward endings",
+    autoFinished: "The remaining foundation moves were completed automatically.",
+    stuckSummary: "Nothing more can be played, even after going through the stock again.",
     newGame: (drawCount) => `New ${describe.mode(drawCount).name} game dealt. Tap the stock to draw.`,
     moved: (result) => (result.fromFoundation ? "Card moved back to the tableau." : "Good move. Keep alternating colors as you build down."),
     drawn: (result) => (result.type === "recycle" ? "Stock recycled. Draw again when ready." : result.drawn.length === 1 ? "One card drawn. Play it to a column or foundation." : `${result.drawn.length} cards drawn. Play the top waste card.`),
     stockHint: (state) => (state.stock.length ? "Try drawing from the stock." : "Try turning the waste pile over and drawing again."),
     emptyFoundation: (i) => `The ace of ${SUIT_NAMES[SUITS[i]]} starts this foundation.`,
     foundationBack: (card) => `Tap a highlighted column to move the ${cardName(card)} back down (−15 points).`,
+    // Part of every game's wording, though Klondike never needs them: its foundation cards can come back
+    // down, and it has no free cells.
+    foundationFixed: "Cards on the foundations stay there.",
+    cellRejection: () => "Klondike has no free cells.",
+    noMove: (state, source) => `No move for the ${cardName(getRun(state, source)[0])} right now.`,
 
     columnRejection(state, source, col) {
       const card = getRun(state, source)[0];
@@ -384,6 +393,13 @@
   Solitaire.games.klondike = {
     id: "klondike",
     name: "Klondike",
+    // The table's shape. sideUnits and sideGaps size the cards for phones on their side: the card widths and
+    // gaps across the screen (stock and fanned waste, seven columns, two foundations wide).
+    table: { stock: true, cells: 0, columns: 7, hiddenCards: true, sideUnits: 10.44, sideGaps: 13 },
+    scored: true,
+    drawModes: true,
+    // Each card the automatic finish plays is its own step to undo.
+    groupAutoMoves: false,
     deal,
     foundationIndex,
     canPlaceOnFoundation,
@@ -394,6 +410,7 @@
     validSource,
     canMoveToColumn,
     canMoveToFoundation,
+    canMoveToCell: () => false, // Klondike has no free cells
     moveToColumn,
     moveToFoundation,
     canDraw,
