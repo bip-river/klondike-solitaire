@@ -18,7 +18,7 @@
 (function (Solitaire) {
   "use strict";
 
-  const { SUITS, RANKS, makeCard, topOf } = Solitaire.cards;
+  const { SUITS, RANKS, makeCard, topOf, encodeCard } = Solitaire.cards;
 
   const RANK_OF = Object.fromEntries(RANKS.map((r, i) => [r, i]).filter(([r]) => r));
 
@@ -217,6 +217,97 @@
     return "miss";
   }
 
+  // ---------------------------------------------------------------------------
+  // Plan steps: a goal in place of one answer. Any move is allowed, and after each the lesson works out whether
+  // the goal can still be reached; once it can't, the step says why. A goal names what must hold, all of it:
+  //   { home: ["A♣", "2♣"] }   those cards on their foundations
+  //   { empty: 1 }             at least that many empty columns
+  //   { freeCells: 2 }         at least that many empty free cells
+  //   { on: { "9♥": "10♠" } }  each card sitting right on the other, in a column
+  // The search looks at every card, so plan steps are for FreeCell, where every card shows.
+  // ---------------------------------------------------------------------------
+
+  // How many positions a plan's search may look at before it gives up. Past it nothing is claimed either way;
+  // the tests check that every search a lesson's own lines and expected mistakes need ends well inside it.
+  const PLAN_LIMIT = 20000;
+
+  // Among lines of the same length, the one a good player would choose: build on a card first, then send a
+  // card home, then park it in a free cell, and an empty column last (as "Keep a column empty" teaches).
+  const preference = (move) => (move.target.type === "tableau" ? (move.name.endsWith("> empty") ? 3 : 0) : move.target.type === "foundation" ? 1 : 2);
+  const preferred = (game, state, dim) =>
+    legalMoves(game, state)
+      .filter((move) => !move.draw && !touches(move, dim))
+      .sort((a, b) => preference(a) - preference(b));
+
+  const copy = (state) => JSON.parse(JSON.stringify(state));
+
+  // A position as the search counts it. Which free cell holds a card, and which order the step's own columns
+  // stand in, change nothing a goal or a move asks about (moves are named by their cards), so positions that
+  // differ only in those are one position. The faded columns keep their places.
+  function positionKey(state, dim) {
+    const pile = (cards) => cards.map((card) => encodeCard(card) + (card.faceUp ? "" : "?")).join("");
+    const own = state.tableau.filter((_, col) => !dim.includes(col)).map(pile).sort();
+    const cells = (state.cells || []).map(pile).sort();
+    return [state.foundations.map(pile).join(","), cells.join(","), own.join(","), state.stock ? pile(state.stock) + "/" + pile(state.waste) : ""].join("|");
+  }
+
+  function reached(game, state, goal = {}) {
+    const isHome = (text) => {
+      const { suit, rank } = parseCard(text);
+      return state.foundations.some((pile) => pile.some((card) => card.suit === suit && card.rank === rank));
+    };
+    const sitsOn = ([upper, lower]) => {
+      const [a, b] = [parseCard(upper), parseCard(lower)];
+      const same = (card, c) => card && card.suit === c.suit && card.rank === c.rank;
+      return state.tableau.some((pile) => pile.some((card, i) => same(card, b) && same(pile[i + 1], a)));
+    };
+    const empty = (piles) => piles.filter((pile) => !pile.length).length;
+    return (
+      (goal.home || []).every(isHome) &&
+      Object.entries(goal.on || {}).every(sitsOn) &&
+      empty(state.tableau) >= (goal.empty || 0) &&
+      empty(state.cells || []) >= (goal.freeCells || 0)
+    );
+  }
+
+  // The shortest line of moves from a position to a goal, leaving the faded piles alone: a list of move names
+  // ([] once the goal is met), null when no line reaches it, or undefined if the search gave up past `limit`
+  // positions. It looks at every position the moves can reach, so null means the goal can't be reached.
+  function plan(game, state, goal, dim = [], limit = PLAN_LIMIT) {
+    if (reached(game, state, goal)) return [];
+    const seen = new Set([positionKey(state, dim)]);
+    let frontier = [{ state, line: [] }];
+    while (frontier.length) {
+      const next = [];
+      for (const { state: from, line } of frontier) {
+        for (const move of preferred(game, from, dim)) {
+          const after = copy(from);
+          apply(game, after, move);
+          const key = positionKey(after, dim);
+          if (seen.has(key)) continue;
+          if (seen.size >= limit) return undefined;
+          seen.add(key);
+          const line2 = [...line, move.name];
+          if (reached(game, after, goal)) return line2;
+          next.push({ state: after, line: line2 });
+        }
+      }
+      frontier = next;
+    }
+    return null;
+  }
+
+  // The moves on offer that leave the goal out of reach, by name.
+  function deadEnds(game, state, goal, dim = []) {
+    return preferred(game, state, dim)
+      .filter((move) => {
+        const after = copy(state);
+        apply(game, after, move);
+        return plan(game, after, goal, dim) === null;
+      })
+      .map((move) => move.name);
+  }
+
   // The line on a lesson's "By the numbers" screen saying how often its rule won, from js/data/odds.js, or ""
   // without one: "The computer played 10,000 deals both ways, seeing only what you'd see. Holding cards back
   // won 51 in 100; sending each home at once, 48."
@@ -232,5 +323,5 @@
   }
 
   // The lessons themselves are added by js/data/lessons.js.
-  Solitaire.lessons = { parseCard, label, build, nameMove, findMove, isLegal, legalMoves, apply, pilesOf, stepDim, touches, judge, oddsLine, list: [] };
+  Solitaire.lessons = { parseCard, label, build, nameMove, findMove, isLegal, legalMoves, apply, pilesOf, stepDim, touches, judge, reached, plan, deadEnds, PLAN_LIMIT, oddsLine, list: [] };
 })((globalThis.Solitaire = globalThis.Solitaire || {}));
