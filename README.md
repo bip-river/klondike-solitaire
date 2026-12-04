@@ -8,7 +8,7 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 
 ## Features
 
-- Lessons (in the Menu): eight short, hands-on lessons on a small table, from how to play to playing better. Wrong answers play out, so you see what the move cost, and the Play better lessons end with what their rule is worth over 10,000 deals (see below). A first visit offers one, once, and "No moves left" suggests one
+- Lessons (in the Menu): eight short, hands-on lessons on a small table, from how to play to playing better. Wrong answers play out, so you see what the move cost, and a Play better lesson ends with what its rule is worth over 10,000 deals when that's clearly something (see below). A first visit offers one, once, and "No moves left" suggests one
 - Two games, each with its own saved game in progress: switch in the New game dialog and pick up the other game where you left it
 - FreeCell: four free cells, eight columns, sequences that move together when the free cells and empty columns allow it (the table shows how many cards can move right now), and cards that go home on their own once no other card could need them, undone together with the move that freed them
 - Klondike: Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
@@ -23,8 +23,8 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Drag cards with a finger, pen, or mouse; a near-miss drop still lands on the legal pile it overlaps most
 - Optional tap-to-select mode (Settings → Tapping a card): tap a card, then tap where it goes, or tap it again to move it to the best spot
 - Clear feedback when a move isn't allowed, explaining what the card needs
-- Legal destination highlighting and move hints that skip moves which change nothing, ranked the way a good player would think: turn over hidden cards (the biggest pile first), keep cards in play while the other colour still needs them, empty a column only when a king is ready for it, and, once nothing else helps, bring a card back down from a foundation if that frees a hidden card
-- Clear "No moves left" notice when nothing useful can be played, even after cycling the stock (Draw Three accounts for which cards actually come up) or borrowing a card back from a foundation, with Undo, Restart this deal, and New game options
+- Legal destination highlighting and move hints that skip moves which change nothing, ranked the way a good player would think: turn over hidden cards (the biggest pile first), keep a card out of its foundation while a card that fits on it is still out of sight, empty a column only when a king is ready for it, and, once nothing else helps, bring cards back down from a foundation so that a hidden card, a stock card or a table card can come into play. Hint follows such a way out through over the next presses, and never suggests a move back to a position the game has already had, so following it can't go round in circles. In Klondike it judges only by what you can see
+- Clear "No moves left" notice when nothing useful can be played, even after cycling the stock (Draw Three accounts for which cards actually come up) or bringing cards back down from a foundation, with Undo, Restart this deal, and New game options. When moves are left but each goes back to a position you've already had, Hint says that instead
 - Unlimited undo, and "Restart this deal" to replay the same cards from the start
 - Settings in three groups: Play (tapping a card, the Hint button, sending cards home when there's nothing to decide), Look (card text, animation, high contrast) and Sound (one slider; all the way down is off)
 - Local save and restore of the current game, opening deal, move history, time, mode, and preferences
@@ -70,7 +70,7 @@ A step either walks you through a move or asks you to find one:
 - **Walkthrough:** the move glows, and nothing else is allowed until you make it.
 - **Puzzle:** any move is allowed. If you're stuck, Show me (in Hint's place in the bar, even with Hint turned off) lights the answer. The answer is met with why it works. A tempting wrong move plays out, and the cards it left stuck are outlined. For example, in "Hold a card back", sending the 5♥ home leaves the 4♠ with nowhere to go, over three hidden cards. Then Try again.
 
-The Play better lessons end **by the numbers**: how often their rule won when the computer played the same 10,000 deals with it and without it. In Klondike it sees only what you'd see; in FreeCell, where every card shows, it plans ahead. For example: "The computer played 10,000 deals both ways. Using a free cell first won 85 in 100; the empty column first, 82." The numbers come from `tools/odds/run.js` (see `tools/odds/README.md`).
+A Play better lesson ends **by the numbers** when its rule won at least 2 more deals in 100: how often it won when the computer played the same 10,000 deals with it and without it. Today that's Dig where it's deepest and Keep a column empty; Hold a card back and Borrow from the foundation each won about 1 more in 100 (measured with the other rule still in play), so they end without numbers. In Klondike it sees only what you'd see and plays Hint's own suggestions; in FreeCell, where every card shows, it plans ahead. For example: "The computer played 10,000 deals both ways. Using a free cell first won 85 in 100; the empty column first, 82." The numbers come from `tools/odds/run.js` (see `tools/odds/README.md`).
 
 A lesson never counts in Statistics, never saves over your game, and has no clock. The list ticks the lessons you've finished.
 
@@ -148,8 +148,8 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Test hints, the tap-to-select setting, and automatic endgame completion.
 - [ ] Open Menu → Lessons and take one of each kind: in a walkthrough, verify only the glowing move is allowed; in a puzzle, verify Show me lights the answer, then make the tempting wrong move and verify it plays out with the stuck card outlined, then Try again.
 - [ ] Leave a lesson part-way (New game becomes Leave in the bar) and verify your game, its time and Statistics are untouched; reload during a lesson and verify your game comes back. Verify finished lessons are ticked in the list.
-- [ ] Finish "Hold a card back" and "Keep a column empty" and verify the By the numbers screen comes before the end, then Finish.
-- [ ] In Klondike, reach a point where nothing on the table or in the stock helps but a foundation card could come back down onto a column and free a hidden card: verify there's no "No moves left", and that Hint suggests moving that card back down.
+- [ ] Finish "Dig where it's deepest" and "Keep a column empty" and verify the By the numbers screen comes before the end, then Finish. Finish "Hold a card back" and verify it ends without one.
+- [ ] In Klondike, reach a point where nothing on the table or in the stock helps but a foundation card could come back down onto a column and free a hidden card, or make room for a stock card: verify there's no "No moves left", and that pressing Hint again and again plays that way out through (the card back down, then the card it lets in).
 - [ ] Clear the site's data and reload: verify the one-line lesson offer under the table, that a move ends it, and that it doesn't come back after a reload. Play until no moves are left and verify the dialog suggests a lesson you haven't finished.
 - [ ] Take a lesson on a small phone (320 px wide) and in landscape: the table and the lesson's words should fit without scrolling, and the cards keep one size from step to step.
 - [ ] Test keyboard play and the high-contrast/larger-text settings.
@@ -174,12 +174,13 @@ The code is split so each game brings only its own rules; the table, cards, soun
 - `js/core/sound.js` — the synthesized card sounds
 - `js/core/lessons.js` — the lessons' working parts with no page code: setting out a lesson's table, and naming, finding and checking moves
 - `js/data/lessons.js` — the lessons themselves, in the order they are listed
+- `js/core/hints.js` — what Hint suggests next, for any game: the best move by the game's ranking, then the stock, then (in Klondike) a way out through the foundations, never back to a position the game has had. The table and the odds player both ask it
 - `js/data/odds.js` — how often each Play better lesson's rule won, played both ways over 10,000 deals; generated by `tools/odds/run.js`
 - `js/ui/motion.js` — card motion: gliding, flipping, dealing, shaking, snapping back, and the win fountain
 - `js/games/klondike.js` — Klondike's rules with no page code: dealing, legal moves, the best spot for a tap, automatic finishing, hints ranked by what each move does, "no moves left", the save format, and the wording of rule explanations
 - `js/games/freecell.js` — FreeCell's rules in the same shape: dealing, legal moves and how many cards can move together, free cells, the best spot for a tap, safe automatic moves, ranked hints, "no moves left", the save format, and the wording
 - `js/solvers/klondike-solver.js` — a Klondike solver that sees every card, with a replay that checks its solutions through `js/games/klondike.js`; used to build the winnable lists, not loaded by the page
-- `js/solvers/sight-player.js` — a player that sees only what a person sees, with each lesson's rule switchable: in Klondike it plays the hint ranking, in FreeCell (where every card shows) it plans ahead; used to measure the odds, not loaded by the page
+- `js/solvers/sight-player.js` — a player that sees only what a person sees, with each lesson's rule switchable: in Klondike it follows Hint, in FreeCell (where every card shows) it plans ahead; used to measure the odds, not loaded by the page
 - `js/data/klondike-deals.js` — the checked-winnable Klondike deal numbers, generated by `tools/deals/solve.js`
 - `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, switching games, lessons, and saving on this device. Each game describes its table (stock and waste or free cells, the number of columns), and the table asks it every rule question.
 - `tests/` — tests for the rules, hint ranking, preferences, statistics, deal numbers, the lessons, the odds and the solver, including re-solving a sample of the shipped winnable deals and playing a sample of the odds again

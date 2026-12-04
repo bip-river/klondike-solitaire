@@ -13,7 +13,7 @@
 (() => {
   "use strict";
 
-  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, lessons: Lessons, games } = window.Solitaire;
+  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, lessons: Lessons, hints: Hints, games } = window.Solitaire;
   let game = games.klondike;
   const { SUITS, SUIT_NAMES, RED, RANKS, topOf, cardColor, suitText, cardName, capitalize } = Cards;
 
@@ -48,6 +48,7 @@
   let clock = null;
   let selected = null; // { location, index }: the chosen card and everything on top of it
   let hintTimer = null;
+  let hintMemory = {}; // Hint's memory for this game: the positions it has had, and a line of moves Hint has started (js/core/hints.js)
   let drawMode = 1;
   let preferences = Preferences.defaults();
   let drag = null;
@@ -142,6 +143,7 @@
     if (!restoredState) return false;
     state = restoredState;
     history = (Array.isArray(saved.history) ? saved.history : []).map(readHistoryEntry).filter(Boolean);
+    hintMemory = {};
     const deal = game.read(saved.initialDeal);
     // Earlier versions kept every snapshot, so the oldest one is the opening deal.
     initialDeal = deal ? game.encode(deal) : history.length ? history[0].state : game.encode(state);
@@ -855,18 +857,21 @@
     if (!preferences.hints) return;
     clearHint();
     clearSelection();
-    const [best] = game.candidateMoves(state);
-    const fromStock = !best && game.stockCouldHelp(state, drawMode);
-    // Borrowing a card back from a foundation (Klondike) only once nothing else helps.
-    const move = best || (!fromStock && game.borrowMoves && game.borrowMoves(state)[0]);
-    if (move) {
-      glow(move);
-      setStatus(`Try ${moveName(move).replace(/^Move/, "moving")}.`);
-    } else if (fromStock) {
+    // The best move on the table, then the stock, then (Klondike) a line that starts by bringing cards back
+    // down from a foundation, which later presses follow through; never back to a position this game has had
+    // (js/core/hints.js).
+    hintMemory.seen = new Set([...history.map((entry) => entry.state), game.encode(state)]);
+    const move = Hints.next(game, state, drawMode, hintMemory);
+    if (move && move.draw) {
       $("stock").classList.add("hinted");
       setStatus(game.describe.stockHint(state));
-    } else {
+    } else if (move) {
+      glow(move);
+      setStatus(`Try ${moveName(move).replace(/^Move/, "moving")}.`);
+    } else if (game.isStuck(state, drawMode)) {
       setStatus("No moves left. Undo, restart this deal, or start a new game.");
+    } else {
+      setStatus("Every move left goes back to a position you've already had. Undo, restart this deal, or start a new game.");
     }
     hintTimer = setTimeout(clearHint, 2200 + 800 * preferences.animationSpeed);
   }
@@ -1442,6 +1447,7 @@
     lesson.pending = null;
     lesson.marks = [];
     history = [];
+    hintMemory = {};
     moves = 0;
     clearSelection();
     clearHint();
@@ -1678,6 +1684,7 @@
     lastBests = null;
     state = deal;
     history = [];
+    hintMemory = {};
     moves = 0;
     seconds = 0;
     clearSelection();
@@ -1775,6 +1782,7 @@
     tally = readTally(readSaved(saveKey(game))); // so dealing afresh here ends this game's saved one fairly
     lastBests = null;
     history = [];
+    hintMemory = {};
     computeLayout();
   }
 

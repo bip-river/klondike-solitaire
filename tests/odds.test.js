@@ -64,17 +64,22 @@ test("the shipped odds match the player: the recorded sample plays out the same 
   }
 });
 
-test("every lesson that quotes odds has them, and they say something", () => {
+test("a lesson quotes its numbers only when its way won more, by at least 2 in 100", () => {
+  const quoting = [];
   for (const def of Lessons.list.filter((l) => l.odds)) {
     const measured = odds[def.id];
     assert.ok(measured, `${def.id}: measured in js/data/odds.js`);
     const line = Lessons.oddsLine(def, odds);
-    assert.ok(line.length <= 150, `${def.id}: "${line}" (${line.length}) is short enough for a phone`);
     const per100 = (wins) => Math.round((100 * wins) / measured.count);
-    assert.ok(Math.abs(per100(measured.with) - per100(measured.without)) >= 2, `${def.id}: the two ways differ enough to be worth quoting`);
-    assert.ok(measured.with > measured.without, `${def.id}: the lesson's way won more often`);
+    assert.equal(!!line, per100(measured.with) - per100(measured.without) >= 2, `${def.id}: quoted only when the difference is worth quoting`);
+    assert.ok(line.length <= 150, `${def.id}: "${line}" (${line.length}) is short enough for a phone`);
+    if (line) quoting.push(def.id);
   }
+  assert.ok(quoting.length > 0, "some lesson still has numbers to show");
   assert.equal(Lessons.oddsLine({ id: "x", odds: { with: "a", without: "b" } }, odds), "", "no line without numbers");
+  const close = { count: 10000, with: 5288, without: 5192 };
+  assert.equal(Lessons.oddsLine({ id: "t", odds: { with: "a", without: "b" } }, { t: close }), "", "53 against 52 isn't worth quoting");
+  assert.equal(Lessons.oddsLine({ id: "t", odds: { with: "a", without: "b" } }, { t: { ...close, with: 5192, without: 5288 } }), "", "nor is a rule that lost");
 });
 
 test("the odds line reads as written", () => {

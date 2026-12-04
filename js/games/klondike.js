@@ -258,7 +258,8 @@
 
   // Useful moves on the table as it stands (not counting the stock), best first, each with the reason it helps:
   // [{ source, target: { type: "foundation" } | { type: "tableau", col }, priority, reason: { idea, ... } }]
-  function candidateMoves(state) {
+  // { holdBack: false } leaves out holding a card back (below), to measure what it's worth.
+  function candidateMoves(state, { holdBack = true } = {}) {
     const found = [];
     const wasteTop = topOf(state.waste);
     const sources = [];
@@ -280,7 +281,34 @@
         if (move.priority > 0) found.push({ source, target: { type: "tableau", col }, ...move });
       }
     }
+    if (holdBack) holdingBack(state, found);
     return found.sort((a, b) => b.priority - a.priority);
+  }
+
+  // Holding a card back: a card on the table that isn't safe home waits, ranked last (Hint draws and looks for
+  // a way out first: js/core/hints.js), while a card could still come into play on it:
+  //   - a card that fits on it is out of sight, neither home nor face up on the table, so it may yet come from
+  //     the stock or from under a hidden card (judged only by what a player can see); or
+  //   - a run would turn over a hidden card, make room for the waste card or empty a column for a waiting king
+  //     by moving onto it.
+  // Freeing a card for home doesn't count as needing it: two cards that could each go home would swap a card
+  // between them for ever.
+  function holdingBack(state, found) {
+    const inSight = (card) =>
+      state.foundations.some((pile) => pile.some((c) => sameCard(c, card))) || state.tableau.some((pile) => pile.some((c) => c.faceUp && sameCard(c, card)));
+    for (const move of found) {
+      if (move.reason.idea !== "unsafe-home" || move.source.location === "waste") continue;
+      const col = Number(move.source.location.slice(7));
+      const card = move.reason.card;
+      const fitting = SUITS.filter((suit) => cardColor({ suit }) !== cardColor(card)).map((suit) => ({ suit, rank: card.rank - 1 }));
+      const wanted =
+        fitting.some((c) => !inSight(c)) ||
+        found.some((m) => m.target.type === "tableau" && m.target.col === col && (m.reason.idea === "reveal" || m.reason.idea === "room-for-waste" || (m.reason.idea === "empty-column" && m.reason.king)));
+      if (wanted) {
+        move.priority = 5;
+        move.reason.heldBack = true;
+      }
+    }
   }
 
   // Cards that can become the top of the waste by drawing (and recycling) without playing anything.
@@ -332,8 +360,110 @@
     return found;
   }
 
+  const sameCard = (a, b) => a.suit === b.suit && a.rank === b.rank;
+  const copyState = (state) => JSON.parse(JSON.stringify(state));
+  // Enough of a copy for moves that turn no card over, such as bringing one back down from a foundation.
+  const copyPiles = (state) => ({
+    ...state,
+    stock: state.stock.slice(),
+    waste: state.waste.slice(),
+    foundations: state.foundations.map((pile) => pile.slice()),
+    tableau: state.tableau.map((pile) => pile.slice()),
+  });
+
+  // Drawing (and turning the pile over) until a stock or waste card is on top of the waste:
+  // { draws: [{ draw: true }, ...], after }, or null if it can't get there.
+  function drawsTo(state, card, drawCount) {
+    const after = copyState(state);
+    const draws = [];
+    for (let i = 0; i <= 2 * (after.stock.length + after.waste.length) + 2; i++) {
+      if (after.waste.length && sameCard(topOf(after.waste), card)) return { draws, after };
+      if (!canDraw(after)) return null;
+      draw(after, drawCount);
+      draws.push({ draw: true });
+    }
+    return null;
+  }
+
+  // Once cards have come back down (borrowed), the moves that put a card on one of them and get something
+  // into play, each with any draws it needs first, best first: a run that turns over a hidden card; a stock
+  // or waste card; a card that lets another go home or makes room for the waste card; or a column's only
+  // cards, emptying it for a king that is waiting on hidden cards or can be drawn.
+  function comingIn(state, borrowed, drawCount) {
+    const isBorrowed = (card) => borrowed.some((b) => sameCard(b, card));
+    const ontoBorrowed = (col) => state.tableau[col].length > 0 && isBorrowed(topOf(state.tableau[col]));
+    const stockCards = reachableWasteCards(state, drawCount);
+    const kingComing = !!kingWaiting(state) || stockCards.some((card) => card.rank === 13);
+    const useful = ["reveal", "waste", "free-for-home", "room-for-waste"];
+    const finishes = candidateMoves(state)
+      .filter((move) => move.target.type === "tableau" && ontoBorrowed(move.target.col) && !isBorrowed(getRun(state, move.source)[0]))
+      .filter((move) => useful.includes(move.reason.idea) || (move.reason.idea === "empty-column" && kingComing))
+      .map((move) => [move]);
+    for (const card of stockCards) {
+      state.tableau.forEach((pile, col) => {
+        if (!ontoBorrowed(col) || !canPlaceOnTableau(card, [topOf(pile)])) return;
+        const drawn = drawsTo(state, card, drawCount);
+        if (!drawn) return;
+        const source = { location: "waste", index: drawn.after.waste.length - 1 };
+        finishes.push([...drawn.draws, { source, target: { type: "tableau", col }, priority: 60, reason: { idea: "waste", card } }]);
+      });
+    }
+    return finishes;
+  }
+
+  function playLine(state, line, drawCount) {
+    const after = copyState(state);
+    for (const move of line) {
+      if (move.draw) draw(after, drawCount);
+      else moveToColumn(after, move.source, move.target.col);
+    }
+    return after;
+  }
+
+  // A way out when nothing on the table or in the stock helps: bring up to `most` cards back down from the
+  // foundations, one after another, so that a card can then come into play on one of them (see comingIn).
+  // Hint suggests it only then, and the game isn't stuck while there is one. The shortest such line, as
+  // [move, ...] with draws as { draw: true }, or null. Borrowing frees a hidden card (borrowMoves) is the
+  // simplest case: one card down, then a run onto it. Each card after the first builds on one already down,
+  // or was under one in its foundation; others could come down on their own, in a shorter line. Given seen
+  // (a Set of encoded positions), a line never passes through one of them, so following lines can't go round
+  // in circles.
+  function escapeLine(state, drawCount, seen = null, most = 4) {
+    const been = (position) => !!seen && seen.has(encode(position));
+    let level = [{ state, line: [], borrowed: [] }];
+    for (let depth = 1; depth <= most && level.length; depth++) {
+      const next = [];
+      for (const node of level) {
+        const isBorrowed = (card) => node.borrowed.some((b) => sameCard(b, card));
+        node.state.foundations.forEach((pile, f) => {
+          if (pile.length < 2) return; // an ace has nowhere to go
+          const source = { location: "foundation" + f, index: pile.length - 1 };
+          const card = topOf(pile);
+          const exposed = node.borrowed.some((b) => b.suit === card.suit);
+          for (let col = 0; col < node.state.tableau.length; col++) {
+            if (!canMoveToColumn(node.state, source, col)) continue;
+            const onto = topOf(node.state.tableau[col]);
+            if (depth > 1 && !exposed && !(onto && isBorrowed(onto))) continue;
+            const after = copyPiles(node.state);
+            moveToColumn(after, source, col);
+            if (been(after)) continue;
+            const borrow = { source, target: { type: "tableau", col }, priority: 10, reason: { idea: "borrow", card } };
+            next.push({ state: after, line: [...node.line, borrow], borrowed: [...node.borrowed, card] });
+          }
+        });
+      }
+      for (const node of next) {
+        // The finish's draws only turn the stock, so only where it ends could have been seen.
+        const finish = comingIn(node.state, node.borrowed, drawCount).find((moves) => !seen || !been(playLine(node.state, moves, drawCount)));
+        if (finish) return [...node.line, ...finish];
+      }
+      level = next;
+    }
+    return null;
+  }
+
   const isStuck = (state, drawCount) =>
-    !isWon(state) && candidateMoves(state).length === 0 && !stockCouldHelp(state, drawCount) && borrowMoves(state).length === 0;
+    !isWon(state) && candidateMoves(state).length === 0 && !stockCouldHelp(state, drawCount) && !escapeLine(state, drawCount);
 
   // ---------------------------------------------------------------------------
   // Saving: "stock|waste|f♠|f♥|f♦|f♣|t1|…|t7", one letter per card, each tableau pile starting with its
@@ -491,6 +621,7 @@
     reachableWasteCards,
     stockCouldHelp,
     borrowMoves,
+    escapeLine,
     isStuck,
     encode,
     decode,

@@ -5,6 +5,7 @@ require("../js/core/cards.js");
 require("../js/core/preferences.js");
 require("../js/games/klondike.js");
 require("../js/games/freecell.js");
+require("../js/core/hints.js");
 require("../js/core/lessons.js");
 require("../js/data/lessons.js");
 

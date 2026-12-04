@@ -224,6 +224,8 @@
     const measured = lesson.odds && odds && odds[lesson.id];
     if (!measured || !(measured.count > 0)) return "";
     const per100 = (wins) => Math.round((100 * wins) / measured.count);
+    // Only a difference worth quoting: the lesson's way won more, by at least 2 in 100.
+    if (per100(measured.with) - per100(measured.without) < 2) return "";
     const deals = measured.count.toLocaleString("en-US");
     const how = measured.how ? `, ${measured.how}` : "";
     return `The computer played ${deals} deals both ways${how}. ${lesson.odds.with} won ${per100(measured.with)} in 100; ${lesson.odds.without}, ${per100(measured.without)}.`;
