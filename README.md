@@ -110,14 +110,14 @@ FreeCell numbers its deals as Microsoft FreeCell does, so deal #617 here is deal
 
 | Level | Needs | Rated | On the level |
 |---|---|---|---|
-| Easy | one free cell at most (69 need none) | 6,289 | 6,239 |
-| Medium | two free cells | 19,092 | 18,836 |
-| Hard | three free cells | 6,420 | 6,273 |
-| Expert | all four free cells | 198 | 187 |
+| Easy | one free cell at most (69 need none) | 6,289 | 6,273 |
+| Medium | two free cells | 19,092 | 19,026 |
+| Hard | three free cells | 6,420 | 6,379 |
+| Expert | all four free cells | 198 | 197 |
 
 - **Any** deals from 1 to 1,000,000, leaving out the 8 that can't be won: 11982 (the only one of the first 32,000), 146692, 186216, 455889, 495505, 512118, 517776 and 781948.
 - **Each level is dealt in a shuffled order** kept on the device, as the Klondike list is, so no deal on it comes round twice until every one has been dealt.
-- **Nothing is taken on trust.** The ratings and the impossible deals come from published lists (below). Every rated deal was also solved by this game's solver and its solution replayed to a win through the rules, and a deal goes on its level only then. The deals the solver didn't settle are left off ("On the level" counts what's left), so, like the Klondike list, each level leans a little towards the deals the solver finds easier. Each of the 8 impossible deals was searched until every move had been tried, which proves it can't be won (0.2 to 2.9 s each). Had the solver and a list disagreed about any deal, nothing would have shipped; they agreed on every deal the solver settled.
+- **Nothing is taken on trust.** The ratings and the impossible deals come from published lists (below). Every rated deal was also solved by this game's solver and its solution replayed to a win through the rules, and a deal goes on its level only then. The solver settled 31,535 of the 31,999 rated deals within 100,000 positions and 340 more on a second try with up to 1,000,000. The 124 it still didn't settle are left off ("On the level" counts what's left), so, like the Klondike list, each level leans a little towards the deals the solver finds easier. Each of the 8 impossible deals was searched until every move had been tried, which proves it can't be won (0.2 to 2.9 s each). Had the solver and a list disagreed about any deal, nothing would have shipped; they agreed on every deal the solver settled.
 - **The ratings themselves were checked** on a sample of 50 deals of each rating, 250 in all: 247 were won here with that many free cells and replayed, and 199 of the 200 rated one or more were proved impossible with one fewer. The other 4 checks weren't settled within 3,000,000 positions, and none disagreed with a rating (`tools/deals/freecell-ratings.js`; see `tools/deals/README.md`).
 - **What a rating measures:** how much room a deal needs, as the fewest free cells a solver could win it with. That isn't how hard a person finds it, and a deal at any level can be lost. Deal 1, for one, needs three.
 - **A deal by number:** type any number from 1 to 1,000,000 into the New game dialog, in either game, and that deal is dealt whatever the options say, 11982 included. The dialog first says what it is: "Deal #617 is rated Expert: it needs all four free cells", "Deal #11,982 can't be won: every way of playing it has been tried", or, in Klondike, whether it's on the checked-winnable list for the draw mode chosen.
