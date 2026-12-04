@@ -1,7 +1,8 @@
 /*
   Device preferences shared by every game in the collection: tap behaviour, the Hint button,
-  automatic moves home, saying when a move loses the deal, card text size, contrast, animation and sound. Saved values are checked before use, so
-  a damaged or old save can't break the table.
+  automatic moves home, saying when a move loses the deal, card text size, contrast, animation, sound, and the
+  table's feel (calm, or lively with more sounds and motion). Saved values are checked before use, so a damaged
+  or old save can't break the table.
 */
 (function (Solitaire) {
   "use strict";
@@ -17,6 +18,7 @@
       animationSpeed: mediaMatches("(prefers-reduced-motion: reduce)") ? 0 : 1,
       soundEnabled: true,
       soundVolume: 35,
+      feel: "calm",
       tapMode: "auto",
       hints: true,
       autoFinish: true,
@@ -42,6 +44,7 @@
       animationSpeed: prefs.animationSpeed != null && [0, 1, 1.5].includes(speed) ? speed : fallback.animationSpeed,
       soundEnabled: prefs.soundEnabled !== false,
       soundVolume: prefs.soundVolume != null && Number.isFinite(volume) ? clamp(volume, 0, 100) : fallback.soundVolume,
+      feel: prefs.feel === "lively" ? "lively" : "calm",
       tapMode: prefs.tapMode === "auto" || prefs.tapMode === "select" ? prefs.tapMode : legacyTapMode,
       hints,
       autoFinish,

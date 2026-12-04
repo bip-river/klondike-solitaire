@@ -14,7 +14,7 @@ test("saved preferences are checked before use", () => {
 });
 
 test("good preferences are kept as they are", () => {
-  const chosen = { textSize: "large", highContrast: true, animationSpeed: 1.5, soundEnabled: false, soundVolume: 0, tapMode: "select", hints: false, autoFinish: false, warnLost: false };
+  const chosen = { textSize: "large", highContrast: true, animationSpeed: 1.5, soundEnabled: false, soundVolume: 0, feel: "lively", tapMode: "select", hints: false, autoFinish: false, warnLost: false };
   assert.deepEqual(Preferences.sanitize(chosen), chosen);
 });
 
@@ -37,4 +37,12 @@ test("players who turned off the old automatic foundation moves keep deliberate 
   assert.equal(Preferences.sanitize(null, false).tapMode, "select");
   assert.equal(Preferences.sanitize(null, true).tapMode, "auto");
   assert.equal(Preferences.sanitize(undefined).tapMode, "auto");
+});
+
+test("the table is calm unless Lively was chosen", () => {
+  assert.equal(Preferences.defaults().feel, "calm");
+  assert.equal(Preferences.sanitize(null).feel, "calm");
+  assert.equal(Preferences.sanitize({ textSize: "large" }).feel, "calm", "preferences saved before it existed");
+  assert.equal(Preferences.sanitize({ feel: "loud" }).feel, "calm");
+  assert.equal(Preferences.sanitize({ feel: "lively" }).feel, "lively");
 });
