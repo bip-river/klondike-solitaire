@@ -2,11 +2,12 @@
   A player that sees only what a person sees, for measuring how much a lesson's rule is worth. It is not
   loaded by the page: tools/odds/run.js uses it to write js/data/odds.js, and tests/odds.test.js checks it.
 
-  Klondike: unlike the solver (js/solvers/klondike-solver.js), it never looks at a face-down card. Each turn it
-  makes the best move by the game's own hint ranking (candidateMoves), skipping any move that would bring back
-  a position it has already seen. With nothing to make, it borrows a card back from a foundation if that frees
-  a hidden card, as Hint suggests; failing that it draws from the stock, and it stops once a whole pass
-  through the stock brings nothing new.
+  Klondike: it plays as Hint suggests (js/core/hints.js), and like Hint, and unlike the solver
+  (js/solvers/klondike-solver.js), it never looks at a face-down card to choose a move. Each turn it makes the
+  best move by the game's own ranking (candidateMoves), never back to a position it has already had; with
+  nothing to make, it draws while a stock card could be played, then looks for a way out that starts by
+  bringing cards back down from a foundation, then sends home a card it was holding back. It stops when Hint
+  has nothing left, or once a whole pass through the stock brings nothing new.
 
   FreeCell: every card is face up, so a person can plan, and so does this player. Before each stretch of moves
   it tries up to PLAN positions, the most promising first, and makes the moves to the best position it found,
@@ -21,7 +22,8 @@
     deepest     Klondike: turn over the column with the most hidden cards first (off: any column, at random)
     holdBack    Klondike: keep a card out of its foundation while a card of the other colour may need it
                 (off: every card goes home as soon as it can)
-    borrow      Klondike: when stuck, bring a card down from a foundation if that lets a hidden card turn over
+    borrow      Klondike: when stuck, bring cards back down from a foundation if that gets a card into play
+                (off: never)
     cellsFirst  FreeCell: an empty column is worth two free cells, since it doubles how many cards move
                 together, so a free cell is used first (off: it is worth half a free cell, so it is used first)
   Klondike's ranking is otherwise the hint ranking as it is. Moves it ranks equally are made in the order a
@@ -34,12 +36,11 @@
 
   // Each rule as the game's Hint has it, for when it isn't the one being measured. Hint suggests a borrow once
   // nothing else helps, and in FreeCell it parks a lone card in a free cell before an empty column.
+  // (Klondike's Hint is js/core/hints.js, which the tools and tests load before this file.)
   const DEFAULTS = { deepest: true, holdBack: true, borrow: true, cellsFirst: true };
 
   // How many positions the FreeCell player looks ahead before each stretch of moves.
   const PLAN = 1000;
-
-  const clone = (state) => JSON.parse(JSON.stringify(state));
 
   function apply(game, state, move, drawCount) {
     if (move.draw) return game.draw(state, drawCount);
@@ -57,7 +58,7 @@
 
   // Klondike's hint ranking with the rules applied: the moves worth making, best first.
   function ranked(game, state, rules, random) {
-    const moves = game.candidateMoves(state).map((move) => ({ ...move }));
+    const moves = game.candidateMoves(state, { holdBack: rules.holdBack }).map((move) => ({ ...move }));
     for (const move of moves) {
       const idea = move.reason && move.reason.idea;
       if (!rules.deepest && idea === "reveal") move.priority = 80 + random();
@@ -68,23 +69,16 @@
 
   const won = (game, state) => game.isWon(state) || (game.id === "klondike" && game.canAutoFinish(state));
 
-  // Klondike: the move the player makes next, other than drawing, or null: the best-ranked one that brings no
-  // position already seen, then (if borrowing, and the stock can't help) a borrow.
-  function choose(game, state, options = {}, { random = Math.random, seen = new Set() } = {}) {
+  // Klondike: the move the player makes next, other than drawing, or null: Hint's own suggestion
+  // (js/core/hints.js), with the rules applied to its ranking and, unless borrowing, no way out that starts by
+  // bringing cards down from a foundation. Hint never goes back to a position the game has had (seen); memory
+  // keeps a line of moves it has started, from one turn to the next.
+  function choose(game, state, options = {}, { random = Math.random, seen = new Set(), memory = {} } = {}) {
     const rules = { ...DEFAULTS, ...options };
     const drawCount = rules.drawCount || 1;
-    const fresh = (move) => {
-      const after = clone(state);
-      apply(game, after, move, drawCount);
-      return !seen.has(game.encode(after));
-    };
-    const move = ranked(game, state, rules, random).find(fresh);
-    if (move) return move;
-    if (rules.borrow && !game.stockCouldHelp(state, drawCount)) {
-      const [borrow] = game.borrowMoves(state); // the game's own: a card brought down that frees a hidden one
-      if (borrow && fresh(borrow)) return borrow;
-    }
-    return null;
+    memory.seen = seen;
+    const move = Solitaire.hints.next(game, state, drawCount, memory, { moves: () => ranked(game, state, rules, random), lines: rules.borrow });
+    return move && !move.draw ? move : null;
   }
 
   // ---------------------------------------------------------------------------
@@ -246,10 +240,11 @@
     const random = seededRandom((number * 2654435761) >>> 0); // for "any column, at random"
     const state = game.deal(seededRandom(number));
     const seen = new Set([game.encode(state)]);
+    const memory = {};
     let idle = 0; // draws in a row with nothing else made
     for (let turn = 0; turn < 3000; turn++) {
       if (won(game, state)) return true;
-      const move = choose(game, state, options, { random, seen });
+      const move = choose(game, state, options, { random, seen, memory });
       if (move) {
         apply(game, state, move, drawCount);
         idle = 0;

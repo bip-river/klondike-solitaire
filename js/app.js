@@ -13,7 +13,7 @@
 (() => {
   "use strict";
 
-  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, lessons: Lessons, games } = window.Solitaire;
+  const { cards: Cards, motion: Motion, preferences: Preferences, sound: Sound, dealNumbers: DealNumbers, stats: Stats, lessons: Lessons, hints: Hints, games } = window.Solitaire;
   let game = games.klondike;
   const { SUITS, SUIT_NAMES, RED, RANKS, topOf, cardColor, suitText, cardName, capitalize } = Cards;
 
@@ -48,6 +48,12 @@
   let clock = null;
   let selected = null; // { location, index }: the chosen card and everything on top of it
   let hintTimer = null;
+  let hintMemory = {}; // Hint's memory for this game: the positions it has had, and a line of moves Hint has started (js/core/hints.js)
+  let hintWaiting = null; // FreeCell: the position Hint was pressed on while the solver was still looking for a way to win
+  let lossWatch = null; // looking for the move that lost the deal: { owner, watcher, told } (see watchForLoss)
+  let lossTimer = null;
+  let lastTouch = -Infinity; // when a finger or key last came down, anywhere on the page (see untilStill)
+  const STILL = 600; // milliseconds after it before the loss watch thinks
   let drawMode = 1;
   let preferences = Preferences.defaults();
   let drag = null;
@@ -142,6 +148,7 @@
     if (!restoredState) return false;
     state = restoredState;
     history = (Array.isArray(saved.history) ? saved.history : []).map(readHistoryEntry).filter(Boolean);
+    hintMemory = {};
     const deal = game.read(saved.initialDeal);
     // Earlier versions kept every snapshot, so the oldest one is the opening deal.
     initialDeal = deal ? game.encode(deal) : history.length ? history[0].state : game.encode(state);
@@ -742,6 +749,7 @@
     stuckDismissed = false;
     announce("Last move undone.");
     startClock();
+    watchForLoss();
   }
 
   function showWinDialog() {
@@ -793,8 +801,10 @@
   // Hints and "no moves left"
   // ---------------------------------------------------------------------------
 
-  // When nothing useful can be played, say so plainly and offer a way forward.
+  // When nothing useful can be played, say so plainly and offer a way forward. Called after every move and
+  // whenever a game comes on the table, so it also starts looking for a move that lost the deal.
   function checkStuck(delay = 650) {
+    watchForLoss();
     clearTimeout(stuckTimer);
     if (lesson) return;
     stuckTimer = setTimeout(() => {
@@ -820,6 +830,7 @@
   function clearHint() {
     clearTimeout(hintTimer);
     hintTimer = null;
+    hintWaiting = null;
     document.querySelectorAll(".hinted").forEach((el) => el.classList.remove("hinted"));
   }
 
@@ -855,20 +866,163 @@
     if (!preferences.hints) return;
     clearHint();
     clearSelection();
-    const [best] = game.candidateMoves(state);
-    const fromStock = !best && game.stockCouldHelp(state, drawMode);
-    // Borrowing a card back from a foundation (Klondike) only once nothing else helps.
-    const move = best || (!fromStock && game.borrowMoves && game.borrowMoves(state)[0]);
-    if (move) {
-      glow(move);
-      setStatus(`Try ${moveName(move).replace(/^Move/, "moving")}.`);
-    } else if (fromStock) {
+    // In FreeCell, the next move of the solver's way to win (winningPlan). Otherwise the best move on the table,
+    // then the stock, then (Klondike) a line that starts by bringing cards back down from a foundation, which
+    // later presses follow through; never back to a position this game has had (js/core/hints.js).
+    const line = [...history.map((entry) => entry.state), game.encode(state)];
+    hintMemory.seen = new Set(line);
+    const solved = solverHints() ? winningPlan(line) : { plan: null };
+    if (solved.thinking) {
+      setStatus("Looking for a way to win…");
+      hintWaiting = line[line.length - 1]; // the hint comes when the answer does (thinkAboutLoss)
+      clearTimeout(lossTimer);
+      lossTimer = setTimeout(thinkAboutLoss, 0); // asked for, so no waiting for the table to be still
+      return;
+    }
+    const move = solved.lost ? null : Hints.next(game, state, drawMode, hintMemory, { plan: solved.plan });
+    if (solved.lost && solved.lostAt >= 0) {
+      lossWatch.told = line[solved.lostAt + 1];
+      tellLoss(solved.lostAt, line.length - 1 - solved.lostAt);
+    } else if (solved.lost) {
+      setStatus("There's no way to win from here. Undo, restart this deal, or start a new game.");
+    } else if (move && move.draw) {
       $("stock").classList.add("hinted");
       setStatus(game.describe.stockHint(state));
-    } else {
+    } else if (move) {
+      glow(move);
+      setStatus(`Try ${moveName(move).replace(/^Move/, "moving")}.`);
+    } else if (game.isStuck(state, drawMode)) {
       setStatus("No moves left. Undo, restart this deal, or start a new game.");
+    } else {
+      setStatus("Every move left goes back to a position you've already had. Undo, restart this deal, or start a new game.");
     }
     hintTimer = setTimeout(clearHint, 2200 + 800 * preferences.animationSpeed);
+  }
+
+  // In FreeCell, what the solver knows of the position on the table, given a little more time if it's still
+  // looking (js/core/lost-move.js):
+  // - { plan }: a way to win; or plan null when the solver gave up (too hard to settle), and Hint uses its own
+  //   ranking;
+  // - { thinking: true }: it hasn't finished yet;
+  // - { lost: true, lostAt }: it has shown there is no way to win, lostAt being the index of the position the
+  //   losing move was made from, or -1 when that isn't known (say, a deal that couldn't be won from the start).
+  function winningPlan(line) {
+    watchForLoss();
+    if (!lossWatch) return { plan: null };
+    const answer = lossWatch.watcher.think(line, 150);
+    const plan = lossWatch.watcher.planFor(line[line.length - 1]);
+    if (plan) return { plan };
+    const status = lossWatch.watcher.statusOf(line);
+    if (status === "lost") return { lost: true, lostAt: answer === undefined ? -1 : answer };
+    if (answer === undefined) return { thinking: true };
+    return { plan: null };
+  }
+
+  // ---------------------------------------------------------------------------
+  // The move that lost the deal
+  // ---------------------------------------------------------------------------
+
+  // After each move, in the pauses of play (untilStill), the game's solver, which sees every card, works out a
+  // little at a time whether the deal can still be won (js/core/lost-move.js). When a move has turned a deal that could be won into one that
+  // can't, the line under the table says so and offers to go back to before it. It says nothing it isn't sure
+  // of: a position too hard to settle stops the question. In FreeCell the ways to win it finds are also what
+  // Hint follows, so it runs for Hint even when the warning is turned off. Lessons are left alone. `told` is
+  // the first lost position of the move already named, so it's named once.
+  function solverHints() {
+    return !!game.hintFollowsSolver && preferences.hints;
+  }
+
+  function watchForLoss() {
+    clearTimeout(lossTimer);
+    lossTimer = null;
+    const solver = window.Solitaire.solvers && window.Solitaire.solvers[game.id];
+    if (lesson || !(preferences.warnLost || solverHints()) || !solver || !window.Solitaire.lostMove || isWon()) return;
+    const owner = `${game.id}|${drawMode}|${initialDeal}`;
+    if (!lossWatch || lossWatch.owner !== owner) {
+      lossWatch = { owner, watcher: window.Solitaire.lostMove.watch(game, solver, drawMode), told: null };
+      if (dealInfo().winnable) lossWatch.watcher.mark(initialDeal, "win"); // checked when the list was made
+    }
+    // The move named has been taken back (Undo, the way back, a restart): made again, it's named again.
+    const told = lossWatch.told;
+    if (told && game.encode(state) !== told && !history.some((entry) => entry.state === told)) lossWatch.told = null;
+    lossTimer = setTimeout(thinkAboutLoss, STILL);
+  }
+
+  // The watch thinks only while play is still: no finger or key on the table for a moment, no card being dragged,
+  // no card moving. A touch stops it after the slice it is in (a few milliseconds), and it starts again in the
+  // next pause, so play never shares the phone with it. Hint, when it waits for the answer, is the exception: the
+  // player asked and is waiting. Returns how long to wait before thinking; 0 when the table is still.
+  function untilStill() {
+    if (drag) return STILL;
+    const running = (animation) => {
+      const timing = animation.playState === "running" && animation.effect && animation.effect.getComputedTiming();
+      return !!timing && timing.endTime !== Infinity;
+    };
+    if (typeof document.getAnimations === "function" && document.getAnimations().some(running)) return 100;
+    return Math.max(0, Math.ceil(STILL - (performance.now() - lastTouch)));
+  }
+
+  function thinkAboutLoss() {
+    lossTimer = null;
+    if (lesson || !(preferences.warnLost || solverHints()) || !lossWatch || lossWatch.owner !== `${game.id}|${drawMode}|${initialDeal}`) return;
+    if (document.hidden) {
+      lossTimer = setTimeout(thinkAboutLoss, 1000);
+      return;
+    }
+    const wait = hintWaiting ? 0 : untilStill();
+    if (wait > 0) {
+      lossTimer = setTimeout(thinkAboutLoss, wait);
+      return;
+    }
+    const line = [...history.map((entry) => entry.state), game.encode(state)];
+    const answer = lossWatch.watcher.think(line, 8); // a few milliseconds at a time, so the cards keep moving smoothly
+    if (answer === undefined) {
+      lossTimer = setTimeout(thinkAboutLoss, 0);
+      return;
+    }
+    if (hintWaiting === line[line.length - 1]) {
+      if (answer < 0) lossWatch.told = null;
+      hint(); // the answer Hint was waiting for; it names a losing move itself
+      return;
+    }
+    if (answer < 0) {
+      lossWatch.told = null; // back where the deal can be won: the same move made again is named again
+      return;
+    }
+    const firstLost = line[answer + 1];
+    if (lossWatch.told === firstLost || !preferences.warnLost) return;
+    lossWatch.told = firstLost;
+    tellLoss(answer, line.length - 1 - answer);
+  }
+
+  // "That move lost this deal. Undo", or, when the answer took a few moves to come, which move and a way back.
+  function tellLoss(index, back) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "link-button";
+    button.id = "loss-back";
+    button.textContent = back === 1 ? "Undo" : `Go back ${back} moves`;
+    button.addEventListener("click", () => goBackTo(index));
+    const which = back === 1 ? "That move" : back === 2 ? "The move before last" : `The move ${back} moves back`;
+    setStatus(`${which} lost this deal. `);
+    $("status").append(button);
+  }
+
+  // Back to the position before the move that lost the deal, as if undoing every move since.
+  function goBackTo(index) {
+    const entry = history[index];
+    if (lesson || !entry) return;
+    state = game.decode(entry.state);
+    moves = entry.moves;
+    history.length = index;
+    clearSelection();
+    clearHint();
+    render();
+    playSound("undo");
+    stuckDismissed = false;
+    announce("Back to before the move that lost the deal.");
+    startClock();
+    watchForLoss();
   }
 
   // ---------------------------------------------------------------------------
@@ -1032,6 +1186,12 @@
   // ---------------------------------------------------------------------------
   // Dragging, with Pointer Events so it works the same for fingers, pens and mice
   // ---------------------------------------------------------------------------
+
+  const touched = () => {
+    lastTouch = performance.now();
+  };
+  window.addEventListener("pointerdown", touched, true);
+  window.addEventListener("keydown", touched, true);
 
   board.addEventListener("pointerdown", (event) => {
     if (drag || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
@@ -1442,6 +1602,7 @@
     lesson.pending = null;
     lesson.marks = [];
     history = [];
+    hintMemory = {};
     moves = 0;
     clearSelection();
     clearHint();
@@ -1678,6 +1839,7 @@
     lastBests = null;
     state = deal;
     history = [];
+    hintMemory = {};
     moves = 0;
     seconds = 0;
     clearSelection();
@@ -1775,6 +1937,7 @@
     tally = readTally(readSaved(saveKey(game))); // so dealing afresh here ends this game's saved one fairly
     lastBests = null;
     history = [];
+    hintMemory = {};
     computeLayout();
   }
 
@@ -1866,6 +2029,7 @@
     $("tap-mode").value = preferences.tapMode;
     $("hints-enabled").checked = preferences.hints;
     $("auto-finish").checked = preferences.autoFinish;
+    $("warn-lost").checked = preferences.warnLost;
     $("text-size").value = preferences.textSize;
     $("high-contrast").checked = preferences.highContrast;
     $("animation-speed").value = String(preferences.animationSpeed);
@@ -1885,6 +2049,7 @@
       tapMode: $("tap-mode").value,
       hints: $("hints-enabled").checked,
       autoFinish: $("auto-finish").checked,
+      warnLost: $("warn-lost").checked,
       textSize: $("text-size").value,
       highContrast: $("high-contrast").checked,
       animationSpeed: Number($("animation-speed").value),

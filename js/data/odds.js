@@ -18,12 +18,12 @@
       "drawCount": 1,
       "first": 1,
       "count": 10000,
-      "with": 5064,
-      "without": 4727,
+      "with": 5288,
+      "without": 4896,
       "sample": {
         "count": 100,
-        "with": 33,
-        "without": 27
+        "with": 34,
+        "without": 28
       }
     },
     "klondike-hold-back": {
@@ -33,12 +33,12 @@
       "drawCount": 1,
       "first": 1,
       "count": 10000,
-      "with": 5064,
-      "without": 4795,
+      "with": 5288,
+      "without": 5192,
       "sample": {
         "count": 100,
-        "with": 33,
-        "without": 31
+        "with": 34,
+        "without": 37
       }
     },
     "klondike-borrow": {
@@ -48,12 +48,12 @@
       "drawCount": 1,
       "first": 1,
       "count": 10000,
-      "with": 5064,
-      "without": 4830,
+      "with": 5288,
+      "without": 5166,
       "sample": {
         "count": 100,
-        "with": 33,
-        "without": 30
+        "with": 34,
+        "without": 33
       }
     },
     "freecell-empty-column": {

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { Cards, Klondike: K, position, seeded, names } = require("./helpers.js");
+const { Cards, Lessons, Klondike: K, position, seeded, names } = require("./helpers.js");
 
 const src = (location, index) => ({ location, index });
 const top = (state, col) => src("tableau" + col, state.tableau[col].length - 1);
@@ -202,6 +202,71 @@ test("a card borrowed back from a foundation is a way on, when it frees a hidden
   const nothingHidden = position({ ...table, tableau: ["5♣", ...table.tableau.slice(1)] });
   assert.deepEqual(K.borrowMoves(nothingHidden), []);
   assert.ok(K.isStuck(nothingHidden, 1));
+});
+
+// Hint's suggestions from a position, following them, until it suggests nothing (or `most` moves).
+function followHint(state, drawCount, most = 10) {
+  const { hints } = globalThis.Solitaire;
+  const memory = { seen: new Set() };
+  const said = [];
+  for (let i = 0; i < most; i++) {
+    memory.seen.add(K.encode(state));
+    const move = hints.next(K, state, drawCount, memory);
+    if (!move) break;
+    said.push(move.draw ? "draw" : Lessons.nameMove(K, state, move));
+    hints.apply(K, state, move, drawCount);
+  }
+  return said;
+}
+
+test("a borrow is a way on when a stock card can then come into play, and Hint follows it through", () => {
+  // Nothing on the table moves and no stock card fits anywhere, but the 7♣ can come down onto the 8♥, and
+  // then the 6♥ from the stock can go on it.
+  const table = { stock: "5♦ 6♥", foundations: { "♣": 7, "♥": 3, "♠": 3, "♦": 3 }, tableau: ["8♥", "Q♦", "Q♥", "10♦", "10♥", "J♥", "9♦"] };
+  const state = position(table);
+  assert.equal(K.candidateMoves(state).length, 0);
+  assert.ok(!K.stockCouldHelp(state, 1));
+  assert.deepEqual(K.borrowMoves(state), [], "the borrow frees no hidden card");
+  assert.ok(!K.isStuck(state, 1), "not stuck: the 6♥ can come out of the stock onto the 7♣");
+  // Hint suggests the borrow, then a draw, then the 6♥: it doesn't send the 7♣ straight back home.
+  assert.deepEqual(followHint(state, 1, 3), ["7♣ > 8♥", "draw", "6♥ > 7♣"]);
+  // Without the 6♥, bringing the 7♣ down gets nothing into play.
+  assert.ok(K.isStuck(position({ ...table, stock: "5♦" }), 1));
+});
+
+test("a way on can bring several cards down before one comes into play", () => {
+  // The 3♠ is under the 4♠ in its foundation: the 4♠ comes down onto the 5♥, the 3♠ onto the 4♦, and then
+  // the 2♥ can move onto it and turn over the card beneath.
+  const state = position({ foundations: { "♠": 4, "♣": 2 }, tableau: ["5♥", "4♦", [1, "9♣ 2♥"]] });
+  assert.equal(K.candidateMoves(state).length, 0);
+  assert.ok(!K.isStuck(state, 1));
+  assert.deepEqual(followHint(state, 1, 3), ["4♠ > 5♥", "3♠ > 4♦", "2♥ > 3♠"]);
+  // A king waiting on hidden cards counts too: the 3♣ moves onto the borrowed 4♦, and the K♥ takes its column.
+  const king = position({ foundations: { "♦": 4, "♣": 1 }, tableau: ["5♠", "3♣", [1, "9♣ K♥"], "Q♦", "Q♥", "10♦", "10♥"] });
+  assert.equal(K.candidateMoves(king).length, 0);
+  assert.deepEqual(followHint(king, 1, 3), ["4♦ > 5♠", "3♣ > 4♦", "K♥ > empty"]);
+});
+
+test("a card that isn't safe home is held back while a card that fits on it is out of sight", () => {
+  // The 4♥ could go home. The 3♣ is home already; the 3♠ isn't on the table, so it may still come.
+  const outOfSight = position({ stock: "3♠ A♦", foundations: { "♥": 3, "♣": 3, "♠": 2 }, tableau: ["5♠ 4♥", "9♦"] });
+  const [home] = K.candidateMoves(outOfSight);
+  assert.equal(home.reason.idea, "unsafe-home");
+  assert.ok(home.reason.heldBack);
+  assert.equal(home.priority, 5);
+  assert.deepEqual(followHint(outOfSight, 1, 1), ["draw"], "Hint draws before sending the 4♥ home");
+  assert.ok(!K.candidateMoves(outOfSight, { holdBack: false })[0].reason.heldBack, "the odds measure it with the rule off");
+  // With the 3♠ face up on the table, nothing needs the 4♥ to come into play.
+  const inSight = position({ stock: "A♦", foundations: { "♥": 3, "♣": 3, "♠": 1 }, tableau: ["5♠ 4♥", "9♦ 3♠"] });
+  assert.equal(K.candidateMoves(inSight)[0].reason.heldBack, undefined);
+  assert.deepEqual(followHint(inSight, 1, 1), ["4♥ > home"]);
+});
+
+test("Hint never goes back to a position the game has had", () => {
+  // Moving the 3♦ onto the 4♣ frees the 4♠ for home, and moving it back frees the 4♣: without a memory of
+  // positions, Hint would swap it between them for ever.
+  const state = position({ foundations: { "♠": 3, "♣": 3, "♥": 1, "♦": 1 }, tableau: ["4♠ 3♦", "4♣"] });
+  assert.deepEqual(followHint(state, 1, 2), ["3♦ > 4♣", "4♠ > home"]);
 });
 
 test("saves round-trip, and damaged saves are refused", () => {

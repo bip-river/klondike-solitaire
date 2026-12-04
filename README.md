@@ -8,7 +8,7 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 
 ## Features
 
-- Lessons (in the Menu): eight short, hands-on lessons on a small table, from how to play to playing better. Wrong answers play out, so you see what the move cost, and the Play better lessons end with what their rule is worth over 10,000 deals (see below). A first visit offers one, once, and "No moves left" suggests one
+- Lessons (in the Menu): eight short, hands-on lessons on a small table, from how to play to playing better. Wrong answers play out, so you see what the move cost, and a Play better lesson ends with what its rule is worth over 10,000 deals when that's clearly something (see below). A first visit offers one, once, and "No moves left" suggests one
 - Two games, each with its own saved game in progress: switch in the New game dialog and pick up the other game where you left it
 - FreeCell: four free cells, eight columns, sequences that move together when the free cells and empty columns allow it (the table shows how many cards can move right now), and cards that go home on their own once no other card could need them, undone together with the move that freed them
 - Klondike: Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
@@ -23,10 +23,11 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Drag cards with a finger, pen, or mouse; a near-miss drop still lands on the legal pile it overlaps most
 - Optional tap-to-select mode (Settings → Tapping a card): tap a card, then tap where it goes, or tap it again to move it to the best spot
 - Clear feedback when a move isn't allowed, explaining what the card needs
-- Legal destination highlighting and move hints that skip moves which change nothing, ranked the way a good player would think: turn over hidden cards (the biggest pile first), keep cards in play while the other colour still needs them, empty a column only when a king is ready for it, and, once nothing else helps, bring a card back down from a foundation if that frees a hidden card
-- Clear "No moves left" notice when nothing useful can be played, even after cycling the stock (Draw Three accounts for which cards actually come up) or borrowing a card back from a foundation, with Undo, Restart this deal, and New game options
+- Legal destination highlighting and move hints that skip moves which change nothing, ranked the way a good player would think: turn over hidden cards (the biggest pile first), keep a card out of its foundation while a card that fits on it is still out of sight, empty a column only when a king is ready for it, and, once nothing else helps, bring cards back down from a foundation so that a hidden card, a stock card or a table card can come into play. Hint follows such a way out through over the next presses, and never suggests a move back to a position the game has already had, so following it can't go round in circles. In Klondike it judges only by what you can see. In FreeCell, where every card shows, it follows a way to win found by the solver (see [Hint in FreeCell](#hint-in-freecell))
+- Clear "No moves left" notice when nothing useful can be played, even after cycling the stock (Draw Three accounts for which cards actually come up) or bringing cards back down from a foundation, with Undo, Restart this deal, and New game options. When moves are left but each goes back to a position you've already had, Hint says that instead
 - Unlimited undo, and "Restart this deal" to replay the same cards from the start
-- Settings in three groups: Play (tapping a card, the Hint button, sending cards home when there's nothing to decide), Look (card text, animation, high contrast) and Sound (one slider; all the way down is off)
+- In Klondike, a quiet word when a move has lost a deal that could have been won: "That move lost this deal. Undo" (see below)
+- Settings in three groups: Play (tapping a card, the Hint button, sending cards home when there's nothing to decide, saying when a move loses the deal), Look (card text, animation, high contrast) and Sound (one slider; all the way down is off)
 - Local save and restore of the current game, opening deal, move history, time, mode, and preferences
 - Larger card text, high-contrast display, and card animation that follow the device's contrast and reduced-motion settings by default
 - Optional card sounds synthesized in the browser (no audio files): soft taps, paper swishes, a flick when a hidden card turns over, foundation chimes that climb a scale from Ace to King, a gentle bump for a refused move, and a closing chord on a win
@@ -70,7 +71,7 @@ A step either walks you through a move or asks you to find one:
 - **Walkthrough:** the move glows, and nothing else is allowed until you make it.
 - **Puzzle:** any move is allowed. If you're stuck, Show me (in Hint's place in the bar, even with Hint turned off) lights the answer. The answer is met with why it works. A tempting wrong move plays out, and the cards it left stuck are outlined. For example, in "Hold a card back", sending the 5♥ home leaves the 4♠ with nowhere to go, over three hidden cards. Then Try again.
 
-The Play better lessons end **by the numbers**: how often their rule won when the computer played the same 10,000 deals with it and without it. In Klondike it sees only what you'd see; in FreeCell, where every card shows, it plans ahead. For example: "The computer played 10,000 deals both ways. Using a free cell first won 85 in 100; the empty column first, 82." The numbers come from `tools/odds/run.js` (see `tools/odds/README.md`).
+A Play better lesson ends **by the numbers** when its rule won at least 2 more deals in 100: how often it won when the computer played the same 10,000 deals with it and without it. Today that's Dig where it's deepest and Keep a column empty; Hold a card back and Borrow from the foundation each won about 1 more in 100 (measured with the other rule still in play), so they end without numbers. In Klondike it sees only what you'd see and plays Hint's own suggestions; in FreeCell, where every card shows, it plans ahead. For example: "The computer played 10,000 deals both ways. Using a free cell first won 85 in 100; the empty column first, 82." The numbers come from `tools/odds/run.js` (see `tools/odds/README.md`).
 
 A lesson never counts in Statistics, never saves over your game, and has no clock. The list ticks the lessons you've finished.
 
@@ -99,6 +100,42 @@ Neither kind of miss proves a deal can't be won, so some winnable deals are miss
 The list is dealt in a shuffled order kept on the device, one order per draw mode, so no listed deal comes round twice until every one has been dealt: 8,132 Draw One deals, or 7,194 Draw Three. Turn the option off to play any of a million deals, unchecked. FreeCell has no list yet.
 
 The lists are written by `tools/deals/solve.js` (see `tools/deals/README.md`).
+
+## Hint in FreeCell
+
+Every card shows in FreeCell, so Hint can follow a way to win without giving away anything you couldn't see. The solver (`js/solvers/freecell-solver.js`) looks for one in the background as you play, and Hint suggests its next move.
+
+- **Following Hint wins.** On deals 1 to 200, pressing Hint and making the move it shows won all 200. On deals 1 to 100 it also won all 100 with Settings → Send cards home when there's nothing to decide turned off; Hint then suggests sending those cards home itself. The Hint before this one won 28 of the 200.
+- **While the solver is still looking,** Hint says "Looking for a way to win…" and shows the move as soon as there is one. Most positions take a few milliseconds. Following Hint through those 200 deals, with a second between moves, 2 of 12,306 presses waited more than a tenth of a second, the longest 0.4 s, on a desktop computer. A phone is slower, and the first press of a hard deal can take a second or two.
+- **If the solver gives up** on a position (after 100,000 positions; from the deal, that happened on 1 of deals 1 to 600), Hint uses its own ranking until the solver finds a way again.
+- **Once the deal can't be won,** Hint names the move that lost it and offers to go back, as the warning does, even with the warning turned off: "That move lost this deal. Undo".
+- **Cheap while you keep to a way to win.** The way to win found for one position is checked on the next one first, through the rules, so a move that keeps to it costs a replay rather than a search.
+- Turning Hint off in Settings stops the solver too, unless the warning is on.
+
+## The move that lost the deal
+
+After each move, the solver works out whether the deal can still be won. When a move has turned a deal that could be won into one that can't, the line under the table says so:
+
+> That move lost this deal. Undo
+
+- **Only when it's sure.** The position before must be one the solver found a way to win, and the position after one where a complete search found none. That search tries every move that could help, including splitting runs and bringing cards back down from the foundations, so finding nothing is a proof. A position it can't settle within its effort limit (100,000 positions) stops the question, and nothing is said.
+- **It sees the face-down cards.** So it can say a move lost the deal when you couldn't have known: a king put into the only empty column while another king was still hidden, for example. That's what it's for, and it does give away something about the hidden cards.
+- **A late answer** names the move by how far back it was and offers to go back to before it: "The move 3 moves back lost this deal. Go back 3 moves". Each move is named once. Undo past it and make it again, and it's named again.
+- **Once a deal is lost,** every position after it is too, so nothing more is searched for the rest of that game. Most moves keep a won deal won, and the way to win found for the last position is tried on the new one first, so most moves cost a replay of a few milliseconds rather than a search. In a hard stretch, after a position it couldn't settle, it makes only small searches (5,000 positions) until 5 positions in a row are settled, so a hard deal doesn't cost a full search every other move. Each time that happens again in the same game, the stretch doubles (10 positions, then 20, …).
+- **How often, and at what cost:** following Hint on the checked-winnable deals among 1 to 80, with a second of thinking after each move on a desktop computer:
+
+  | | Draw One | Draw Three |
+  |---|---|---|
+  | Deals lost | 32 of 61 | 41 of 49 |
+  | Named right after the losing move | 14 | 29 |
+  | Named 1 or 2 moves later | 3 | 2 |
+  | Nothing said (couldn't be settled) | 15 | 10 |
+  | Thinking per game: half the games under, 9 in 10 under, the most | 0.1 s, 7.5 s, 16 s | 0.1 s, 3.6 s, 7 s |
+
+  Waiting for a pause in play (below) changes when the thinking happens, not how much there is. A phone is slower, so answers come later and thinking takes longer there.
+- **FreeCell too,** with the solver that FreeCell's Hint follows. Its search always tries every move, so when it finds nothing that's already a proof, with no second search. Following today's Hint never loses a FreeCell deal, so it was measured on games played by the Hint before it, on deals 1 to 100, with a second of thinking after each move: 92 deals lost; 81 named right after the losing move, 1 two moves later, 10 with nothing said. Thinking per game: half the games under 0.3 s, 9 in 10 under 4.4 s, the most 33 s. The two costliest: a game that wandered for 400 moves through a deal the solver often couldn't settle quickly (about 30 s), and a hard deal on which every move left the solver's way to win, so each move needed a fresh search (26 s over 83 moves).
+- **Only while play is still.** It starts 0.6 s after your last touch or key press, once no card is being dragged or moving, and works a few milliseconds at a time. A touch stops it after the few milliseconds it's in, until the next pause. So play never shares the phone with it, and answers come a little later: after the pause, plus the thinking. FreeCell's Hint, when you press it and it says "Looking for a way to win…", thinks right away, as you asked.
+- **Not in lessons.** Settings → Say when a move loses the deal turns it off.
 
 ## Statistics
 
@@ -148,8 +185,11 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Test hints, the tap-to-select setting, and automatic endgame completion.
 - [ ] Open Menu → Lessons and take one of each kind: in a walkthrough, verify only the glowing move is allowed; in a puzzle, verify Show me lights the answer, then make the tempting wrong move and verify it plays out with the stuck card outlined, then Try again.
 - [ ] Leave a lesson part-way (New game becomes Leave in the bar) and verify your game, its time and Statistics are untouched; reload during a lesson and verify your game comes back. Verify finished lessons are ticked in the list.
-- [ ] Finish "Hold a card back" and "Keep a column empty" and verify the By the numbers screen comes before the end, then Finish.
-- [ ] In Klondike, reach a point where nothing on the table or in the stock helps but a foundation card could come back down onto a column and free a hidden card: verify there's no "No moves left", and that Hint suggests moving that card back down.
+- [ ] Finish "Dig where it's deepest" and "Keep a column empty" and verify the By the numbers screen comes before the end, then Finish. Finish "Hold a card back" and verify it ends without one.
+- [ ] In Klondike, put a king from the waste into the only empty column while another king is still hidden, or make another move that can lose a deal: verify that when the deal can no longer be won the line under the table says "That move lost this deal. Undo", that Undo takes the move back, and that turning off Settings → Say when a move loses the deal stops it.
+- [ ] On a phone, play a hard FreeCell deal quickly, a move every second or so: verify the cards drag and land as smoothly as with Settings → Say when a move loses the deal turned off, and that a warning or Hint answer still comes once you pause.
+- [ ] In FreeCell, press Hint and make the move it shows, again and again, and verify it wins the deal. On a deal the solver needs a moment for, the first press says "Looking for a way to win…" and the move appears by itself.
+- [ ] In Klondike, reach a point where nothing on the table or in the stock helps but a foundation card could come back down onto a column and free a hidden card, or make room for a stock card: verify there's no "No moves left", and that pressing Hint again and again plays that way out through (the card back down, then the card it lets in).
 - [ ] Clear the site's data and reload: verify the one-line lesson offer under the table, that a move ends it, and that it doesn't come back after a reload. Play until no moves are left and verify the dialog suggests a lesson you haven't finished.
 - [ ] Take a lesson on a small phone (320 px wide) and in landscape: the table and the lesson's words should fit without scrolling, and the cards keep one size from step to step.
 - [ ] Test keyboard play and the high-contrast/larger-text settings.
@@ -174,15 +214,18 @@ The code is split so each game brings only its own rules; the table, cards, soun
 - `js/core/sound.js` — the synthesized card sounds
 - `js/core/lessons.js` — the lessons' working parts with no page code: setting out a lesson's table, and naming, finding and checking moves
 - `js/data/lessons.js` — the lessons themselves, in the order they are listed
+- `js/core/lost-move.js` — noticing the move that lost a deal: from the game's positions so far, a little at a time, which move turned a position that could be won into one that can't, if one did
+- `js/core/hints.js` — what Hint suggests next, for any game: in FreeCell, the next move of a way to win found by the solver; otherwise the best move by the game's ranking, then the stock, then (in Klondike) a way out through the foundations, never back to a position the game has had. The table and the odds player both ask it
 - `js/data/odds.js` — how often each Play better lesson's rule won, played both ways over 10,000 deals; generated by `tools/odds/run.js`
 - `js/ui/motion.js` — card motion: gliding, flipping, dealing, shaking, snapping back, and the win fountain
 - `js/games/klondike.js` — Klondike's rules with no page code: dealing, legal moves, the best spot for a tap, automatic finishing, hints ranked by what each move does, "no moves left", the save format, and the wording of rule explanations
 - `js/games/freecell.js` — FreeCell's rules in the same shape: dealing, legal moves and how many cards can move together, free cells, the best spot for a tap, safe automatic moves, ranked hints, "no moves left", the save format, and the wording
-- `js/solvers/klondike-solver.js` — a Klondike solver that sees every card, with a replay that checks its solutions through `js/games/klondike.js`; used to build the winnable lists, not loaded by the page
-- `js/solvers/sight-player.js` — a player that sees only what a person sees, with each lesson's rule switchable: in Klondike it plays the hint ranking, in FreeCell (where every card shows) it plans ahead; used to measure the odds, not loaded by the page
+- `js/solvers/klondike-solver.js` — a Klondike solver that sees every card, with a replay that checks its solutions through `js/games/klondike.js`; used to build the winnable lists and, on the page, to notice a move that lost the deal. Its complete search tries every move that could help, so when it finds nothing, the deal can't be won
+- `js/solvers/freecell-solver.js` — a FreeCell solver: the most promising position first, over every move the rules allow (one free cell and one empty column standing for all), sending safe cards home as the table does. When it finds nothing, the deal can't be won. On the page, it finds the ways to win that FreeCell's Hint follows, and notices a move that lost the deal
+- `js/solvers/sight-player.js` — a player that sees only what a person sees, with each lesson's rule switchable: in Klondike it follows Hint, in FreeCell (where every card shows) it plans ahead; used to measure the odds, not loaded by the page
 - `js/data/klondike-deals.js` — the checked-winnable Klondike deal numbers, generated by `tools/deals/solve.js`
 - `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, switching games, lessons, and saving on this device. Each game describes its table (stock and waste or free cells, the number of columns), and the table asks it every rule question.
-- `tests/` — tests for the rules, hint ranking, preferences, statistics, deal numbers, the lessons, the odds and the solver, including re-solving a sample of the shipped winnable deals and playing a sample of the odds again
+- `tests/` — tests for the rules, hint ranking, preferences, statistics, deal numbers, the lessons, the odds and the solvers, including re-solving a sample of the shipped winnable deals and playing a sample of the odds again
 - `tools/deals/` — the tool that pre-solves deals and writes the winnable lists (see its README)
 - `tools/odds/` — the tool that plays deals both ways and writes the lessons' odds (see its README)
 - `tools/equivalence/` — a development check that a change leaves the games behaving exactly as before (needs Playwright; see its README)

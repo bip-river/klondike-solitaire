@@ -14,8 +14,15 @@ test("saved preferences are checked before use", () => {
 });
 
 test("good preferences are kept as they are", () => {
-  const chosen = { textSize: "large", highContrast: true, animationSpeed: 1.5, soundEnabled: false, soundVolume: 0, tapMode: "select", hints: false, autoFinish: false };
+  const chosen = { textSize: "large", highContrast: true, animationSpeed: 1.5, soundEnabled: false, soundVolume: 0, tapMode: "select", hints: false, autoFinish: false, warnLost: false };
   assert.deepEqual(Preferences.sanitize(chosen), chosen);
+});
+
+test("saying when a move loses the deal is on unless it was turned off", () => {
+  assert.equal(Preferences.sanitize(null).warnLost, true);
+  assert.equal(Preferences.sanitize({ textSize: "large" }).warnLost, true, "preferences saved before it existed");
+  assert.equal(Preferences.sanitize({ warnLost: "no" }).warnLost, true, "only an explicit false turns it off");
+  assert.equal(Preferences.sanitize({ warnLost: false }).warnLost, false);
 });
 
 test("hint and automatic-move choices kept with each game before become preferences", () => {

@@ -20,6 +20,10 @@
   <script src="js/ui/motion.js" defer></script>
   <script src="js/games/klondike.js" defer></script>
   <script src="js/games/freecell.js" defer></script>
+  <script src="js/core/hints.js" defer></script>
+  <script src="js/solvers/klondike-solver.js" defer></script>
+  <script src="js/solvers/freecell-solver.js" defer></script>
+  <script src="js/core/lost-move.js" defer></script>
   <script src="js/core/lessons.js" defer></script>
   <script src="js/data/lessons.js" defer></script>
   <script src="js/data/odds.js" defer></script>
@@ -119,6 +123,7 @@
     </select>
     <label class="menu-check"><input id="hints-enabled" type="checkbox" checked> Hint button</label>
     <label class="menu-check"><input id="auto-finish" type="checkbox" checked> Send cards home when there's nothing to decide</label>
+    <label class="menu-check"><input id="warn-lost" type="checkbox" checked> Say when a move loses the deal</label>
     <h3 class="settings-group">Look</h3>
     <label class="menu-label" for="text-size">Card text</label>
     <select id="text-size" class="menu-select">
