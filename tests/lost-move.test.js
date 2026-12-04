@@ -122,6 +122,25 @@ test("after a position it couldn't settle, it only scouts, and tries hard again 
   assert.equal(watcher.think(line), 7, "and the loss is named");
 });
 
+test("each full search that can't settle doubles the stretch that only scouts", () => {
+  const efforts = [];
+  const solver = {
+    search(position, { maxNodes }) {
+      efforts.push(`${position}:${maxNodes}`);
+      return { step: () => ({ result: position[0] === "w" ? "win" : "unknown" }) };
+    },
+  };
+  const watcher = lostMove.watch({ decode: (p) => p }, solver, 1, { maxNodes: 100, scoutNodes: 5 });
+  const line = ["w0"];
+  const positions = ["u1", ...[2, 3, 4, 5, 6].map((n) => "w" + n), "u7", ...Array.from({ length: 10 }, (_, k) => "w" + (8 + k)), "w18"];
+  for (const position of positions) {
+    line.push(position);
+    watcher.think(line);
+  }
+  const expected = ["u1:100", ...[2, 3, 4, 5, 6].map((n) => `w${n}:5`), "u7:100", ...Array.from({ length: 10 }, (_, k) => `w${8 + k}:5`), "w18:100"];
+  assert.deepEqual(efforts, expected, "5 positions after the first miss, 10 after the second");
+});
+
 test("the way to win the position before is tried first, and spares a search when it still wins", () => {
   const searched = [];
   const replayed = [];

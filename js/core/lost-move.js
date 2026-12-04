@@ -33,12 +33,13 @@
   "use strict";
 
   const SLICE = 100; // positions the solver examines between looks at the clock
-  const RECOVERY = 5; // after a position it couldn't settle, this many positions only scout (see effort)
+  const RECOVERY = 5; // after the first position it couldn't settle, this many positions only scout (see effort)
 
   function watch(game, solver, drawCount, { maxNodes = 100000, scoutNodes = 5000, now = () => performance.now() } = {}) {
     const known = new Map(); // position -> "win" | "lost" | "unknown"
     const plans = new Map(); // position -> a way to win it, where one was found
     let job = null; // the search under way: { position, nodes, complete, search }
+    let misses = 0; // full-effort searches that couldn't settle their position, this game
 
     const start = (position, nodes, complete) => ({ position, nodes, complete, search: solver.search(game.decode(position), { drawCount, maxNodes: nodes, complete }) });
 
@@ -53,8 +54,11 @@
     // in a hard stretch of the game, a scout's effort is enough to find most wins (most take a few dozen
     // positions), so the watch picks up again once the game gets easier, without spending the full effort on
     // every other move of a hard deal: a win a scout finds there is often followed by another hard position.
+    // Each full search that can't settle doubles that stretch (5 positions, then 10, 20, …), so a long game on a
+    // deal the solver keeps failing on soon costs only scouts.
     function effort(line, i, from) {
-      const recent = line.slice(Math.max(0, i - RECOVERY), i);
+      const stretch = RECOVERY * 2 ** Math.max(0, misses - 1);
+      const recent = line.slice(Math.max(0, i - stretch), i);
       const hard = (from !== undefined && known.get(from) === "unknown") || recent.some((p) => known.get(p) === "unknown");
       return hard ? scoutNodes : maxNodes;
     }
@@ -116,6 +120,7 @@
           continue;
         }
         known.set(position, found.result === "win" ? "win" : found.result === "notFound" ? "lost" : "unknown");
+        if (found.result === "unknown" && job.nodes >= maxNodes) misses++;
         if (found.plan) plans.set(position, found.plan);
         job = null;
         return true;
