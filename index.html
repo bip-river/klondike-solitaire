@@ -140,6 +140,12 @@
     <h3 class="settings-group">Sound</h3>
     <label class="menu-label" for="sound-volume">Card sounds <span class="menu-label-note">(all the way down is off)</span></label>
     <input id="sound-volume" class="volume-control" type="range" min="0" max="100" value="35">
+    <label class="menu-label" for="feel">Table feel</label>
+    <select id="feel" class="menu-select" aria-describedby="feel-note">
+      <option value="calm" selected>Calm</option>
+      <option value="lively">Lively</option>
+    </select>
+    <p class="menu-note flush" id="feel-note">Lively adds sounds as you pick up or choose a card and ask for a hint, sweeps the cards up before each deal, and eases windows in.</p>
     <div class="menu-actions">
       <button class="primary-button" id="save-settings" type="button">Save settings</button>
       <button class="text-button" id="cancel-settings" type="button">Cancel</button>

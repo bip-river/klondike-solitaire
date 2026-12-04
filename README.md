@@ -27,11 +27,12 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Clear "No moves left" notice when nothing useful can be played, even after cycling the stock (Draw Three accounts for which cards actually come up) or bringing cards back down from a foundation, with Undo, Restart this deal, and New game options. When moves are left but each goes back to a position you've already had, Hint says that instead
 - Unlimited undo, and "Restart this deal" to replay the same cards from the start
 - In Klondike, a quiet word when a move has lost a deal that could have been won: "That move lost this deal. Undo" (see below)
-- Settings in three groups: Play (tapping a card, the Hint button, sending cards home when there's nothing to decide, saying when a move loses the deal), Look (card text, animation, high contrast) and Sound (one slider; all the way down is off)
+- Settings in three groups: Play (tapping a card, the Hint button, sending cards home when there's nothing to decide, saying when a move loses the deal), Look (card text, animation, high contrast) and Sound (one slider, all the way down is off, that plays a tap at its level as it moves; and the table's feel, Calm or Lively)
 - Local save and restore of the current game, opening deal, move history, time, mode, and preferences
 - Larger card text, high-contrast display, and card animation that follow the device's contrast and reduced-motion settings by default
-- Optional card sounds synthesized in the browser (no audio files): soft taps, paper swishes, a flick when a hidden card turns over, foundation chimes that climb a scale from Ace to King, a gentle bump for a refused move, and a closing chord on a win
-- Card animation: dealing from the stock, springy moves, 3D flips for turned and drawn cards, a glow as cards reach a foundation, a tilt while dragging, and a fountain of cards when you win (all follow the animation setting)
+- Optional card sounds synthesized in the browser (no audio files), timed to the cards: a soft tap as a card lands (not as it sets off), paper swishes, a flick as a hidden card turns over, foundation chimes that climb a scale from Ace to King, a gentle bump for a refused move (and for tapping an empty stock), one soft low note with "That move lost this deal", two small notes for a lesson answered well and a gentle one for a miss, and a closing chord on a win that climbs one step higher for a personal best
+- Card animation: dealing from the stock, springy moves, cards that turn over showing both sides (in place, out of the stock, and back into it when the waste is turned over or a draw is undone), the card underneath staying in sight as one lands on or leaves a foundation or the waste, a glow as cards reach a foundation, endgame cards going home one after another, a tilt while dragging, and one of three celebrations when you win (all follow the animation setting)
+- Two feels for the table. Calm (the default) sounds only for what happens to the cards and for news worth hearing. Lively adds sounds when you pick up or choose a card, ask for a hint, or get a choice of two columns, a crisper click into a free cell, the cards swept up and riffled before each new deal, and windows that ease in
 - One control bar: New game, Undo, Hint and Menu (Lessons, Statistics and Settings), at the bottom of a phone within thumb reach, in a rail on the right of a phone on its side, and under the table on larger screens
 - Mobile-first layout: cards are sized to fit the whole table on screen, and phones in landscape put the piles beside the tableau
 - Keyboard play: Tab to a card or pile, Enter or Space to act, Escape to cancel a selection
@@ -182,7 +183,9 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Play a few moves and verify the line under the table stays quiet; verify it explains a refused move.
 - [ ] Reload the page and verify the current game is restored; reload a won game and verify the win message shows the same time.
 - [ ] Open Menu → Settings, change settings, reload, and verify preferences persist. Turn off the Hint button and verify it leaves the bar.
-- [ ] Test hints, the tap-to-select setting, and automatic endgame completion.
+- [ ] Test hints, the tap-to-select setting, and automatic endgame completion: the cards should go home one after another, each chiming as it lands, and the celebration start once the last has landed.
+- [ ] With sound on, tap a card to a column and to a foundation and verify the tap and chime come as the card lands, and the flick as the card under it turns over (both sides show). Draw, undo the draw, and turn the waste over: the cards turn as they travel, and the waste and foundations never show a gap under a moving card. Tap an empty stock with an empty waste and verify the bump and the reason. Move the volume slider and hear a tap at each level.
+- [ ] Choose Settings → Table feel → Lively: verify sounds for picking up and choosing a card and for Hint, that dealing new cards (same game) sweeps the table up first, and that windows ease in. Back on Calm, none of these play, and the table deals as before.
 - [ ] Open Menu → Lessons and take one of each kind: in a walkthrough, verify only the glowing move is allowed; in a puzzle, verify Show me lights the answer, then make the tempting wrong move and verify it plays out with the stuck card outlined, then Try again.
 - [ ] Leave a lesson part-way (New game becomes Leave in the bar) and verify your game, its time and Statistics are untouched; reload during a lesson and verify your game comes back. Verify finished lessons are ticked in the list.
 - [ ] Finish "Dig where it's deepest" and "Keep a column empty" and verify the By the numbers screen comes before the end, then Finish. Finish "Hold a card back" and verify it ends without one.
@@ -211,13 +214,13 @@ The code is split so each game brings only its own rules; the table, cards, soun
 - `js/core/deal-numbers.js` — deal numbers: reading a game's checked-winnable list and choosing the next deal from it
 - `js/core/stats.js` — lifetime statistics: the record for each game and draw mode, wins, games not won, streaks and personal bests, and checking stored figures
 - `js/core/preferences.js` — device preferences shared by every game, and checking saved ones
-- `js/core/sound.js` — the synthesized card sounds
+- `js/core/sound.js` — the synthesized card sounds, and which of them the Calm and Lively feels play
 - `js/core/lessons.js` — the lessons' working parts with no page code: setting out a lesson's table, and naming, finding and checking moves
 - `js/data/lessons.js` — the lessons themselves, in the order they are listed
 - `js/core/lost-move.js` — noticing the move that lost a deal: from the game's positions so far, a little at a time, which move turned a position that could be won into one that can't, if one did
 - `js/core/hints.js` — what Hint suggests next, for any game: in FreeCell, the next move of a way to win found by the solver; otherwise the best move by the game's ranking, then the stock, then (in Klondike) a way out through the foundations, never back to a position the game has had. The table and the odds player both ask it
 - `js/data/odds.js` — how often each Play better lesson's rule won, played both ways over 10,000 deals; generated by `tools/odds/run.js`
-- `js/ui/motion.js` — card motion: gliding, flipping, dealing, shaking, snapping back, and the win fountain
+- `js/ui/motion.js` — card motion: gliding, turning over (with copies of cards for the moments the table no longer holds them), dealing, sweeping up, shaking, snapping back, and the win celebrations. It tells the table when each card lands, so the sounds can land with it
 - `js/games/klondike.js` — Klondike's rules with no page code: dealing, legal moves, the best spot for a tap, automatic finishing, hints ranked by what each move does, "no moves left", the save format, and the wording of rule explanations
 - `js/games/freecell.js` — FreeCell's rules in the same shape: dealing, legal moves and how many cards can move together, free cells, the best spot for a tap, safe automatic moves, ranked hints, "no moves left", the save format, and the wording
 - `js/solvers/klondike-solver.js` — a Klondike solver that sees every card, with a replay that checks its solutions through `js/games/klondike.js`; used to build the winnable lists and, on the page, to notice a move that lost the deal. Its complete search tries every move that could help, so when it finds nothing, the deal can't be won

@@ -173,6 +173,7 @@
   // move was refused, a hint, a choice to make. `spoken` is heard by screen readers only, before the message.
   function setStatus(message, spoken = "") {
     if (message) endWelcome();
+    $("status-row").classList.remove("warning", "warning-in"); // only the warning that a move lost the deal is marked
     const el = $("status");
     el.textContent = message;
     if (spoken) {
@@ -354,20 +355,23 @@
     );
   }
 
+  // The whole waste is drawn, squared up under the last cards drawn, so a card is always there under one
+  // that is moving.
   function renderWaste() {
     const waste = $("waste");
     waste.replaceChildren();
     const first = Math.max(0, state.waste.length - drawMode);
-    for (let i = first; i < state.waste.length; i++) {
-      const el = createCardElement(state.waste[i], "waste", i);
-      el.style.left = `calc(var(--card-w) * ${((i - first) * 0.22).toFixed(2)})`;
-      el.style.zIndex = String(i - first + 1);
+    state.waste.forEach((card, i) => {
+      const el = createCardElement(card, "waste", i);
+      el.style.left = `calc(var(--card-w) * ${(Math.max(0, i - first) * 0.22).toFixed(2)})`;
+      el.style.zIndex = String(i + 1);
       if (i !== state.waste.length - 1) {
         el.classList.add("inert");
         hideFromKeyboard(el);
       }
+      if (i < first - 1) el.classList.add("under");
       waste.append(el);
-    }
+    });
     waste.classList.toggle("is-empty", !state.waste.length);
   }
 
@@ -416,11 +420,15 @@
       slot.setAttribute("role", "button");
       slot.setAttribute("aria-label", `${capitalize(SUIT_NAMES[suit])} foundation, ${pile.length ? cardName(topOf(pile)) + " on top" : "empty"}`);
       slot.classList.toggle("is-empty", !pile.length);
-      if (pile.length) {
-        const el = createCardElement(topOf(pile), "foundation" + i, pile.length - 1);
+      // The whole pile is drawn, so the card under one landing or leaving stays in sight.
+      pile.forEach((card, index) => {
+        const el = createCardElement(card, "foundation" + i, index);
         hideFromKeyboard(el); // the slot itself is the keyboard target
+        el.style.zIndex = String(index + 1);
+        if (index < pile.length - 1) el.classList.add("inert");
+        if (index < pile.length - 2) el.classList.add("under");
         slot.append(el);
-      }
+      });
       wrap.append(slot);
     });
   }
@@ -457,8 +465,11 @@
     });
   }
 
-  function render({ animate = true, drawn = null } = {}) {
-    const before = animate && preferences.animationSpeed > 0 ? Motion.measure(board, $("stock")) : null;
+  // Draws the table as it stands, moving each card on from where it was (unless animate is false). The other
+  // options shape the motion (see animateFrom). Returns when the moving cards land and when a card starts to
+  // turn over, in seconds from now, for the sounds.
+  function render({ animate = true, ...shape } = {}) {
+    const before = animate && motion() > 0 ? Motion.measure(board, $("stock")) : null;
     const focus = captureFocus();
     $("stock-waste").hidden = !game.table.stock;
     if (game.table.stock) {
@@ -478,12 +489,14 @@
     }
     updateControls();
     restoreFocus(focus);
+    board.dataset.shown = game.id;
     // The cards just turned over are only news for this render; with no animation to flip them,
     // forget them now so later moves don't replay the flip sound.
-    if (before) animateFrom(before, drawn);
-    else revealed.clear();
+    const timing = before ? animateFrom(before, shape) : still();
+    revealed.clear();
     if (lesson) decorateLesson();
     saveGame();
+    return timing;
   }
 
   // ---------------------------------------------------------------------------
@@ -491,14 +504,33 @@
   // ---------------------------------------------------------------------------
 
   const motion = () => (typeof Element.prototype.animate === "function" ? preferences.animationSpeed : 0);
+  const lively = () => preferences.feel === "lively";
+  const still = () => ({ land: 0, flip: null, lands: new Map() }); // nothing moved
 
-  function animateFrom(before, drawn) {
+  // shape: { order, stagger, start } to send cards one after another (start and stagger in milliseconds),
+  // and revealAfter, how long a card turned face up waits for the cards that covered it to move off.
+  function animateFrom(before, shape) {
     const speed = motion();
-    if (speed) Motion.glide(board, before, { drawn, revealed, speed });
-    revealed.clear();
+    if (!speed) return still();
+    return Motion.glide(board, before, { ...shape, revealed, speed, away: whereHidden, stock: $("stock") });
   }
 
-  function animateDeal() {
+  // Where a card that was face up and is no longer shown has gone: face down in a column (Undo), or back into
+  // the stock (turning the waste over, or Undo after a draw).
+  function whereHidden(id) {
+    if (game.table.stock && state.stock.some((card) => card.id === id)) return { toStock: true };
+    for (let col = 0; col < state.tableau.length; col++) {
+      const index = state.tableau[col].findIndex((card) => card.id === id);
+      if (index < 0) continue;
+      if (state.tableau[col][index].faceUp) return null;
+      const el = board.querySelector(`.card[data-location="tableau${col}"][data-index="${index}"]`);
+      return el ? { el } : null;
+    }
+    return null;
+  }
+
+  // The deal, after `after` milliseconds (while the cards on the table are swept up). Returns how long it takes.
+  function animateDeal(after = 0) {
     const speed = motion();
     const cards = [...board.querySelectorAll(".column .card")];
     if (!speed) {
@@ -506,8 +538,18 @@
       return 0;
     }
     const items = cards.map((el) => ({ el, row: Number(el.dataset.index), col: Number(el.dataset.location.slice(7)) }));
-    Motion.deal(items, dealOrigin(), speed, (delay) => playSound("deal", { delay }));
-    return (items.length * 32 + 300) * speed;
+    return Motion.deal(items, dealOrigin(), speed, (delay) => playSound("deal", { delay }), after);
+  }
+
+  // Lively: before a new deal of the same game, the cards on the table are swept up into the pack and
+  // riffled. Returns how long that takes, in unscaled milliseconds (0 when the table is calm or still).
+  function gatherTable() {
+    const speed = motion();
+    if (!lively() || !speed || board.dataset.shown !== game.id || !board.querySelector(".card")) return 0;
+    const took = Motion.gather(board, dealOrigin(), speed);
+    playSound("gather");
+    playSound("shuffle", { delay: (took * 0.7) / 1000 });
+    return (took + 160 * speed) / speed;
   }
 
   function dealOrigin() {
@@ -635,17 +677,18 @@
     result.revealed.forEach((id) => revealed.add(id));
   }
 
+  // The move's sound comes as the card lands, and the flick as a card it uncovered turns over.
   function finishMove(sound, message, rank) {
     const flipped = revealed.size > 0;
     clearSelection();
     clearHint();
-    render();
-    playSound(sound, { rank });
-    if (flipped) playSound("flip", { delay: 0.12 });
+    const timing = render();
+    playSound(sound, { rank, delay: timing.land });
+    if (flipped) playSound("flip", { delay: timing.flip === null ? 0.12 : timing.flip });
     announce(message);
     startClock();
-    checkWin();
-    autoCompleteIfReady();
+    checkWin(timing.land);
+    autoCompleteIfReady({ after: timing.land });
     checkStuck();
   }
 
@@ -677,7 +720,7 @@
     snapshot();
     const result = game.moveToCell(state, source, i);
     record(result);
-    finishMove("move", game.describe.moved(result));
+    finishMove("cell", game.describe.moved(result));
     lessonMoved();
     return true;
   }
@@ -693,6 +736,7 @@
     const card = getRun(source)[0];
     if (destination.type === "choose") {
       select(source, destination.columns);
+      playSound("choose");
       setStatus(`The ${cardName(card)} fits in more than one place. Tap the column you want.`);
       return false;
     }
@@ -703,17 +747,21 @@
   function drawStock() {
     clearHint();
     clearSelection();
-    if (!game.canDraw(state) || lessonStops({ draw: true })) return;
+    if (!game.canDraw(state)) {
+      // Nothing left to draw or turn over: say so, rather than a tap that seems to do nothing.
+      if (game.table.stock && !lesson) {
+        setStatus("The stock and the waste are empty. Every card left is on the table.");
+        playSound("invalid");
+        shake([$("stock")]);
+      }
+      return;
+    }
+    if (lessonStops({ draw: true })) return;
     snapshot();
     const result = game.draw(state, drawMode);
     record(result);
-    if (result.type === "draw") {
-      render({ drawn: result.drawn });
-      playSound("draw");
-    } else {
-      render();
-      playSound("shuffle");
-    }
+    const timing = render();
+    playSound(result.type === "draw" ? "draw" : "recycle", { land: timing.land });
     announce(game.describe.drawn(result));
     startClock();
     checkStuck();
@@ -724,8 +772,8 @@
     if (lesson || !game.canTurnOver(state, col)) return; // in a lesson, hidden cards turn over as they are uncovered
     snapshot();
     record(game.turnOver(state, col));
-    render();
-    playSound("flip");
+    const timing = render({ revealAfter: 0 });
+    playSound("flip", { delay: timing.flip || 0 });
     announce("A hidden card has been turned over.");
     startClock();
     autoCompleteIfReady();
@@ -744,8 +792,7 @@
     moves = previous.moves;
     clearSelection();
     clearHint();
-    render();
-    playSound("undo");
+    playSound("undo", { land: render().land });
     stuckDismissed = false;
     announce("Last move undone.");
     startClock();
@@ -758,42 +805,55 @@
     const standing = winRecordText();
     $("win-record").textContent = standing;
     $("win-record").hidden = !standing;
+    $("win-record").classList.toggle("best", !!(lastBests && lastBests.length)); // a personal best shines in
     const dialog = $("win-dialog");
     if (!dialog.open) dialog.showModal();
   }
 
-  function checkWin() {
+  // The win is counted at once; the celebration starts `after` seconds from now, once the last card has landed.
+  function checkWin(after = 0) {
     if (lesson || !isWon() || winTimer) return;
     stopClock();
     const bests = enterWin();
     if (bests) lastBests = bests;
-    playSound("win");
-    const duration = celebrate();
+    const best = !!(bests && bests.length);
     winTimer = setTimeout(() => {
       winTimer = null;
-      if (isWon()) showWinDialog();
-    }, duration);
+      if (!isWon()) return; // taken back before the last card landed
+      playSound("win", { best, delay: 0.12 });
+      winTimer = setTimeout(() => {
+        winTimer = null;
+        if (isWon()) showWinDialog();
+      }, celebrate());
+    }, after * 1000);
   }
 
   // Play out what the game says needs no decision: in Klondike a game that is a formality to finish,
   // in FreeCell cards no other card could still need. Games that group these with the move that caused
-  // them undo them together with it.
-  function autoCompleteIfReady({ quiet = false } = {}) {
+  // them undo them together with it. The cards go home one after another, starting `after` seconds from now
+  // (once the move that freed them has landed), each chiming as it lands.
+  function autoCompleteIfReady({ quiet = false, after = 0 } = {}) {
     if (lesson || !preferences.autoFinish || autoCompleting || !game.canAutoFinish(state)) return;
     autoCompleting = true;
-    const ranks = [];
+    const sent = [];
     for (const source of game.autoFinishSources(state)) {
       if (!game.groupAutoMoves) snapshot();
       const result = game.moveToFoundation(state, source);
       record(result, !game.groupAutoMoves);
-      ranks.push(result.rank);
+      sent.push(result.cards[0]);
     }
     autoCompleting = false;
-    if (ranks.length) {
-      render();
-      ranks.slice(0, 24).forEach((rank, i) => playSound("foundation", { rank, delay: i * 0.07 }));
+    if (sent.length) {
+      const stagger = Math.min(90, 2600 / sent.length);
+      const timing = render({ order: sent.map((card) => card.id), stagger, start: (after * 1000) / (motion() || 1) }); // start is scaled by the speed
+      sent.forEach((card, i) => {
+        const lands = timing.lands.get(card.id);
+        playSound("foundation", { rank: card.rank, delay: lands === undefined ? after + i * 0.07 : lands });
+      });
       if (!quiet) announce(game.describe.autoFinished);
-      checkWin();
+      // A win waits for the last card to land, or with no motion, for the last chime.
+      const heard = preferences.soundEnabled && preferences.soundVolume > 0;
+      checkWin(Math.max(timing.land, heard ? after + (sent.length - 1) * 0.07 : 0));
     }
   }
 
@@ -888,9 +948,11 @@
     } else if (move && move.draw) {
       $("stock").classList.add("hinted");
       setStatus(game.describe.stockHint(state));
+      playSound("hint");
     } else if (move) {
       glow(move);
       setStatus(`Try ${moveName(move).replace(/^Move/, "moving")}.`);
+      playSound("hint");
     } else if (game.isStuck(state, drawMode)) {
       setStatus("No moves left. Undo, restart this deal, or start a new game.");
     } else {
@@ -1006,6 +1068,12 @@
     const which = back === 1 ? "That move" : back === 2 ? "The move before last" : `The move ${back} moves back`;
     setStatus(`${which} lost this deal. `);
     $("status").append(button);
+    // The one message worth noticing unasked: it slides in, marked, with a single soft note.
+    const row = $("status-row");
+    row.classList.add("warning");
+    void row.offsetWidth; // start the slide again for a second warning
+    row.classList.add("warning-in");
+    playSound("lost");
   }
 
   // Back to the position before the move that lost the deal, as if undoing every move since.
@@ -1017,8 +1085,7 @@
     history.length = index;
     clearSelection();
     clearHint();
-    render();
-    playSound("undo");
+    playSound("undo", { land: render().land });
     stuckDismissed = false;
     announce("Back to before the move that lost the deal.");
     startClock();
@@ -1068,6 +1135,7 @@
       autoMove(source);
     } else {
       select(source);
+      playSound("select");
       setStatus("Tap a highlighted spot, or tap the card again to move it to the best spot.");
     }
   }
@@ -1098,6 +1166,7 @@
       return;
     }
     select(source);
+    playSound("select");
     setStatus(game.describe.foundationBack(topOf(pile)));
   }
 
@@ -1163,11 +1232,15 @@
     }
   }
 
+  // Once a game is won, the table is still while the last cards land and the win plays out.
+  const winning = () => !!winTimer;
+
   boardWrap.addEventListener("click", (event) => {
     if (suppressClick) {
       suppressClick = false;
       return;
     }
+    if (winning()) return;
     activate(event.target);
   });
 
@@ -1178,7 +1251,7 @@
       return;
     }
     if (event.key !== "Enter" && event.key !== " ") return;
-    if (!event.target.matches('[role="button"]')) return;
+    if (!event.target.matches('[role="button"]') || winning()) return;
     event.preventDefault();
     activate(event.target);
   });
@@ -1194,7 +1267,7 @@
   window.addEventListener("keydown", touched, true);
 
   board.addEventListener("pointerdown", (event) => {
-    if (drag || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (drag || winning() || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
     const cardEl = event.target.closest(".card[data-card]");
     if (!cardEl || cardEl.classList.contains("inert")) return;
     const source = { location: cardEl.dataset.location, index: Number(cardEl.dataset.index) };
@@ -1227,6 +1300,7 @@
         el.style.zIndex = String(1000 + i);
         el.classList.add("dragging");
       });
+      playSound("lift");
       try {
         drag.cardEl.setPointerCapture(event.pointerId);
       } catch (error) {
@@ -1489,6 +1563,7 @@
     if (verdict === "miss") {
       lesson.phase = "wrong";
       showLesson(current.miss || "Not this time.", "again");
+      playSound("wrong", { delay: 0.3 });
       return;
     }
     lesson.phase = "watch";
@@ -1502,9 +1577,11 @@
         });
         render({ animate: false });
         showLesson(wrong.say, "again");
+        playSound("wrong", { delay: 0.3 });
       } else {
         lesson.phase = "right";
         showLesson(current.right, "next");
+        playSound("right", { delay: 0.3 });
       }
     });
   }
@@ -1636,6 +1713,7 @@
     clearHint();
     glowName(name);
     setStatus(`${lessonMoveName(name)}.`);
+    playSound("hint");
   }
 
   function lessonControls() {
@@ -1835,6 +1913,7 @@
   // ---------------------------------------------------------------------------
 
   function startGame(deal, message) {
+    const gathering = gatherTable(); // copies of the cards being left are swept up while the new deal waits
     stopClock();
     lastBests = null;
     state = deal;
@@ -1849,13 +1928,13 @@
     winTimer = null;
     clearTimeout(dealTimer);
     render({ animate: false });
-    const dealing = animateDeal();
+    const dealing = animateDeal(gathering);
     announce(message);
     stuckShownFor = "";
     stuckDismissed = false;
     // The deal's own safe moves keep the deal's message for screen readers.
     if (game.groupAutoMoves) dealTimer = setTimeout(() => autoCompleteIfReady({ quiet: true }), dealing);
-    checkStuck(1800);
+    checkStuck(1800 + gathering);
   }
 
   // The deal being played, as the wording describes it: its number, and whether it is on the checked-winnable
@@ -1952,6 +2031,7 @@
     document.body.classList.toggle("large-text", preferences.textSize === "large");
     document.body.classList.toggle("high-contrast", preferences.highContrast);
     document.documentElement.style.setProperty("--motion-scale", String(preferences.animationSpeed));
+    document.documentElement.dataset.feel = preferences.feel;
   }
 
   function readGameOptions() {
@@ -2035,8 +2115,18 @@
     $("animation-speed").value = String(preferences.animationSpeed);
     // One control for sound: all the way down is off.
     $("sound-volume").value = String(preferences.soundEnabled ? preferences.soundVolume : 0);
+    $("feel").value = preferences.feel;
     $("settings-dialog").showModal();
   }
+
+  // Moving the volume plays a card tap at the new level, so it can be set by ear.
+  let lastSample = 0;
+  $("sound-volume").addEventListener("input", () => {
+    const now = performance.now();
+    if (now - lastSample < 90) return;
+    lastSample = now;
+    playSound("move", { volume: Number($("sound-volume").value) });
+  });
 
   $("open-settings").addEventListener("click", () => {
     $("menu-dialog").close();
@@ -2055,6 +2145,7 @@
       animationSpeed: Number($("animation-speed").value),
       soundEnabled: volume > 0,
       soundVolume: volume > 0 ? volume : preferences.soundVolume, // the last volume heard, for turning it back up
+      feel: $("feel").value,
     });
     applyPreferences();
     $("settings-dialog").close();
