@@ -127,13 +127,13 @@ After each move, the solver works out whether the deal can still be won, a few m
   | | Draw One | Draw Three |
   |---|---|---|
   | Deals lost | 32 of 61 | 41 of 49 |
-  | Named right after the losing move | 14 | 30 |
-  | Named 1 or 2 moves later | 3 | 1 |
+  | Named right after the losing move | 14 | 29 |
+  | Named 1 or 2 moves later | 3 | 2 |
   | Nothing said (couldn't be settled) | 15 | 10 |
-  | Thinking per game: half the games under, 9 in 10 under, the most | 0.1 s, 7 s, 17 s | 0.1 s, 3 s, 6 s |
+  | Thinking per game: half the games under, 9 in 10 under, the most | 0.1 s, 7.5 s, 16 s | 0.1 s, 3.6 s, 7 s |
 
   A phone is slower, so answers come later and thinking takes longer there.
-- **FreeCell too,** with the solver that FreeCell's Hint follows. Its search always tries every move, so when it finds nothing that's already a proof, with no second search.
+- **FreeCell too,** with the solver that FreeCell's Hint follows. Its search always tries every move, so when it finds nothing that's already a proof, with no second search. Following today's Hint never loses a FreeCell deal, so it was measured on games played by the Hint before it, on deals 1 to 100, with a second of thinking after each move: 92 deals lost; 81 named right after the losing move, 1 two moves later, 10 with nothing said. Thinking per game: half the games under 0.3 s, 9 in 10 under 4.4 s, the most 33 s. The two costliest: a game that wandered for 400 moves through a deal the solver often couldn't settle quickly (about 30 s), and a hard deal on which every move left the solver's way to win, so each move needed a fresh search (26 s over 83 moves).
 - **Not in lessons.** Settings → Say when a move loses the deal turns it off.
 
 ## Statistics
