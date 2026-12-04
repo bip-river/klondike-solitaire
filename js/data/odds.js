@@ -61,11 +61,11 @@
       "rule": "cellsFirst",
       "first": 1,
       "count": 10000,
-      "with": 8462,
-      "without": 8178,
+      "with": 8466,
+      "without": 8301,
       "sample": {
         "count": 20,
-        "with": 14,
+        "with": 16,
         "without": 15
       }
     }

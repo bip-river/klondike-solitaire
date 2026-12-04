@@ -14,7 +14,7 @@ test("a winnable list decodes from its bitset, and lookups agree with it", () =>
   assert.ok(D.isWinnable("sample", 1, 8));
   assert.ok(!D.isWinnable("sample", 1, 9));
   assert.ok(!D.isWinnable("sample", 3, 8), "a list is for one draw mode");
-  assert.deepEqual(D.winnable("freecell", 1), [], "no list, no claims");
+  assert.deepEqual(D.winnable("nolist", 1), [], "no list, no claims");
 });
 
 test("a deal comes from the list when asked, and is any number otherwise", () => {
@@ -22,17 +22,49 @@ test("a deal comes from the list when asked, and is any number otherwise", () =>
   const random = Cards.seededRandom(9);
   let order = null;
   for (let i = 0; i < 20; i++) {
-    const chosen = D.choose("picked", 1, true, order, random);
+    const chosen = D.choose("picked", "draw1", order, random);
     assert.ok([100, 107].includes(chosen.number));
     order = chosen.order;
   }
-  const any = D.choose("picked", 1, false, order, random);
+  const any = D.choose("picked", null, order, random);
   assert.ok(D.isDealNumber(any.number) && any.number <= 1000000);
   assert.equal(any.order, order, "an unchecked deal leaves the list's order where it was");
-  const unlisted = D.choose("freecell", 1, true, null, random);
+  const unlisted = D.choose("nolist", "draw1", null, random);
   assert.ok(D.isDealNumber(unlisted.number), "a game without a list still gets a number");
   assert.equal(unlisted.order, null);
   assert.equal(D.format(12345), "#12,345");
+});
+
+test("lists are named, so one game can have a list per difficulty level", () => {
+  deals.levels = {
+    easy: { first: 1, winnable: Buffer.from([0b00000011]).toString("base64") }, // deals 1 and 2
+    hard: { first: 1, winnable: Buffer.from([0b00110000]).toString("base64") }, // deals 5 and 6
+    impossible: [3, "4", 0],
+  };
+  assert.deepEqual(D.listed("levels", "easy"), [1, 2]);
+  assert.ok(D.isListed("levels", "hard", 6) && !D.isListed("levels", "easy", 6));
+  assert.equal(D.listOf("levels", ["easy", "hard"], 5), "hard");
+  assert.equal(D.listOf("levels", ["easy", "hard"], 3), null);
+  assert.deepEqual(D.impossible("levels"), [3], "only well-formed numbers count");
+  const random = Cards.seededRandom(2);
+  for (let i = 0; i < 10; i++) assert.ok([5, 6].includes(D.choose("levels", "hard", null, random).number));
+});
+
+test("a deal at any level is never one known to be impossible", () => {
+  deals.withImpossible = { impossible: [500001] };
+  let calls = 0;
+  const random = () => (calls++ === 0 ? 0.5 : 0); // the first try lands on 500,001, the next on 1
+  assert.equal(D.choose("withImpossible", null, null, random).number, 1);
+  assert.equal(calls, 2, "it drew again rather than deal the impossible one");
+});
+
+test("a deal number can be typed as people write them", () => {
+  for (const [typed, number] of [["617", 617], ["#617", 617], [" # 617 ", 617], ["11,982", 11982], ["11.982", 11982], ["11 982", 11982], ["Deal 42", 42], ["game #7", 7], ["1,000,000", 1000000], ["no. 12", 12]]) {
+    assert.equal(D.parse(typed), number, JSON.stringify(typed));
+  }
+  for (const typed of ["", "0", "-5", "6.5", "1000001", "12a", "1,23", "#", null, undefined, "١٢"]) {
+    assert.equal(D.parse(typed), null, JSON.stringify(typed));
+  }
 });
 
 test("no listed deal comes round twice until every one has been dealt", () => {
@@ -42,14 +74,14 @@ test("no listed deal comes round twice until every one has been dealt", () => {
   let order = null;
   const dealt = [];
   for (let i = 0; i < 40; i++) {
-    const chosen = D.choose("round", 1, true, order, random);
+    const chosen = D.choose("round", "draw1", order, random);
     dealt.push(chosen.number);
     order = JSON.parse(JSON.stringify(chosen.order)); // kept in storage between deals
   }
   assert.equal(new Set(dealt).size, 40, "the first 40 deals are all different");
   assert.notDeepEqual(dealt.slice(0, 10), Array.from({ length: 10 }, (_, i) => i + 1), "and not simply in order");
   // The 41st starts a fresh shuffled round.
-  const next = D.choose("round", 1, true, order, random);
+  const next = D.choose("round", "draw1", order, random);
   assert.equal(next.order.next, 1);
   assert.notEqual(next.order.seed, order.seed);
 });
@@ -57,14 +89,14 @@ test("no listed deal comes round twice until every one has been dealt", () => {
 test("a stored order that is damaged, or made for another list, starts a new one", () => {
   deals.relist = { draw1: { first: 1, winnable: Buffer.from([0b00001111]).toString("base64") } };
   const random = Cards.seededRandom(5);
-  const first = D.choose("relist", 1, true, null, random);
+  const first = D.choose("relist", "draw1", null, random);
   for (const bad of [{ ...first.order, list: "something else" }, { ...first.order, seed: -1 }, { ...first.order, next: "2" }, "junk", 7]) {
-    const chosen = D.choose("relist", 1, true, bad, random);
+    const chosen = D.choose("relist", "draw1", bad, random);
     assert.equal(chosen.order.next, 1, JSON.stringify(bad));
     assert.ok([1, 2, 3, 4].includes(chosen.number));
   }
   // The same order carries on.
-  assert.equal(D.choose("relist", 1, true, first.order, random).order.next, 2);
+  assert.equal(D.choose("relist", "draw1", first.order, random).order.next, 2);
 });
 
 test("a damaged list offers nothing rather than wrong claims", () => {

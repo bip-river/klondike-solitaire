@@ -41,6 +41,7 @@
   let initialDeal = ""; // encoded opening deal, used by "Restart this deal"
   let dealNumber = null; // the deal's number (js/core/deal-numbers.js); null for games saved before numbering
   let winnableOnly = true; // deal from the checked-winnable list, where the game has one
+  let level = "any"; // the difficulty level new deals come from, in a game that has levels (FreeCell)
   let tally = { bucket: null, finished: false }; // the statistics record this game counts towards, once a move is made, and whether it has been entered
   let lastBests = null; // personal bests set by the win just played, for the win dialog
   let moves = 0;
@@ -107,7 +108,9 @@
           seconds,
           ...(game.drawModes ? { drawMode } : {}),
           winnableOnly,
+          ...(game.levels ? { level } : {}),
           dealNumber,
+          numbering: game.numbering,
           tally,
         }),
       );
@@ -156,7 +159,11 @@
     seconds = isCount(saved.seconds) ? Math.floor(Number(saved.seconds)) : 0;
     drawMode = game.drawModes && saved.drawMode === 3 ? 3 : 1;
     winnableOnly = saved.winnableOnly !== false;
-    dealNumber = DealNumbers.isDealNumber(saved.dealNumber) ? saved.dealNumber : null;
+    if (game.levels) level = isLevel(game, saved.level) ? saved.level : "any";
+    // A deal number means the cards it was dealt by. FreeCell's numbers were the seeded shuffle's before they
+    // were Microsoft's, and saves from then don't say: their cards play on, but the number no longer fits them.
+    const numbering = typeof saved.numbering === "string" ? saved.numbering : "shuffle";
+    dealNumber = numbering === game.numbering && DealNumbers.isDealNumber(saved.dealNumber) ? saved.dealNumber : null;
     tally = readTally(saved);
     return true;
   }
@@ -225,7 +232,11 @@
     const parts = [game.name];
     if (game.drawModes) parts.push(game.describe.mode(drawMode).name);
     if (lesson) parts.splice(1, parts.length, "Lesson");
-    else if (dealNumber) parts.push("Deal " + DealNumbers.format(dealNumber));
+    else if (dealNumber) {
+      const deal = dealInfo();
+      if (deal.level) parts.push(deal.level.name);
+      parts.push("Deal " + deal.label);
+    }
     $("table-label").textContent = parts.join(" · ");
     document.title = `${game.name} Solitaire`;
     document.querySelector(".game-panel").setAttribute("aria-label", `${game.name} Solitaire game`);
@@ -1748,7 +1759,7 @@
     }
     const kept = lesson
       ? lesson.kept
-      : { game, state: game.encode(state), history, initialDeal, dealNumber, winnableOnly, tally, moves, seconds, drawMode, lastBests };
+      : { game, state: game.encode(state), history, initialDeal, dealNumber, winnableOnly, level, tally, moves, seconds, drawMode, lastBests };
     lesson = { def, kept, index: 0, phase: "do", dim: [], marks: [], built: null, start: "", pending: null, auto: false, timer: null };
     game = games[def.game];
     document.documentElement.dataset.game = game.id;
@@ -1773,7 +1784,7 @@
     $("stock-waste").classList.remove("lesson-dim");
     $("stock-waste").inert = false;
     lessonLabels(false);
-    ({ game, history, initialDeal, dealNumber, winnableOnly, tally, moves, seconds, drawMode, lastBests } = kept);
+    ({ game, history, initialDeal, dealNumber, winnableOnly, level, tally, moves, seconds, drawMode, lastBests } = kept);
     state = game.decode(kept.state);
     document.documentElement.dataset.game = game.id;
     clearSelection();
@@ -1940,20 +1951,34 @@
     checkStuck(1800 + gathering);
   }
 
-  // The deal being played, as the wording describes it: its number, and whether it is on the checked-winnable
-  // list for the draw mode being played (a Draw One deal restarted in Draw Three makes no claim).
-  const dealInfo = () => ({
-    number: dealNumber,
-    label: dealNumber ? DealNumbers.format(dealNumber) : "",
-    winnable: !!dealNumber && DealNumbers.isWinnable(game.id, drawMode, dealNumber),
-  });
+  // A deal as the wording describes it: its number; whether it is on the checked-winnable list for the draw
+  // mode being played (a Draw One deal restarted in Draw Three makes no claim); its difficulty level, in a game
+  // with levels; and whether it is one of the deals known to be impossible.
+  function describeDeal(candidate, number, draw = drawMode) {
+    return {
+      number,
+      label: number ? DealNumbers.format(number) : "",
+      winnable: !!number && !candidate.levels && DealNumbers.isWinnable(candidate.id, draw, number),
+      level: (number && candidate.levels && candidate.levels.find((each) => DealNumbers.isListed(candidate.id, each.id, number))) || null,
+      impossible: !!number && DealNumbers.impossible(candidate.id).includes(number),
+    };
+  }
+  const dealInfo = () => describeDeal(game, dealNumber);
 
-  // A new numbered deal: from the checked-winnable list when that option is on and the game has a list,
-  // taking the list in a shuffled order kept on this device so no deal comes round twice until all have.
-  function freshDeal() {
+  const isLevel = (candidate, value) => value === "any" || (!!candidate.levels && candidate.levels.some((each) => each.id === value));
+
+  // A new numbered deal: the number asked for, if there is one; else from the list the options choose (the
+  // checked-winnable list for the draw mode, or the difficulty level's), taking it in a shuffled order kept on
+  // this device so no deal comes round twice until all have; else any number.
+  function freshDeal(asked = null) {
+    if (asked) {
+      dealNumber = asked;
+      return game.numbered(dealNumber);
+    }
     const orders = readSaved(dealOrderKey(game)) || {};
-    const slot = "draw" + drawMode;
-    const chosen = DealNumbers.choose(game.id, drawMode, winnableOnly, orders[slot]);
+    const slot = game.levels ? level : "draw" + drawMode;
+    const list = game.levels ? (level === "any" ? null : level) : winnableOnly ? slot : null;
+    const chosen = DealNumbers.choose(game.id, list, orders[slot]);
     dealNumber = chosen.number;
     if (chosen.order && chosen.order !== orders[slot]) {
       try {
@@ -1962,12 +1987,12 @@
         // Without storage the order starts afresh each visit, so deals can repeat; nothing else is affected.
       }
     }
-    return game.deal(Cards.seededRandom(dealNumber));
+    return game.numbered(dealNumber);
   }
 
-  function newGame() {
+  function newGame(asked = null) {
     enterNotWon();
-    const deal = freshDeal();
+    const deal = freshDeal(asked);
     initialDeal = game.encode(deal);
     startGame(deal, game.describe.newGame(drawMode, dealInfo()));
   }
@@ -2040,9 +2065,52 @@
   function readGameOptions() {
     drawMode = game.drawModes && Number($("draw-mode").value) === 3 ? 3 : 1;
     winnableOnly = $("winnable-only").checked;
+    if (game.levels && isLevel(game, $("deal-level").value)) level = $("deal-level").value;
   }
 
   const chosenGame = () => games[$("game-choice").value] || game;
+
+  // The deal number typed in the New game dialog: null when the field is empty, false when it isn't a number
+  // that can be dealt.
+  function askedDeal() {
+    const typed = $("deal-number").value.trim();
+    return typed ? DealNumbers.parse(typed) || false : null;
+  }
+
+  // What the chosen level deals from.
+  function levelNote(candidate, value) {
+    const chosen = candidate.levels && candidate.levels.find((each) => each.id === value);
+    if (!chosen) {
+      const out = DealNumbers.impossible(candidate.id).length;
+      return `Any of Microsoft's ${DealNumbers.RANGE.toLocaleString("en-US")} numbered deals${out ? `, except the ${out} that can't be won` : ""}.`;
+    }
+    const count = DealNumbers.listed(candidate.id, chosen.id).length;
+    return count
+      ? `Deals that need ${chosen.needs} to be won: ${count.toLocaleString("en-US")} of Microsoft's first 32,000.`
+      : "This level's list is missing, so any deal will be dealt.";
+  }
+
+  // The typed deal number, checked as it is typed: what it is, and the button that plays it.
+  function updateAskedDeal() {
+    const chosen = chosenGame();
+    const asked = askedDeal();
+    const note = $("deal-number-note");
+    const start = $("start-new-game");
+    note.classList.toggle("is-error", asked === false);
+    start.disabled = asked === false;
+    start.textContent = asked ? `Play deal ${DealNumbers.format(asked)}` : "Deal new cards";
+    let text = "";
+    if (asked === false) text = `Deal numbers run from 1 to ${DealNumbers.RANGE.toLocaleString("en-US")}.`;
+    else if (asked) {
+      const draw = chosen.drawModes && Number($("draw-mode").value) === 3 ? 3 : 1;
+      const deal = describeDeal(chosen, asked, draw);
+      if (deal.impossible) text = `Deal ${deal.label} can't be won: every way of playing it has been tried.`;
+      else if (deal.level) text = `Deal ${deal.label} is rated ${deal.level.name}: it needs ${deal.level.needs}.`;
+      else if (chosen.drawModes) text = deal.winnable ? `Deal ${deal.label} is checked winnable in ${chosen.describe.mode(draw).name}.` : `Deal ${deal.label} hasn't been checked winnable in ${chosen.describe.mode(draw).name}.`;
+    }
+    note.textContent = text;
+    note.hidden = !text;
+  }
 
   // The dialog shows the chosen game's own options. Restart applies to the game on the table; for another
   // game the same button continues its saved game, when there is one.
@@ -2051,10 +2119,13 @@
     $("draw-mode-row").hidden = !chosen.drawModes;
     // Offered for games with a checked-winnable list.
     $("winnable-row").hidden = !DealNumbers.winnable(chosen.id, 1).length;
+    $("level-row").hidden = !chosen.levels;
     const current = dealInfo();
     $("current-deal").hidden = chosen !== game || !current.number;
     $("current-deal").textContent = current.number
-      ? `This is ${game.name} deal ${current.label}${current.winnable ? ", checked winnable" : ""}.`
+      ? `This is ${game.name} deal ${current.label}${
+          current.impossible ? ", which can't be won" : current.level ? `, rated ${current.level.name}` : current.winnable ? ", checked winnable" : ""
+        }.`
       : "";
     // Say so when dealing would end a counted game before it is won.
     const ending =
@@ -2071,9 +2142,14 @@
       restart.hidden = !savedGameFor(chosen);
       restart.textContent = `Continue saved ${chosen.name} game`;
     }
-    // Start from the draw mode last used for the chosen game.
-    const saved = chosen === game ? { drawMode } : readSaved(saveKey(chosen)) || {};
+    // Start from the draw mode and level last used for the chosen game.
+    const saved = chosen === game ? { drawMode, level } : readSaved(saveKey(chosen)) || {};
     $("draw-mode").value = saved.drawMode === 3 ? "3" : "1";
+    if (chosen.levels) {
+      $("deal-level").value = isLevel(chosen, saved.level) ? saved.level : "any";
+      $("level-note").textContent = levelNote(chosen, $("deal-level").value);
+    }
+    updateAskedDeal();
   }
 
   // ---------------------------------------------------------------------------
@@ -2195,17 +2271,30 @@
     $("game-choice").value = game.id;
     $("draw-mode").value = String(drawMode);
     $("winnable-only").checked = winnableOnly;
+    $("deal-number").value = ""; // a number asked for is for one deal
     updateNewGameDialog();
     $("new-game-dialog").showModal();
   });
 
   $("game-choice").addEventListener("change", updateNewGameDialog);
+  $("draw-mode").addEventListener("change", updateAskedDeal);
+  $("deal-level").addEventListener("change", () => {
+    $("level-note").textContent = levelNote(chosenGame(), $("deal-level").value);
+  });
+  $("deal-number").addEventListener("input", updateAskedDeal);
+  $("deal-number").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    if (!$("start-new-game").disabled) $("start-new-game").click();
+  });
 
   $("start-new-game").addEventListener("click", () => {
+    const asked = askedDeal();
+    if (asked === false) return;
     enterGame(chosenGame());
     readGameOptions();
     $("new-game-dialog").close();
-    newGame();
+    newGame(asked);
   });
 
   $("restart-deal").addEventListener("click", () => {
@@ -2218,8 +2307,9 @@
     }
     enterGame(chosen);
     const restored = restoreGame();
-    // A game in progress keeps its draw mode and deal.
+    // A game in progress keeps its draw mode and deal; the options are for the deals after it.
     winnableOnly = $("winnable-only").checked;
+    if (game.levels && isLevel(game, $("deal-level").value)) level = $("deal-level").value;
     if (!restored) {
       readGameOptions();
       newGame();

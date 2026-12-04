@@ -12,7 +12,7 @@
 (function (Solitaire) {
   "use strict";
 
-  const { SUITS, SUIT_NAMES, RANK_NAMES, topOf, cardColor, cardName, isCard, shuffledDeck, encodeCard, decodeCard } = Solitaire.cards;
+  const { SUITS, SUIT_NAMES, RANK_NAMES, topOf, cardColor, cardName, isCard, makeCard, shuffledDeck, encodeCard, decodeCard } = Solitaire.cards;
 
   const COLUMNS = 8;
   const CELLS = 4;
@@ -29,6 +29,31 @@
       const card = deck.pop();
       card.faceUp = true;
       tableau[i % COLUMNS].push(card);
+    }
+    return { cells: Array.from({ length: CELLS }, () => []), foundations: [[], [], [], []], tableau };
+  }
+
+  // Deal number N, numbered as Microsoft FreeCell numbers its deals, so #617 here is #617 in Windows FreeCell,
+  // in FreeCell Pro, in PySol and in the published lists of solutions and ratings. Microsoft's generator: a
+  // linear congruential random source seeded with N, taking 15 bits a time; a deck in rank order (A♣ A♦ A♥ A♠,
+  // 2♣ …); each card dealt is picked at random from those left, and the last one left takes its place. The
+  // cards are dealt across the columns in rows, the first row furthest from play. Good for 1 to 2,147,483,647
+  // (deals beyond that are numbered differently by the programs that have them).
+  const MS_SUITS = ["♣", "♦", "♥", "♠"];
+  function numbered(number) {
+    let seed = number;
+    const random = () => {
+      seed = (seed * 214013 + 2531011) % 0x80000000; // exact: the product stays below 2^53
+      return Math.floor(seed / 0x10000) & 0x7fff;
+    };
+    const deck = [];
+    for (let rank = 1; rank <= 13; rank++) for (const suit of MS_SUITS) deck.push(makeCard(suit, rank, true));
+    const tableau = Array.from({ length: COLUMNS }, () => []);
+    for (let i = 0; deck.length; i++) {
+      const j = random() % deck.length;
+      tableau[i % COLUMNS].push(deck[j]);
+      deck[j] = deck[deck.length - 1];
+      deck.pop();
     }
     return { cells: Array.from({ length: CELLS }, () => []), foundations: [[], [], [], []], tableau };
   }
@@ -317,7 +342,10 @@
     tableNote: (state) => `Can move ${maxRun(state, false)}`,
     autoFinished: "Cards no other card can need were sent to the foundations.",
     stuckSummary: "Nothing more can be played: the free cells are full and no card fits anywhere.",
-    newGame: (drawCount, deal = {}) => `New FreeCell game dealt${deal.label ? `: deal ${deal.label}` : ""}. Every card is face up, so plan ahead.`,
+    newGame: (drawCount, deal = {}) =>
+      deal.impossible
+        ? `FreeCell deal ${deal.label}: this one can't be won. Every card is face up, so see how far you get.`
+        : `New FreeCell game dealt${deal.label ? `: deal ${deal.label}${deal.level ? `, ${deal.level.name}` : ""}` : ""}. Every card is face up, so plan ahead.`,
     moved: (result) => (result.type === "cell" ? "Card parked in a free cell." : "Card moved."),
     drawn: () => "",
     stockHint: () => "",
@@ -381,7 +409,18 @@
     groupAutoMoves: true,
     // Every card shows, so Hint may follow a way to win found by the solver (js/solvers/freecell-solver.js).
     hintFollowsSolver: true,
+    // Deal numbers are Microsoft's (numbered, above), so saves can tell them from the earlier shuffle's.
+    numbering: "microsoft",
+    // Difficulty levels for new deals: lists of Microsoft's first 32,000 deals by the fewest free cells each
+    // needs to be won (js/data/freecell-deals.js).
+    levels: [
+      { id: "easy", name: "Easy", needs: "one free cell at most" },
+      { id: "medium", name: "Medium", needs: "two free cells" },
+      { id: "hard", name: "Hard", needs: "three free cells" },
+      { id: "expert", name: "Expert", needs: "all four free cells" },
+    ],
     deal,
+    numbered,
     foundationIndex,
     canPlaceOnFoundation,
     canPlaceOnTableau,

@@ -215,7 +215,7 @@
   }
 
   function planAndPlay(game, number, options) {
-    const state = game.deal(seededRandom(number));
+    const state = game.numbered(number);
     for (const source of game.autoFinishSources(state)) game.moveToFoundation(state, source);
     const seen = new Set([positionKey(state)]);
     for (let stretch = 0; stretch < 400 && !game.isWon(state); stretch++) {
@@ -238,7 +238,7 @@
     if (game.id === "freecell") return planAndPlay(game, number, options);
     const drawCount = options.drawCount || 1;
     const random = seededRandom((number * 2654435761) >>> 0); // for "any column, at random"
-    const state = game.deal(seededRandom(number));
+    const state = game.numbered(number);
     const seen = new Set([game.encode(state)]);
     const memory = {};
     let idle = 0; // draws in a row with nothing else made
