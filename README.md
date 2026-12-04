@@ -13,7 +13,8 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - FreeCell: four free cells, eight columns, sequences that move together when the free cells and empty columns allow it (the table shows how many cards can move right now), and cards that go home on their own once no other card could need them, undone together with the move that freed them
 - Klondike: Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
 - Winnable deals only (on by default for Klondike): every Klondike deal offered has been solved ahead of time by a solver that could see every card, and the solution replayed through the game's own rules (see below)
-- Numbered deals: every deal has a number, shown on the quiet line under the table, in the New game dialog and when you win
+- Numbered deals: every deal has a number, shown on the quiet line under the table, in the New game dialog and when you win. Type a number into the New game dialog to play that deal. FreeCell's numbers are Microsoft's, so FreeCell deal #617 here is deal #617 in Windows FreeCell and in published solutions (see [FreeCell deals and difficulty](#freecell-deals-and-difficulty))
+- FreeCell difficulty levels: Easy, Medium, Hard and Expert, from Microsoft's first 32,000 deals rated by the fewest free cells each needs to be won, or Any of a million deals, leaving out the 8 that can't be won
 - No clock, score or move counter on the table while you play: the time and moves are kept and shown when you win, and in Statistics
 - Lifetime statistics for each game and draw mode: games played and won, win rate, current and best winning streak, fastest win and fewest moves. The win message says how your run is going and names any personal best just set
 - Standard 52-card Klondike deal with seven tableau columns
@@ -97,7 +98,7 @@ The list makes no claim about deals left off it. Of deals 1 to 10,000:
 
 Neither kind of miss proves a deal can't be won, so some winnable deals are missing, and they are the ones the solver found hardest. The list probably leans towards deals with a clearer way through, more so in Draw Three, though what a solver finds hard and what a player finds hard won't always match. The option's note in the New game dialog says so.
 
-The list is dealt in a shuffled order kept on the device, one order per draw mode, so no listed deal comes round twice until every one has been dealt: 8,132 Draw One deals, or 7,194 Draw Three. Turn the option off to play any of a million deals, unchecked. FreeCell has no list yet.
+The list is dealt in a shuffled order kept on the device, one order per draw mode, so no listed deal comes round twice until every one has been dealt: 8,132 Draw One deals, or 7,194 Draw Three. Turn the option off to play any of a million deals, unchecked. A deal number typed into the New game dialog is dealt whether it's on the list or not, and the dialog says which. FreeCell's deals work differently: see [FreeCell deals and difficulty](#freecell-deals-and-difficulty).
 
 The lists are written by `tools/deals/solve.js` (see `tools/deals/README.md`).
 
@@ -146,7 +147,7 @@ Statistics (in the Menu) shows a record for Klondike Draw One, Klondike Draw Thr
 - Undo and Restart this deal keep the same game going. Restarting in a different draw mode ends it, not won.
 - Switching to the other game leaves this one saved and still going.
 - A game still in progress isn't in the figures yet, so games played is always games won plus games not won.
-- Deals from Winnable deals only and unchecked deals count together, so with that option on, win rates run higher than they would on random deals.
+- Deals from Winnable deals only and unchecked deals count together, so with that option on, win rates run higher than they would on random deals. FreeCell's difficulty levels count together too.
 
 Statistics can be erased from the same dialog (it asks twice).
 

@@ -14,7 +14,7 @@
 (function (Solitaire) {
   "use strict";
 
-  const { SUITS, SUIT_NAMES, RANK_NAMES, topOf, cardColor, cardName, isCard, shuffledDeck, encodeCard, decodeCard } = Solitaire.cards;
+  const { SUITS, SUIT_NAMES, RANK_NAMES, topOf, cardColor, cardName, isCard, shuffledDeck, seededRandom, encodeCard, decodeCard } = Solitaire.cards;
 
   const COLUMNS = 7;
 
@@ -35,6 +35,10 @@
     }
     return { stock: deck, waste: [], foundations: [[], [], [], []], tableau };
   }
+
+  // Deal number N: the deck shuffled with seededRandom(N) (js/core/cards.js), the numbering the checked-winnable
+  // lists (js/data/klondike-deals.js) were made for.
+  const numbered = (number) => deal(seededRandom(number));
 
   // ---------------------------------------------------------------------------
   // Where cards may go
@@ -596,7 +600,10 @@
     drawModes: true,
     // Each card the automatic finish plays is its own step to undo.
     groupAutoMoves: false,
+    // Deal numbers are the seeded shuffle's (numbered, above).
+    numbering: "shuffle",
     deal,
+    numbered,
     foundationIndex,
     canPlaceOnFoundation,
     canPlaceOnTableau,

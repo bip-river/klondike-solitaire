@@ -546,6 +546,9 @@ input:focus-visible,
 
 .menu-note { margin: -6px 0 8px 30px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 #current-deal { margin: 10px 0 0; }
+/* Notes under a select or field, rather than beside a checkbox. */
+.dialog-note { margin: 6px 0 0; }
+#deal-number-note.is-error { color: #f0b9a8; }
 #deal-ends-game { margin: 6px 0 0; }
 
 .menu-actions {

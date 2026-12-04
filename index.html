@@ -14,6 +14,7 @@
   <script src="js/core/cards.js" defer></script>
   <script src="js/core/deal-numbers.js" defer></script>
   <script src="js/data/klondike-deals.js" defer></script>
+  <script src="js/data/freecell-deals.js" defer></script>
   <script src="js/core/stats.js" defer></script>
   <script src="js/core/preferences.js" defer></script>
   <script src="js/core/sound.js" defer></script>
@@ -104,6 +105,20 @@
       <label class="menu-check"><input id="winnable-only" type="checkbox" checked> Winnable deals only</label>
       <p class="menu-note">Each deal can be won, though a wrong guess can still lose it. The hardest deals are left out.</p>
     </div>
+    <div id="level-row" hidden>
+      <label class="menu-label" for="deal-level">Difficulty</label>
+      <select id="deal-level" class="menu-select" aria-describedby="level-note">
+        <option value="any">Any</option>
+        <option value="easy">Easy</option>
+        <option value="medium">Medium</option>
+        <option value="hard">Hard</option>
+        <option value="expert">Expert</option>
+      </select>
+      <p id="level-note" class="menu-note dialog-note"></p>
+    </div>
+    <label class="menu-label" for="deal-number">Deal number <span class="menu-label-note">(optional)</span></label>
+    <input id="deal-number" class="menu-select" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="Any" aria-describedby="deal-number-note">
+    <p id="deal-number-note" class="menu-note dialog-note" hidden></p>
     <p id="current-deal" class="menu-note" hidden></p>
     <p id="deal-ends-game" class="menu-note" hidden></p>
     <div class="menu-actions">
