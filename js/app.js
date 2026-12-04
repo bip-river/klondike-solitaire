@@ -49,6 +49,7 @@
   let selected = null; // { location, index }: the chosen card and everything on top of it
   let hintTimer = null;
   let hintMemory = {}; // Hint's memory for this game: the positions it has had, and a line of moves Hint has started (js/core/hints.js)
+  let hintWaiting = null; // FreeCell: the position Hint was pressed on while the solver was still looking for a way to win
   let lossWatch = null; // looking for the move that lost the deal: { owner, watcher, told } (see watchForLoss)
   let lossTimer = null;
   let drawMode = 1;
@@ -827,6 +828,7 @@
   function clearHint() {
     clearTimeout(hintTimer);
     hintTimer = null;
+    hintWaiting = null;
     document.querySelectorAll(".hinted").forEach((el) => el.classList.remove("hinted"));
   }
 
@@ -862,12 +864,24 @@
     if (!preferences.hints) return;
     clearHint();
     clearSelection();
-    // The best move on the table, then the stock, then (Klondike) a line that starts by bringing cards back
-    // down from a foundation, which later presses follow through; never back to a position this game has had
-    // (js/core/hints.js).
-    hintMemory.seen = new Set([...history.map((entry) => entry.state), game.encode(state)]);
-    const move = Hints.next(game, state, drawMode, hintMemory);
-    if (move && move.draw) {
+    // In FreeCell, the next move of the solver's way to win (winningPlan). Otherwise the best move on the table,
+    // then the stock, then (Klondike) a line that starts by bringing cards back down from a foundation, which
+    // later presses follow through; never back to a position this game has had (js/core/hints.js).
+    const line = [...history.map((entry) => entry.state), game.encode(state)];
+    hintMemory.seen = new Set(line);
+    const solved = solverHints() ? winningPlan(line) : { plan: null };
+    if (solved.thinking) {
+      setStatus("Looking for a way to win…");
+      hintWaiting = line[line.length - 1]; // the hint comes when the answer does (thinkAboutLoss)
+      return;
+    }
+    const move = solved.lost ? null : Hints.next(game, state, drawMode, hintMemory, { plan: solved.plan });
+    if (solved.lost && solved.lostAt >= 0) {
+      lossWatch.told = line[solved.lostAt + 1];
+      tellLoss(solved.lostAt, line.length - 1 - solved.lostAt);
+    } else if (solved.lost) {
+      setStatus("There's no way to win from here. Undo, restart this deal, or start a new game.");
+    } else if (move && move.draw) {
       $("stock").classList.add("hinted");
       setStatus(game.describe.stockHint(state));
     } else if (move) {
@@ -881,6 +895,25 @@
     hintTimer = setTimeout(clearHint, 2200 + 800 * preferences.animationSpeed);
   }
 
+  // In FreeCell, what the solver knows of the position on the table, given a little more time if it's still
+  // looking (js/core/lost-move.js):
+  // - { plan }: a way to win; or plan null when the solver gave up (too hard to settle), and Hint uses its own
+  //   ranking;
+  // - { thinking: true }: it hasn't finished yet;
+  // - { lost: true, lostAt }: it has shown there is no way to win, lostAt being the index of the position the
+  //   losing move was made from, or -1 when that isn't known (say, a deal that couldn't be won from the start).
+  function winningPlan(line) {
+    watchForLoss();
+    if (!lossWatch) return { plan: null };
+    const answer = lossWatch.watcher.think(line, 150);
+    const plan = lossWatch.watcher.planFor(line[line.length - 1]);
+    if (plan) return { plan };
+    const status = lossWatch.watcher.statusOf(line);
+    if (status === "lost") return { lost: true, lostAt: answer === undefined ? -1 : answer };
+    if (answer === undefined) return { thinking: true };
+    return { plan: null };
+  }
+
   // ---------------------------------------------------------------------------
   // The move that lost the deal
   // ---------------------------------------------------------------------------
@@ -888,13 +921,18 @@
   // After each move, the game's solver, which sees every card, works out a little at a time whether the deal
   // can still be won (js/core/lost-move.js). When a move has turned a deal that could be won into one that
   // can't, the line under the table says so and offers to go back to before it. It says nothing it isn't sure
-  // of: a position too hard to settle stops the question. Games without a solver (FreeCell, for now) and
-  // lessons are left alone. `told` is the first lost position of the move already named, so it's named once.
+  // of: a position too hard to settle stops the question. In FreeCell the ways to win it finds are also what
+  // Hint follows, so it runs for Hint even when the warning is turned off. Lessons are left alone. `told` is
+  // the first lost position of the move already named, so it's named once.
+  function solverHints() {
+    return !!game.hintFollowsSolver && preferences.hints;
+  }
+
   function watchForLoss() {
     clearTimeout(lossTimer);
     lossTimer = null;
     const solver = window.Solitaire.solvers && window.Solitaire.solvers[game.id];
-    if (lesson || !preferences.warnLost || !solver || !window.Solitaire.lostMove || isWon()) return;
+    if (lesson || !(preferences.warnLost || solverHints()) || !solver || !window.Solitaire.lostMove || isWon()) return;
     const owner = `${game.id}|${drawMode}|${initialDeal}`;
     if (!lossWatch || lossWatch.owner !== owner) {
       lossWatch = { owner, watcher: window.Solitaire.lostMove.watch(game, solver, drawMode), told: null };
@@ -905,7 +943,7 @@
 
   function thinkAboutLoss() {
     lossTimer = null;
-    if (lesson || !preferences.warnLost || !lossWatch || lossWatch.owner !== `${game.id}|${drawMode}|${initialDeal}`) return;
+    if (lesson || !(preferences.warnLost || solverHints()) || !lossWatch || lossWatch.owner !== `${game.id}|${drawMode}|${initialDeal}`) return;
     if (document.hidden) {
       lossTimer = setTimeout(thinkAboutLoss, 1000);
       return;
@@ -916,12 +954,17 @@
       lossTimer = setTimeout(thinkAboutLoss, 0);
       return;
     }
+    if (hintWaiting === line[line.length - 1]) {
+      if (answer < 0) lossWatch.told = null;
+      hint(); // the answer Hint was waiting for; it names a losing move itself
+      return;
+    }
     if (answer < 0) {
       lossWatch.told = null; // back where the deal can be won: the same move made again is named again
       return;
     }
     const firstLost = line[answer + 1];
-    if (lossWatch.told === firstLost) return;
+    if (lossWatch.told === firstLost || !preferences.warnLost) return;
     lossWatch.told = firstLost;
     tellLoss(answer, line.length - 1 - answer);
   }

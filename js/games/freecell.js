@@ -379,6 +379,8 @@
     drawModes: false,
     // Cards sent home automatically are part of the move that freed them, and undo with it.
     groupAutoMoves: true,
+    // Every card shows, so Hint may follow a way to win found by the solver (js/solvers/freecell-solver.js).
+    hintFollowsSolver: true,
     deal,
     foundationIndex,
     canPlaceOnFoundation,

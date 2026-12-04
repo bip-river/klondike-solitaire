@@ -3,9 +3,10 @@
   went from one that could be won to one that can't, and if so, which move did it.
 
   It uses the game's solver, which sees every card. "Could be won" means the solver found a way; "can't" means
-  a complete search found none, which is a proof (js/solvers/klondike-solver.js). Anything less certain says
-  nothing: a position the solver couldn't settle within its effort limit stops the question, so the table
-  never claims a move lost a deal unless it did.
+  a complete search found none, which is a proof. Klondike's usual search isn't complete, so a second one makes
+  sure (js/solvers/klondike-solver.js); FreeCell's always is (js/solvers/freecell-solver.js). Anything less
+  certain says nothing: a position the solver couldn't settle within its effort limit stops the question, so
+  the table never claims a move lost a deal unless it did.
 
   A deal can't be won again once it's lost, so the positions of a game are won, won, …, lost, lost: the losing
   move is the one between the last position that could be won and the first that can't. The current position
@@ -17,12 +18,14 @@
   solver's replay): as it was, or without one of its first few moves, the one the player has just made. Only
   when that fails does a search start.
 
-  watch(game, solver, drawCount, options) gives { think, mark }:
+  watch(game, solver, drawCount, options) gives { think, mark, planFor, statusOf }:
   - think(line, ms) works for about ms milliseconds on line, the game's positions so far (game.encode), oldest
     first and the current one last. It returns undefined while it's still working (call it again later), or
     the answer: the index i of the position the losing move was made from (line[i] to line[i + 1]), or -1 when
     there's nothing to say.
   - mark(position, "win") records what's already known, such as a deal from the checked-winnable list.
+  - planFor(position) is the way to win it found so far, or null; FreeCell's Hint follows it.
+  - statusOf(line) is what's known of line's current position: "win", "lost", "unknown", or undefined.
   options: maxNodes, the solver's effort limit for a position; scoutNodes, a smaller limit for a position that
   follows one the solver couldn't settle (see effort); now, a clock in milliseconds.
 */
@@ -76,11 +79,13 @@
     }
 
     // The way to win the position before, if it still wins this one: as it was (the move made was beside the
-    // point, like a draw), or without one of its first few moves (the one just made).
+    // point, like a draw), or without one of its first few moves (the one just made). Steps marked auto are
+    // the table's own (FreeCell sends safe cards home itself), so they aren't counted among those moves.
     function carried(position, from) {
       const plan = from !== undefined && plans.get(from);
       if (!plan || !solver.replay) return null;
-      const tries = [plan, ...plan.slice(0, 4).map((_, skip) => plan.filter((_, i) => i !== skip))];
+      const moves = plan.map((_, i) => i).filter((i) => !plan[i].auto).slice(0, 4);
+      const tries = [plan, ...moves.map((skip) => plan.filter((_, i) => i !== skip))];
       return tries.find((tried) => solver.replay(game, game.decode(position), tried, drawCount)) || null;
     }
 
@@ -100,7 +105,7 @@
       while (now() < deadline) {
         const found = job.search.step(SLICE);
         if (!found) continue;
-        if (found.result === "notFound" && !job.complete) {
+        if (found.result === "notFound" && !job.complete && !solver.complete) {
           job = start(position, job.nodes, true);
           continue;
         }
@@ -122,8 +127,13 @@
     }
 
     const mark = (position, status) => known.set(position, status);
+    const planFor = (position) => plans.get(position) || null;
+    function statusOf(line) {
+      const firstLost = line.findIndex((position) => known.get(position) === "lost");
+      return firstLost >= 0 ? "lost" : known.get(line[line.length - 1]);
+    }
 
-    return { think, mark };
+    return { think, mark, planFor, statusOf };
   }
 
   Solitaire.lostMove = { watch };
