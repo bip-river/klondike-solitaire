@@ -27,12 +27,13 @@
   - planFor(position) is the way to win it found so far, or null; FreeCell's Hint follows it.
   - statusOf(line) is what's known of line's current position: "win", "lost", "unknown", or undefined.
   options: maxNodes, the solver's effort limit for a position; scoutNodes, a smaller limit for a position that
-  follows one the solver couldn't settle (see effort); now, a clock in milliseconds.
+  comes soon after one the solver couldn't settle (see effort); now, a clock in milliseconds.
 */
 (function (Solitaire) {
   "use strict";
 
   const SLICE = 100; // positions the solver examines between looks at the clock
+  const RECOVERY = 5; // after a position it couldn't settle, this many positions only scout (see effort)
 
   function watch(game, solver, drawCount, { maxNodes = 100000, scoutNodes = 5000, now = () => performance.now() } = {}) {
     const known = new Map(); // position -> "win" | "lost" | "unknown"
@@ -47,11 +48,16 @@
       return undefined;
     }
 
-    // How hard to try on the current position. A loss can only be named after a position that could be won, so
-    // that's where the full effort goes. After one the solver couldn't settle, in a hard stretch of the game, a
-    // scout's effort is enough to find most wins (most take a few dozen positions), so the watch picks up again
-    // once the game gets easier, without spending the full effort on every move of a hard deal.
-    const effort = (from) => (from !== undefined && known.get(from) === "unknown" ? scoutNodes : maxNodes);
+    // How hard to try on line[i], the current position. A loss can only be named after a position that could be
+    // won, so that's where the full effort goes. But within a few positions of one the solver couldn't settle,
+    // in a hard stretch of the game, a scout's effort is enough to find most wins (most take a few dozen
+    // positions), so the watch picks up again once the game gets easier, without spending the full effort on
+    // every other move of a hard deal: a win a scout finds there is often followed by another hard position.
+    function effort(line, i, from) {
+      const recent = line.slice(Math.max(0, i - RECOVERY), i);
+      const hard = (from !== undefined && known.get(from) === "unknown") || recent.some((p) => known.get(p) === "unknown");
+      return hard ? scoutNodes : maxNodes;
+    }
 
     // The position whose answer is needed next, or the answer itself.
     // - A search already under way is finished while its position is still in the game, even if moves have been
@@ -66,7 +72,7 @@
       if (current === undefined) {
         if (job && line.includes(job.position)) return { position: job.position };
         const from = settledBefore(line, last);
-        return { position: line[last], nodes: effort(from), from };
+        return { position: line[last], nodes: effort(line, last, from), from };
       }
       if (current !== "lost") return { answer: -1 };
       for (let i = last - 1; i >= 0; i--) {

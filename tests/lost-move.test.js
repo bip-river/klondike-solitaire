@@ -103,7 +103,7 @@ test("on a real deal: the K♥ from the waste took the empty column, and the dea
   assert.equal(watcher.think([before, after]), 0);
 });
 
-test("after a position it couldn't settle, it only scouts, and tries hard again after one that could be won", () => {
+test("after a position it couldn't settle, it only scouts, and tries hard again once 5 positions in a row are settled", () => {
   const efforts = [];
   const solver = {
     search(position, { maxNodes, complete }) {
@@ -114,12 +114,12 @@ test("after a position it couldn't settle, it only scouts, and tries hard again 
   };
   const watcher = lostMove.watch({ decode: (p) => p }, solver, 1, { maxNodes: 100, scoutNodes: 5 });
   const line = ["w0"];
-  for (const position of ["u1", "u2", "w3", "l4"]) {
+  for (const position of ["u1", "u2", "w3", "w4", "w5", "w6", "w7", "l8"]) {
     line.push(position);
     watcher.think(line);
   }
-  assert.deepEqual(efforts, ["u1:100", "u2:5", "w3:5", "l4:100", "l4!:100"]);
-  assert.equal(watcher.think(line), 3, "and the loss is named");
+  assert.deepEqual(efforts, ["u1:100", "u2:5", "w3:5", "w4:5", "w5:5", "w6:5", "w7:5", "l8:100", "l8!:100"]);
+  assert.equal(watcher.think(line), 7, "and the loss is named");
 });
 
 test("the way to win the position before is tried first, and spares a search when it still wins", () => {
