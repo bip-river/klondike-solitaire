@@ -1142,6 +1142,9 @@
 
   function onFoundationTap(i) {
     clearHint();
+    // A card chosen on another foundation (to bring it back down) is let go, and this foundation's card is
+    // chosen instead: a foundation card can't go to another foundation, so that's the only thing the tap can mean.
+    if (selected && selected.location.startsWith("foundation") && selected.location !== "foundation" + i) clearSelection();
     if (selected) {
       if (selected.location === "foundation" + i) {
         clearSelection();

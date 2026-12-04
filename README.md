@@ -175,7 +175,7 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Start a Draw Three game and verify three-card dealing, and that recycling the waste keeps the draw order.
 - [ ] Tap a card that has one destination and verify it moves there; tap one with two possible columns and verify both are highlighted.
 - [ ] Drag a single card and a multi-card sequence with a finger and with a mouse; drop on an illegal pile and verify it springs back with a reason.
-- [ ] Tap a foundation card, then a highlighted column, and verify it moves back down.
+- [ ] Tap a foundation card, then a highlighted column, and verify it moves back down. Tap a foundation card, then another foundation, and verify that one's card is chosen instead.
 - [ ] Verify undo restores the previous board.
 - [ ] Use New game → Restart this deal and verify the same cards are dealt.
 - [ ] Verify the game, draw mode and deal number show on the quiet line under the table, the deal in the New game dialog ("checked winnable" for Klondike with Winnable deals only on), and in the win message with the time and moves.
