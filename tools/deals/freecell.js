@@ -14,12 +14,13 @@
   The levels group the rated deals by those counts: Easy needs one free cell at most, Medium two, Hard three,
   Expert all four. Nothing is taken on trust: every rated deal is also solved by js/solvers/freecell-solver.js
   and its solution replayed to a win through the game's own rules, and only a deal that wins that way goes on
-  its level. Every deal on the impossible list is searched until the solver has tried every move (its
+  its level. A deal the solver can't settle within --nodes positions is tried again with up to --retry-nodes;
+  one still unsettled is left off. Every deal on the impossible list is searched until the solver has tried every move (its
   "notFound" is a proof). If the solver ever proves a rated deal can't be won, or wins a deal listed as
   impossible, the lists and the rules disagree, and nothing is written.
 
   Usage: node tools/deals/freecell.js --ratings msfc32k-min-fc --impossible impossible-with-4freecells-deals.txt
-                                      [--nodes 100000] [--proof-nodes 5000000] [--workers 4]
+                                      [--nodes 100000] [--retry-nodes 1000000] [--proof-nodes 5000000] [--workers 4]
 */
 const fs = require("fs");
 const path = require("path");
@@ -59,10 +60,11 @@ const args = Object.fromEntries(
   process.argv.slice(2).reduce((pairs, arg, i, all) => (arg.startsWith("--") ? [...pairs, [arg.slice(2), all[i + 1]]] : pairs), []),
 );
 const maxNodes = Number(args.nodes || 100000);
+const retryNodes = Number(args["retry-nodes"] || 1000000);
 const proofNodes = Number(args["proof-nodes"] || 5000000);
 const workers = Number(args.workers || Math.max(1, os.cpus().length));
-if (!args.ratings || !args.impossible || !(maxNodes > 0) || !(proofNodes > 0) || !(workers > 0)) {
-  console.error("Usage: node tools/deals/freecell.js --ratings FILE --impossible FILE [--nodes N] [--proof-nodes N] [--workers N]");
+if (!args.ratings || !args.impossible || !(maxNodes > 0) || !(retryNodes >= maxNodes) || !(proofNodes > 0) || !(workers > 0)) {
+  console.error("Usage: node tools/deals/freecell.js --ratings FILE --impossible FILE [--nodes N] [--retry-nodes N] [--proof-nodes N] [--workers N]");
   process.exit(2);
 }
 
@@ -155,25 +157,30 @@ function run(jobs, onResult) {
     },
   );
 
-  // Every rated deal that can be won: solved, and the solution replayed.
+  // Every rated deal that can be won: solved, and the solution replayed; those not settled, again with more effort.
   const won = new Set();
-  const unsettled = [];
   const nodeCounts = [];
   let checked = 0;
+  let unsettled = [];
   const rated = [...ratings].filter(([, cells]) => cells <= 4).map(([n]) => n);
-  await run(
-    rated.map((n) => ({ n, maxNodes })),
-    ({ n, result, verified, nodes }) => {
-      checked++;
-      if (result === "notFound") problems.push(`deal ${n} is rated ${ratings.get(n)} free cells, but the solver proved it can't be won`);
-      else if (result === "win" && !verified) problems.push(`the solver's win of deal ${n} failed to replay through the rules`);
-      else if (verified) {
-        won.add(n);
-        nodeCounts.push(nodes);
-      } else unsettled.push(n);
-      if (checked % 2000 === 0) console.log(`${checked}/${rated.length} rated deals checked, ${won.size} won, ${unsettled.length} unsettled, ${elapsed()}s`);
-    },
-  );
+  const settle = (limit, total) => ({ n, result, verified, nodes }) => {
+    checked++;
+    if (result === "notFound") problems.push(`deal ${n} is rated ${ratings.get(n)} free cells, but the solver proved it can't be won`);
+    else if (result === "win" && !verified) problems.push(`the solver's win of deal ${n} failed to replay through the rules`);
+    else if (verified) {
+      won.add(n);
+      nodeCounts.push(nodes);
+    } else unsettled.push(n);
+    if (checked % 2000 === 0 || checked === total) console.log(`${checked}/${total} checked at ${limit} positions, ${won.size} won in all, ${unsettled.length} unsettled, ${elapsed()}s`);
+  };
+  await run(rated.map((n) => ({ n, maxNodes })), settle(maxNodes, rated.length));
+  const firstPass = unsettled.length;
+  if (retryNodes > maxNodes && unsettled.length) {
+    const again = unsettled;
+    unsettled = [];
+    checked = 0;
+    await run(again.map((n) => ({ n, maxNodes: retryNodes })), settle(retryNodes, again.length));
+  }
 
   if (problems.length) {
     console.error(problems.join("\n") + "\nThe published lists and this game's rules disagree. Nothing written.");
@@ -190,11 +197,13 @@ function run(jobs, onResult) {
       bits[(n - 1) >> 3] |= 1 << ((n - 1) & 7);
       count++;
     }
-    data[name] = { first: 1, count: COUNT, maxNodes, winnable: Buffer.from(bits).toString("base64"), stats: { rated: inLevel.length, winnable: count, unsettled: inLevel.length - count } };
+    data[name] = { first: 1, count: COUNT, maxNodes: retryNodes, winnable: Buffer.from(bits).toString("base64"), stats: { rated: inLevel.length, winnable: count, unsettled: inLevel.length - count } };
   }
   nodeCounts.sort((a, b) => a - b);
   data.impossible = impossible;
   data.stats = {
+    firstPassNodes: maxNodes,
+    unsettledFirstPass: firstPass,
     medianNodes: nodeCounts[nodeCounts.length >> 1] || 0,
     impossibleConfirmed: proofs.confirmed.sort((a, b) => a - b),
     impossibleUnsettled: proofs.unsettled.sort((a, b) => a - b),
