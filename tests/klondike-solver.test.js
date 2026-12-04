@@ -57,3 +57,51 @@ test("an effort limit gives 'unknown', never a claim either way", () => {
   assert.ok(["unknown", "win"].includes(result.result));
   if (result.result === "unknown") assert.equal(result.plan, null);
 });
+
+
+test("a complete search brings back down a card the usual search keeps home, when a chain needs it", () => {
+  // The 3♦ hides the 2♦, and both black 4s are home: the usual search won't bring a card down that nothing on
+  // the table could build on. A complete search does, through the 5♥ onto the 6♠, then the 4♠ for the 3♦,
+  // or through the clubs into the empty columns.
+  const table = () =>
+    position({
+      stock: "4♦ 6♦ 7♦ 8♦ 9♦ 10♦ J♦ Q♦ K♦",
+      foundations: { "♠": 4, "♥": 5, "♦": 1, "♣": 13 },
+      tableau: [[2, "5♦ 2♦ 3♦"], "K♥ Q♠ J♥ 10♠ 9♥ 8♠ 7♥ 6♠", "K♠ Q♥ J♠ 10♥ 9♠ 8♥ 7♠ 6♥ 5♠"],
+    });
+  for (const drawCount of [1, 3]) {
+    assert.equal(S.solve(table(), { drawCount }).result, "notFound", `the usual search leaves it out (Draw ${drawCount})`);
+    const result = S.solve(table(), { drawCount, complete: true });
+    assert.equal(result.result, "win");
+    assert.ok(S.replay(K, table(), result.plan, drawCount), "and the real rules agree");
+  }
+});
+
+test("a complete search that finds nothing has shown the deal can't be won", () => {
+  // As above, but the 6♠ is hidden under the 2♦ and no column can be emptied: nothing can take the 3♦.
+  const table = position({
+    foundations: { "♠": 4, "♥": 5, "♦": 1, "♣": 13 },
+    tableau: [[3, "6♠ 5♦ 2♦ 3♦"], "K♥ Q♠ J♥ 10♠", "K♠ Q♥ J♠ 10♥ 9♠ 8♥ 7♠ 6♥ 5♠", [2, "4♦ 6♦ K♦"], [2, "7♦ 8♦ Q♦"], [1, "9♦ J♦"], [1, "10♦ 9♥ 8♠ 7♥"]],
+  });
+  for (const drawCount of [1, 3]) {
+    const quick = S.solve(table, { drawCount });
+    const complete = S.solve(table, { drawCount, complete: true });
+    assert.equal(complete.result, "notFound");
+    assert.ok(complete.nodes > quick.nodes, "having tried more than the usual search");
+  }
+});
+
+test("a search run a little at a time gives the same answer as all at once", () => {
+  for (const complete of [false, true]) {
+    const whole = S.solve(fresh(5), { drawCount: 1, maxNodes: 5000, complete });
+    const search = S.search(fresh(5), { drawCount: 1, maxNodes: 5000, complete });
+    let answer = null;
+    let steps = 0;
+    while (!answer) {
+      answer = search.step(37);
+      steps++;
+    }
+    assert.deepEqual(answer, whole);
+    assert.ok(steps > 1 || whole.nodes <= 37);
+  }
+});

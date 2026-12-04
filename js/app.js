@@ -49,6 +49,8 @@
   let selected = null; // { location, index }: the chosen card and everything on top of it
   let hintTimer = null;
   let hintMemory = {}; // Hint's memory for this game: the positions it has had, and a line of moves Hint has started (js/core/hints.js)
+  let lossWatch = null; // looking for the move that lost the deal: { owner, watcher, told } (see watchForLoss)
+  let lossTimer = null;
   let drawMode = 1;
   let preferences = Preferences.defaults();
   let drag = null;
@@ -744,6 +746,7 @@
     stuckDismissed = false;
     announce("Last move undone.");
     startClock();
+    watchForLoss();
   }
 
   function showWinDialog() {
@@ -795,8 +798,10 @@
   // Hints and "no moves left"
   // ---------------------------------------------------------------------------
 
-  // When nothing useful can be played, say so plainly and offer a way forward.
+  // When nothing useful can be played, say so plainly and offer a way forward. Called after every move and
+  // whenever a game comes on the table, so it also starts looking for a move that lost the deal.
   function checkStuck(delay = 650) {
+    watchForLoss();
     clearTimeout(stuckTimer);
     if (lesson) return;
     stuckTimer = setTimeout(() => {
@@ -874,6 +879,81 @@
       setStatus("Every move left goes back to a position you've already had. Undo, restart this deal, or start a new game.");
     }
     hintTimer = setTimeout(clearHint, 2200 + 800 * preferences.animationSpeed);
+  }
+
+  // ---------------------------------------------------------------------------
+  // The move that lost the deal
+  // ---------------------------------------------------------------------------
+
+  // After each move, the game's solver, which sees every card, works out a little at a time whether the deal
+  // can still be won (js/core/lost-move.js). When a move has turned a deal that could be won into one that
+  // can't, the line under the table says so and offers to go back to before it. It says nothing it isn't sure
+  // of: a position too hard to settle stops the question. Games without a solver (FreeCell, for now) and
+  // lessons are left alone. `told` is the first lost position of the move already named, so it's named once.
+  function watchForLoss() {
+    clearTimeout(lossTimer);
+    lossTimer = null;
+    const solver = window.Solitaire.solvers && window.Solitaire.solvers[game.id];
+    if (lesson || !preferences.warnLost || !solver || !window.Solitaire.lostMove || isWon()) return;
+    const owner = `${game.id}|${drawMode}|${initialDeal}`;
+    if (!lossWatch || lossWatch.owner !== owner) {
+      lossWatch = { owner, watcher: window.Solitaire.lostMove.watch(game, solver, drawMode), told: null };
+      if (dealInfo().winnable) lossWatch.watcher.mark(initialDeal, "win"); // checked when the list was made
+    }
+    lossTimer = setTimeout(thinkAboutLoss, 250); // once the move has started to show
+  }
+
+  function thinkAboutLoss() {
+    lossTimer = null;
+    if (lesson || !preferences.warnLost || !lossWatch || lossWatch.owner !== `${game.id}|${drawMode}|${initialDeal}`) return;
+    if (document.hidden) {
+      lossTimer = setTimeout(thinkAboutLoss, 1000);
+      return;
+    }
+    const line = [...history.map((entry) => entry.state), game.encode(state)];
+    const answer = lossWatch.watcher.think(line, 8); // a few milliseconds at a time, so the cards keep moving smoothly
+    if (answer === undefined) {
+      lossTimer = setTimeout(thinkAboutLoss, 0);
+      return;
+    }
+    if (answer < 0) {
+      lossWatch.told = null; // back where the deal can be won: the same move made again is named again
+      return;
+    }
+    const firstLost = line[answer + 1];
+    if (lossWatch.told === firstLost) return;
+    lossWatch.told = firstLost;
+    tellLoss(answer, line.length - 1 - answer);
+  }
+
+  // "That move lost this deal. Undo", or, when the answer took a few moves to come, which move and a way back.
+  function tellLoss(index, back) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "link-button";
+    button.id = "loss-back";
+    button.textContent = back === 1 ? "Undo" : `Go back ${back} moves`;
+    button.addEventListener("click", () => goBackTo(index));
+    const which = back === 1 ? "That move" : back === 2 ? "The move before last" : `The move ${back} moves back`;
+    setStatus(`${which} lost this deal. `);
+    $("status").append(button);
+  }
+
+  // Back to the position before the move that lost the deal, as if undoing every move since.
+  function goBackTo(index) {
+    const entry = history[index];
+    if (lesson || !entry) return;
+    state = game.decode(entry.state);
+    moves = entry.moves;
+    history.length = index;
+    clearSelection();
+    clearHint();
+    render();
+    playSound("undo");
+    stuckDismissed = false;
+    announce("Back to before the move that lost the deal.");
+    startClock();
+    watchForLoss();
   }
 
   // ---------------------------------------------------------------------------
@@ -1874,6 +1954,7 @@
     $("tap-mode").value = preferences.tapMode;
     $("hints-enabled").checked = preferences.hints;
     $("auto-finish").checked = preferences.autoFinish;
+    $("warn-lost").checked = preferences.warnLost;
     $("text-size").value = preferences.textSize;
     $("high-contrast").checked = preferences.highContrast;
     $("animation-speed").value = String(preferences.animationSpeed);
@@ -1893,6 +1974,7 @@
       tapMode: $("tap-mode").value,
       hints: $("hints-enabled").checked,
       autoFinish: $("auto-finish").checked,
+      warnLost: $("warn-lost").checked,
       textSize: $("text-size").value,
       highContrast: $("high-contrast").checked,
       animationSpeed: Number($("animation-speed").value),

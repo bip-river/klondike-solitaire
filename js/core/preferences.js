@@ -1,6 +1,6 @@
 /*
   Device preferences shared by every game in the collection: tap behaviour, the Hint button,
-  automatic moves home, card text size, contrast, animation and sound. Saved values are checked before use, so
+  automatic moves home, saying when a move loses the deal, card text size, contrast, animation and sound. Saved values are checked before use, so
   a damaged or old save can't break the table.
 */
 (function (Solitaire) {
@@ -20,6 +20,7 @@
       tapMode: "auto",
       hints: true,
       autoFinish: true,
+      warnLost: true,
     };
   }
 
@@ -44,6 +45,7 @@
       tapMode: prefs.tapMode === "auto" || prefs.tapMode === "select" ? prefs.tapMode : legacyTapMode,
       hints,
       autoFinish,
+      warnLost: prefs.warnLost !== false,
     };
   }
 

@@ -26,7 +26,8 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Legal destination highlighting and move hints that skip moves which change nothing, ranked the way a good player would think: turn over hidden cards (the biggest pile first), keep a card out of its foundation while a card that fits on it is still out of sight, empty a column only when a king is ready for it, and, once nothing else helps, bring cards back down from a foundation so that a hidden card, a stock card or a table card can come into play. Hint follows such a way out through over the next presses, and never suggests a move back to a position the game has already had, so following it can't go round in circles. In Klondike it judges only by what you can see
 - Clear "No moves left" notice when nothing useful can be played, even after cycling the stock (Draw Three accounts for which cards actually come up) or bringing cards back down from a foundation, with Undo, Restart this deal, and New game options. When moves are left but each goes back to a position you've already had, Hint says that instead
 - Unlimited undo, and "Restart this deal" to replay the same cards from the start
-- Settings in three groups: Play (tapping a card, the Hint button, sending cards home when there's nothing to decide), Look (card text, animation, high contrast) and Sound (one slider; all the way down is off)
+- In Klondike, a quiet word when a move has lost a deal that could have been won: "That move lost this deal. Undo" (see below)
+- Settings in three groups: Play (tapping a card, the Hint button, sending cards home when there's nothing to decide, saying when a move loses the deal), Look (card text, animation, high contrast) and Sound (one slider; all the way down is off)
 - Local save and restore of the current game, opening deal, move history, time, mode, and preferences
 - Larger card text, high-contrast display, and card animation that follow the device's contrast and reduced-motion settings by default
 - Optional card sounds synthesized in the browser (no audio files): soft taps, paper swishes, a flick when a hidden card turns over, foundation chimes that climb a scale from Ace to King, a gentle bump for a refused move, and a closing chord on a win
@@ -100,6 +101,29 @@ The list is dealt in a shuffled order kept on the device, one order per draw mod
 
 The lists are written by `tools/deals/solve.js` (see `tools/deals/README.md`).
 
+## The move that lost the deal
+
+In Klondike, after each move, the solver works out whether the deal can still be won, a few milliseconds at a time so the cards keep moving smoothly. When a move has turned a deal that could be won into one that can't, the line under the table says so:
+
+> That move lost this deal. Undo
+
+- **Only when it's sure.** The position before must be one the solver found a way to win, and the position after one where a complete search found none. That search tries every move that could help, including splitting runs and bringing cards back down from the foundations, so finding nothing is a proof. A position it can't settle within its effort limit (100,000 positions) stops the question, and nothing is said.
+- **It sees the face-down cards.** So it can say a move lost the deal when you couldn't have known: a king put into the only empty column while another king was still hidden, for example. That's what it's for, and it does give away something about the hidden cards.
+- **A late answer** names the move by how far back it was and offers to go back to before it: "The move 3 moves back lost this deal. Go back 3 moves". Each move is named once. Undo past it and make it again, and it's named again.
+- **Once a deal is lost,** every position after it is too, so nothing more is searched for the rest of that game. Most moves keep a won deal won, and the way to win found for the last position is tried on the new one first, so most moves cost a replay of a few milliseconds rather than a search.
+- **How often, and at what cost:** following Hint on the checked-winnable deals among 1 to 80, with a second of thinking after each move on a desktop computer:
+
+  | | Draw One | Draw Three |
+  |---|---|---|
+  | Deals lost | 32 of 61 | 41 of 49 |
+  | Named right after the losing move | 14 | 30 |
+  | Named 1 or 2 moves later | 3 | 1 |
+  | Nothing said (couldn't be settled) | 15 | 10 |
+  | Thinking per game: half the games under, 9 in 10 under, the most | 0.1 s, 7 s, 17 s | 0.1 s, 3 s, 6 s |
+
+  A phone is slower, so answers come later and thinking takes longer there.
+- **Not in FreeCell yet,** and not in lessons. Settings → Say when a move loses the deal turns it off.
+
 ## Statistics
 
 Statistics (in the Menu) shows a record for Klondike Draw One, Klondike Draw Three and FreeCell.
@@ -149,6 +173,7 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Open Menu → Lessons and take one of each kind: in a walkthrough, verify only the glowing move is allowed; in a puzzle, verify Show me lights the answer, then make the tempting wrong move and verify it plays out with the stuck card outlined, then Try again.
 - [ ] Leave a lesson part-way (New game becomes Leave in the bar) and verify your game, its time and Statistics are untouched; reload during a lesson and verify your game comes back. Verify finished lessons are ticked in the list.
 - [ ] Finish "Dig where it's deepest" and "Keep a column empty" and verify the By the numbers screen comes before the end, then Finish. Finish "Hold a card back" and verify it ends without one.
+- [ ] In Klondike, put a king from the waste into the only empty column while another king is still hidden, or make another move that can lose a deal: verify that when the deal can no longer be won the line under the table says "That move lost this deal. Undo", that Undo takes the move back, and that turning off Settings → Say when a move loses the deal stops it.
 - [ ] In Klondike, reach a point where nothing on the table or in the stock helps but a foundation card could come back down onto a column and free a hidden card, or make room for a stock card: verify there's no "No moves left", and that pressing Hint again and again plays that way out through (the card back down, then the card it lets in).
 - [ ] Clear the site's data and reload: verify the one-line lesson offer under the table, that a move ends it, and that it doesn't come back after a reload. Play until no moves are left and verify the dialog suggests a lesson you haven't finished.
 - [ ] Take a lesson on a small phone (320 px wide) and in landscape: the table and the lesson's words should fit without scrolling, and the cards keep one size from step to step.
@@ -174,12 +199,13 @@ The code is split so each game brings only its own rules; the table, cards, soun
 - `js/core/sound.js` — the synthesized card sounds
 - `js/core/lessons.js` — the lessons' working parts with no page code: setting out a lesson's table, and naming, finding and checking moves
 - `js/data/lessons.js` — the lessons themselves, in the order they are listed
+- `js/core/lost-move.js` — noticing the move that lost a deal: from the game's positions so far, a little at a time, which move turned a position that could be won into one that can't, if one did
 - `js/core/hints.js` — what Hint suggests next, for any game: the best move by the game's ranking, then the stock, then (in Klondike) a way out through the foundations, never back to a position the game has had. The table and the odds player both ask it
 - `js/data/odds.js` — how often each Play better lesson's rule won, played both ways over 10,000 deals; generated by `tools/odds/run.js`
 - `js/ui/motion.js` — card motion: gliding, flipping, dealing, shaking, snapping back, and the win fountain
 - `js/games/klondike.js` — Klondike's rules with no page code: dealing, legal moves, the best spot for a tap, automatic finishing, hints ranked by what each move does, "no moves left", the save format, and the wording of rule explanations
 - `js/games/freecell.js` — FreeCell's rules in the same shape: dealing, legal moves and how many cards can move together, free cells, the best spot for a tap, safe automatic moves, ranked hints, "no moves left", the save format, and the wording
-- `js/solvers/klondike-solver.js` — a Klondike solver that sees every card, with a replay that checks its solutions through `js/games/klondike.js`; used to build the winnable lists, not loaded by the page
+- `js/solvers/klondike-solver.js` — a Klondike solver that sees every card, with a replay that checks its solutions through `js/games/klondike.js`; used to build the winnable lists and, on the page, to notice a move that lost the deal. Its complete search tries every move that could help, so when it finds nothing, the deal can't be won
 - `js/solvers/sight-player.js` — a player that sees only what a person sees, with each lesson's rule switchable: in Klondike it follows Hint, in FreeCell (where every card shows) it plans ahead; used to measure the odds, not loaded by the page
 - `js/data/klondike-deals.js` — the checked-winnable Klondike deal numbers, generated by `tools/deals/solve.js`
 - `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, switching games, lessons, and saving on this device. Each game describes its table (stock and waste or free cells, the number of columns), and the table asks it every rule question.

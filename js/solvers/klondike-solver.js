@@ -1,14 +1,17 @@
 /*
-  A Klondike solver, with no page code, for checking deals before they are offered as winnable.
+  A Klondike solver, with no page code, for checking deals before they are offered as winnable, and for
+  noticing when a move has lost a deal that could have been won (the table runs it a little at a time).
 
   It plays with every card known (the face-down cards too), the usual way solvers define a winnable deal:
   a real player can still lose a winnable deal by guessing wrong. It follows the game's own rules: Draw One
   or Draw Three, unlimited passes through the stock, kings only into empty columns, and cards may come back
   down from the foundations.
 
-  It answers "win" with a plan, "notFound" when the search ran out of moves to try (its pruning means that
-  is not a proof the deal can't be won), or "unknown" when it hit its effort limit. A "win" is only trusted
-  after replay() has played the plan through the real rules in js/games/klondike.js.
+  It answers "win" with a plan, "notFound" when the search ran out of moves to try, or "unknown" when it hit
+  its effort limit. A "win" is only trusted after replay() has played the plan through the real rules in
+  js/games/klondike.js. Its usual search leaves out moves that rarely matter, so its "notFound" is not a proof
+  the deal can't be won; with { complete: true } it leaves out only moves that can't help, and its "notFound"
+  is a proof.
 
   Inside, cards are numbers 0–51 (suit index × 13 + rank − 1). The stock and waste are one list in the order
   the cards are drawn, with a count of how many are in the waste: drawing and turning the pile over then
@@ -41,11 +44,17 @@
   const canFound = (s, c) => s.found[suitOf(c)] === rankOf(c) - 1;
 
   // A card no card left in play could need to build on: both foundations of the other colour hold the rank below.
-  function isSafe(s, c) {
+  // Strictly (for a complete search), the other suit of its own colour must also hold two ranks below. Without
+  // that, a chain can need it: with the 4♠ and 4♣ home but the 2♦ hidden under the 3♦, the 5♥ may have to come
+  // back down so the 4♠ can come down onto it and take the 3♦.
+  function isSafe(s, c, strict = false) {
     const r = rankOf(c);
     if (r <= 2) return true;
     const red = isRed(c);
-    for (let i = 0; i < 4; i++) if ((i === 1 || i === 2) !== red && s.found[i] < r - 1) return false;
+    for (let i = 0; i < 4; i++) {
+      if ((i === 1 || i === 2) !== red && s.found[i] < r - 1) return false;
+      if (strict && (i === 1 || i === 2) === red && i !== suitOf(c) && s.found[i] < r - 2) return false;
+    }
     return true;
   }
 
@@ -89,9 +98,10 @@
     return s.found.join(",") + "|" + cols.join("|") + "|" + String.fromCharCode(...talon.map((c) => 48 + c)) + (drawCount === 1 ? "" : "@" + s.drawn);
   }
 
-  // Send home every card no other card could need. In Draw One a stock or waste card can always be reached
-  // without disturbing the others, so those go too; in Draw Three taking one out shifts what comes up later.
-  function autoMoves(s, drawCount, plan) {
+  // Send home every card no other card could need (strictly so, for a complete search). In Draw One a stock or
+  // waste card can always be reached without disturbing the others, so those go too; in Draw Three taking one out
+  // shifts what comes up later.
+  function autoMoves(s, drawCount, plan, strict) {
     let progress = true;
     while (progress) {
       progress = false;
@@ -99,7 +109,7 @@
         const pile = s.cols[col];
         if (pile.length > s.down[col]) {
           const c = pile[pile.length - 1];
-          if (canFound(s, c) && isSafe(s, c)) {
+          if (canFound(s, c) && isSafe(s, c, strict)) {
             liftFrom(s, col, pile.length - 1);
             s.found[suitOf(c)]++;
             plan.push({ from: "tableau", col, index: pile.length - 1, to: "foundation" });
@@ -110,7 +120,7 @@
       if (drawCount === 1) {
         for (let pos = 1; pos <= s.talon.length; pos++) {
           const c = s.talon[pos - 1];
-          if (canFound(s, c) && isSafe(s, c)) {
+          if (canFound(s, c) && isSafe(s, c, strict)) {
             takeFromTalon(s, pos);
             s.found[suitOf(c)]++;
             plan.push({ from: "talon", card: c, to: "foundation" });
@@ -124,7 +134,11 @@
 
   // Candidate moves from a position, most promising first. Moves that change nothing (a king that heads its
   // column moving to another empty one, shuffling a run between two equivalent cards) are left out.
-  function moves(s, drawCount) {
+  // The usual search also leaves out moves that rarely matter: splitting a run unless the card it uncovers can
+  // then go home or take a stock card, and bringing a foundation card back down unless a card could build on
+  // it. With `complete`, those are tried too, and only a card no card could need, however many come back down
+  // (isSafe, strictly), stays home. Only a complete search that finds nothing shows a deal can't be won.
+  function moves(s, drawCount, complete = false) {
     const found = [];
     const reveal = [];
     const other = [];
@@ -148,8 +162,9 @@
         if (index === s.down[col]) {
           useful = index > 0 || rankOf(head) !== 13; // turns a card over, or empties the column
         } else {
-          // Splitting a run only helps if the card it uncovers can then go home or take a stock card.
-          useful = canFound(s, below) || tops.some((pos) => fits(s.talon[pos - 1], [below]));
+          // Splitting a run only helps if the card it uncovers can then go home or take a stock card (searching
+          // completely, any split is tried).
+          useful = complete || canFound(s, below) || tops.some((pos) => fits(s.talon[pos - 1], [below]));
         }
         if (!useful) continue;
         for (let to = 0; to < 7; to++) {
@@ -172,17 +187,18 @@
       }
     }
 
-    // A foundation card comes back down only when a stock card or a column's run could then build on it.
+    // A foundation card comes back down only when a stock card or a column's run could then build on it
+    // (or, searching completely, when it isn't safe home).
     const back = [];
     for (let f = 0; f < 4; f++) {
       if (s.found[f] < 3) continue;
       const c = f * 13 + s.found[f] - 1;
-      if (isSafe(s, c)) continue;
+      if (isSafe(s, c, complete)) continue;
       const wanted = (x) => rankOf(x) === rankOf(c) - 1 && isRed(x) !== isRed(c);
       const someoneWants = tops.some((pos) => wanted(s.talon[pos - 1])) || s.cols.some((pile, i) => pile.slice(s.down[i]).some(wanted));
-      if (!someoneWants) continue;
+      if (!someoneWants && !complete) continue;
       for (let to = 0; to < 7; to++) {
-        if (fits(c, s.cols[to]) && s.cols[to].length) back.push({ from: "foundation", suit: f, to: "tableau", toCol: to });
+        if (fits(c, s.cols[to]) && (s.cols[to].length || (complete && to === firstEmpty))) back.push({ from: "foundation", suit: f, to: "tableau", toCol: to });
       }
     }
 
@@ -202,43 +218,75 @@
     return { next, planned };
   }
 
-  // Search for a way to win. Options: drawCount (1 or 3), maxNodes (effort limit, positions examined).
-  function solve(gameState, { drawCount = 1, maxNodes = 200000 } = {}) {
+  // A search for a way to win that can be run a little at a time, so the page can think between frames:
+  // step(budget) examines up to `budget` more positions and returns the result once there is one, null until
+  // then. Options: drawCount (1 or 3), maxNodes (effort limit, positions examined), complete (see moves).
+  // The search is depth-first, most promising move first, with every position it has examined remembered.
+  function search(gameState, { drawCount = 1, maxNodes = 200000, complete = false } = {}) {
     const seen = new Set();
     let nodes = 0;
     let limited = false;
+    let result = null;
     const plan = [];
+    const stack = []; // a frame for each position being searched: { s, before, moves, i }
 
-    function search(s) {
+    // Looks at a position: true if it's won, false if it's been seen or the effort limit is reached, or
+    // null once its moves are on the stack to try.
+    function enter(s) {
       const before = plan.length;
       s = copy(s);
-      autoMoves(s, drawCount, plan);
+      autoMoves(s, drawCount, plan, complete);
       if (s.found.every((n) => n === 13)) return true;
       const k = key(s, drawCount);
-      if (seen.has(k)) {
+      if (seen.has(k) || ++nodes > maxNodes) {
+        if (nodes > maxNodes) limited = true;
         plan.length = before;
         return false;
       }
       seen.add(k);
-      if (++nodes > maxNodes) {
-        limited = true;
-        plan.length = before;
-        return false;
-      }
-      for (const move of moves(s, drawCount)) {
-        const { next, planned } = apply(s, move);
-        plan.push(planned);
-        if (search(next)) return true;
-        plan.pop();
-        if (limited) break;
-      }
-      plan.length = before;
-      return false;
+      stack.push({ s, before, moves: moves(s, drawCount, complete), i: 0 });
+      return null;
     }
 
-    const won = search(fromGame(gameState));
-    return { result: won ? "win" : limited ? "unknown" : "notFound", plan: won ? plan.slice() : null, nodes };
+    const finish = (won) => {
+      result = { result: won ? "win" : limited ? "unknown" : "notFound", plan: won ? plan.slice() : null, nodes };
+      stack.length = 0;
+      return result;
+    };
+
+    let started = false;
+    function step(budget = Infinity) {
+      if (result) return result;
+      if (!started) {
+        started = true;
+        const first = enter(fromGame(gameState));
+        if (first !== null) return finish(first);
+      }
+      const stopAt = nodes + budget;
+      while (stack.length) {
+        if (nodes >= stopAt) return null;
+        const frame = stack[stack.length - 1];
+        if (limited || frame.i >= frame.moves.length) {
+          // Nothing more to try here: back up to the position before, taking back the move that led here.
+          plan.length = frame.before;
+          stack.pop();
+          if (stack.length) plan.pop();
+          continue;
+        }
+        const { next, planned } = apply(frame.s, frame.moves[frame.i++]);
+        plan.push(planned);
+        const entered = enter(next);
+        if (entered === true) return finish(true);
+        if (entered === false) plan.pop();
+      }
+      return finish(false);
+    }
+
+    return { step, get nodes() { return nodes; } };
   }
+
+  // Search for a way to win, all at once. Options as for search().
+  const solve = (gameState, options) => search(gameState, options).step();
 
   // Play a plan through the real rules. True only if every move is legal there and the game ends won.
   // gameState is changed; pass a copy.
@@ -275,5 +323,5 @@
   }
 
   Solitaire.solvers = Solitaire.solvers || {};
-  Solitaire.solvers.klondike = { solve, replay };
+  Solitaire.solvers.klondike = { solve, search, replay };
 })((globalThis.Solitaire = globalThis.Solitaire || {}));
