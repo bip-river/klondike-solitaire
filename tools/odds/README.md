@@ -40,9 +40,9 @@ Everything else is the same both ways, and both play the same numbered deals, so
 | Dig where it's deepest | 5,288 | 4,896 | yes: 53 in 100 against 49 |
 | Hold a card back | 5,288 | 5,192 | no |
 | Borrow from the foundation | 5,288 | 5,166 | no |
-| Keep a column empty (FreeCell) | 8,462 | 8,178 | yes: 85 in 100 against 82 |
+| Keep a column empty (FreeCell) | 8,466 | 8,301 | yes: 85 in 100 against 83 |
 
-Each rule won more often. The three Klondike rules share one "with" count because each is the player's normal way; only the "without" changes.
+Each rule won more often. FreeCell's deals are Microsoft's deals 1 to 10,000; on the deals FreeCell dealt before it took Microsoft's numbers, Keep a column empty won 8,462 against 8,178. Its 85 against 83 now clears the 2-in-100 bar only after rounding: 84.7 against 83.0. The three Klondike rules share one "with" count because each is the player's normal way; only the "without" changes.
 
 A lesson quotes its numbers only when its rule won at least 2 more deals in 100 (`oddsLine` in `js/core/lessons.js`). "Hold a card back" and "Borrow from the foundation" each won about 1 more in 100, which rounds to 53 against 52, too close to be worth a screen of its own. Each is measured with the other still in play, and they overlap: a card sent home too soon can come back down. The two lessons still teach the move; they just end without numbers.
 
@@ -58,7 +58,7 @@ How these have moved as the player changed:
 
 The first version played FreeCell the way it plays Klondike, by the hint ranking alone. It won about 1 deal in 9, and with the rule it won slightly less (1,085 against 1,147). But it never planned a long move, and planning those is what an empty column is for, so it was no test of the rule.
 
-The planner wins about 85 deals in 100. To check the result isn't an accident of how far it looks or of the weights chosen, the same player was run with those changed, on fewer deals:
+The planner wins about 85 deals in 100. To check the result isn't an accident of how far it looks or of the weights chosen, the same player was run with those changed, on fewer deals (these, and the measurements in the next section, were made on the deals FreeCell dealt before it took Microsoft's numbers):
 
 | Positions looked at | Deals | Won with the rule | Without |
 |---|---|---|---|
@@ -73,7 +73,7 @@ The planner wins about 85 deals in 100. To check the result isn't an accident of
 
 At every depth the rule won more. Counting an empty column as worth more than a free cell won 75 to 77 deals in 100; counting it as worth less, about 70; the same, 74 in between. Beyond twice a free cell it made little further difference.
 
-The direction held everywhere, but the size varies: on the first 500 deals the rule was worth about 6 in 100, and over all 10,000 about 3. The 10,000 are what the lesson quotes.
+The direction held everywhere, but the size varies: on the first 500 deals the rule was worth about 6 in 100, and over all 10,000 about 3. On Microsoft's deals 1 to 10,000 it was worth about 2. Those 10,000 are what the lesson quotes.
 
 ## FreeCell's Hint and the lesson
 

@@ -72,7 +72,7 @@ A step either walks you through a move or asks you to find one:
 - **Walkthrough:** the move glows, and nothing else is allowed until you make it.
 - **Puzzle:** any move is allowed. If you're stuck, Show me (in Hint's place in the bar, even with Hint turned off) lights the answer. The answer is met with why it works. A tempting wrong move plays out, and the cards it left stuck are outlined. For example, in "Hold a card back", sending the 5♥ home leaves the 4♠ with nowhere to go, over three hidden cards. Then Try again.
 
-A Play better lesson ends **by the numbers** when its rule won at least 2 more deals in 100: how often it won when the computer played the same 10,000 deals with it and without it. Today that's Dig where it's deepest and Keep a column empty; Hold a card back and Borrow from the foundation each won about 1 more in 100 (measured with the other rule still in play), so they end without numbers. In Klondike it sees only what you'd see and plays Hint's own suggestions; in FreeCell, where every card shows, it plans ahead. For example: "The computer played 10,000 deals both ways. Using a free cell first won 85 in 100; the empty column first, 82." The numbers come from `tools/odds/run.js` (see `tools/odds/README.md`).
+A Play better lesson ends **by the numbers** when its rule won at least 2 more deals in 100: how often it won when the computer played the same 10,000 deals with it and without it. Today that's Dig where it's deepest and Keep a column empty; Hold a card back and Borrow from the foundation each won about 1 more in 100 (measured with the other rule still in play), so they end without numbers. In Klondike it sees only what you'd see and plays Hint's own suggestions; in FreeCell, where every card shows, it plans ahead. For example: "The computer played 10,000 deals both ways. Using a free cell first won 85 in 100; the empty column first, 83." Keep a column empty clears the bar narrowly: on Microsoft's deals 1 to 10,000 its rule won 8,466 against 8,301, 84.7 in 100 against 83.0, which round to 85 and 83. The numbers come from `tools/odds/run.js` (see `tools/odds/README.md`).
 
 A lesson never counts in Statistics, never saves over your game, and has no clock. The list ticks the lessons you've finished.
 
@@ -102,13 +102,36 @@ The list is dealt in a shuffled order kept on the device, one order per draw mod
 
 The lists are written by `tools/deals/solve.js` (see `tools/deals/README.md`).
 
+## FreeCell deals and difficulty
+
+FreeCell numbers its deals as Microsoft FreeCell does, so deal #617 here is deal #617 in Windows FreeCell, FreeCell Pro and PySol, and in the solutions and ratings published for them. `tests/freecell-deals.test.js` checks deals 1 and 617 against their published layouts.
+
+**Difficulty** (in the New game dialog) deals from Microsoft's first 32,000 deals, rated by the fewest free cells each needs to be won:
+
+| Level | Needs | Rated | On the level |
+|---|---|---|---|
+| Easy | one free cell at most (69 need none) | 6,289 | 6,239 |
+| Medium | two free cells | 19,092 | 18,836 |
+| Hard | three free cells | 6,420 | 6,273 |
+| Expert | all four free cells | 198 | 187 |
+
+- **Any** deals from 1 to 1,000,000, leaving out the 8 that can't be won: 11982 (the only one of the first 32,000), 146692, 186216, 455889, 495505, 512118, 517776 and 781948.
+- **Each level is dealt in a shuffled order** kept on the device, as the Klondike list is, so no deal on it comes round twice until every one has been dealt.
+- **Nothing is taken on trust.** The ratings and the impossible deals come from published lists (below). Every rated deal was also solved by this game's solver and its solution replayed to a win through the rules, and a deal goes on its level only then. The deals the solver didn't settle are left off ("On the level" counts what's left), so, like the Klondike list, each level leans a little towards the deals the solver finds easier. Each of the 8 impossible deals was searched until every move had been tried, which proves it can't be won (0.2 to 2.9 s each). Had the solver and a list disagreed about any deal, nothing would have shipped; they agreed on every deal the solver settled.
+- **The ratings themselves were checked** on a sample: deals of each rating won here with that many free cells, and proved impossible with one fewer (`tools/deals/freecell-ratings.js`; see `tools/deals/README.md`).
+- **What a rating measures:** how much room a deal needs, as the fewest free cells a solver could win it with. That isn't how hard a person finds it, and a deal at any level can be lost. Deal 1, for one, needs three.
+- **A deal by number:** type any number from 1 to 1,000,000 into the New game dialog, in either game, and that deal is dealt whatever the options say, 11982 included. The dialog first says what it is: "Deal #617 is rated Expert: it needs all four free cells", "Deal #11,982 can't be won: every way of playing it has been tried", or, in Klondike, whether it's on the checked-winnable list for the draw mode chosen.
+- **Games saved before** FreeCell took Microsoft's numbers keep their cards, but not their number, which named different cards.
+
+The ratings are from [MicrosoftFreeCell32000-minimal-freecells](https://github.com/shlomif/MicrosoftFreeCell32000-minimal-freecells) (Theodore Pringle and Shlomi Fish) and the impossible deals from [freecell-pro-impossible-deals](https://github.com/shlomif/freecell-pro-impossible-deals) (Shlomi Fish and Theodore Pringle), both under the MIT License; their notice is kept in `js/data/freecell-deals.js`, which `tools/deals/freecell.js` writes.
+
 ## Hint in FreeCell
 
 Every card shows in FreeCell, so Hint can follow a way to win without giving away anything you couldn't see. The solver (`js/solvers/freecell-solver.js`) looks for one in the background as you play, and Hint suggests its next move.
 
-- **Following Hint wins.** On deals 1 to 200, pressing Hint and making the move it shows won all 200. On deals 1 to 100 it also won all 100 with Settings → Send cards home when there's nothing to decide turned off; Hint then suggests sending those cards home itself. The Hint before this one won 28 of the 200.
+- **Following Hint wins.** On 200 deals (1 to 200 as FreeCell numbered them before it took Microsoft's numbers), pressing Hint and making the move it shows won all 200. On deals 1 to 100 it also won all 100 with Settings → Send cards home when there's nothing to decide turned off; Hint then suggests sending those cards home itself. The Hint before this one won 28 of the 200.
 - **While the solver is still looking,** Hint says "Looking for a way to win…" and shows the move as soon as there is one. Most positions take a few milliseconds. Following Hint through those 200 deals, with a second between moves, 2 of 12,306 presses waited more than a tenth of a second, the longest 0.4 s, on a desktop computer. A phone is slower, and the first press of a hard deal can take a second or two.
-- **If the solver gives up** on a position (after 100,000 positions; from the deal, that happened on 1 of deals 1 to 600), Hint uses its own ranking until the solver finds a way again.
+- **If the solver gives up** on a position (after 100,000 positions), Hint uses its own ranking until the solver finds a way again. From the deal, that happens on about 1 in 70 of Microsoft's deals: 464 of the first 32,000 (and 12 of deals 1 to 600). It happened on 1 of the earlier numbering's deals 1 to 600, which the solver's weights were tuned on, and 2 of the next 600, so Microsoft's deals are harder for it; why isn't known.
 - **Once the deal can't be won,** Hint names the move that lost it and offers to go back, as the warning does, even with the warning turned off: "That move lost this deal. Undo".
 - **Cheap while you keep to a way to win.** The way to win found for one position is checked on the next one first, through the rules, so a move that keeps to it costs a replay rather than a search.
 - Turning Hint off in Settings stops the solver too, unless the warning is on.
@@ -134,7 +157,7 @@ After each move, the solver works out whether the deal can still be won. When a 
   | Thinking per game: half the games under, 9 in 10 under, the most | 0.1 s, 7.5 s, 16 s | 0.1 s, 3.6 s, 7 s |
 
   Waiting for a pause in play (below) changes when the thinking happens, not how much there is. A phone is slower, so answers come later and thinking takes longer there.
-- **FreeCell too,** with the solver that FreeCell's Hint follows. Its search always tries every move, so when it finds nothing that's already a proof, with no second search. Following today's Hint never loses a FreeCell deal, so it was measured on games played by the Hint before it, on deals 1 to 100, with a second of thinking after each move: 92 deals lost; 81 named right after the losing move, 1 two moves later, 10 with nothing said. Thinking per game: half the games under 0.3 s, 9 in 10 under 4.4 s, the most 33 s. The two costliest: a game that wandered for 400 moves through a deal the solver often couldn't settle quickly (about 30 s), and a hard deal on which every move left the solver's way to win, so each move needed a fresh search (26 s over 83 moves).
+- **FreeCell too,** with the solver that FreeCell's Hint follows. Its search always tries every move, so when it finds nothing that's already a proof, with no second search. Following today's Hint never loses a FreeCell deal, so it was measured on games played by the Hint before it, on deals 1 to 100 (as FreeCell numbered them then, before it took Microsoft's numbers), with a second of thinking after each move: 92 deals lost; 81 named right after the losing move, 1 two moves later, 10 with nothing said. Thinking per game: half the games under 0.3 s, 9 in 10 under 4.4 s, the most 33 s. The two costliest: a game that wandered for 400 moves through a deal the solver often couldn't settle quickly (about 30 s), and a hard deal on which every move left the solver's way to win, so each move needed a fresh search (26 s over 83 moves).
 - **Only while play is still.** It starts 0.6 s after your last touch or key press, once no card is being dragged or moving, and works a few milliseconds at a time. A touch stops it after the few milliseconds it's in, until the next pause. So play never shares the phone with it, and answers come a little later: after the pause, plus the thinking. FreeCell's Hint, when you press it and it says "Looking for a way to win…", thinks right away, as you asked.
 - **Not in lessons.** Settings → Say when a move loses the deal turns it off.
 
@@ -173,6 +196,7 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Open the game on a phone (portrait and landscape) and in a desktop browser; the whole table should fit without scrolling.
 - [ ] Start a Draw One game and verify stock, waste, tableau, and foundations.
 - [ ] Start a Draw Three game and verify three-card dealing, and that recycling the waste keeps the draw order.
+- [ ] In the New game dialog, type 617 for FreeCell and verify it says Expert and deals 7♦ A♦ 5♣ 3♠ 5♠ 8♣ 2♦ A♥ across the top row; choose Difficulty Expert and verify the line under the table names the level; type 6.5 and verify it's refused.
 - [ ] Tap a card that has one destination and verify it moves there; tap one with two possible columns and verify both are highlighted.
 - [ ] Drag a single card and a multi-card sequence with a finger and with a mouse; drop on an illegal pile and verify it springs back with a reason.
 - [ ] Tap a foundation card, then a highlighted column, and verify it moves back down.
@@ -209,7 +233,7 @@ The code is split so each game brings only its own rules; the table, cards, soun
 - `index.html` — page structure and dialogs; loads the scripts below in order
 - `style.css` — table, cards, mobile-first responsive layout, and presentation preferences
 - `js/core/cards.js` — suits, ranks, card names and colours, the shuffled deck (with an optional seeded random source, so a deal can be replayed from a number), and the one-letter card codes used in saves
-- `js/core/deal-numbers.js` — deal numbers: reading a game's checked-winnable list and choosing the next deal from it
+- `js/core/deal-numbers.js` — deal numbers: reading a game's named lists of checked-winnable deals (Klondike's per draw mode, FreeCell's per difficulty level), choosing the next deal, skipping deals known to be impossible, and reading a typed number
 - `js/core/stats.js` — lifetime statistics: the record for each game and draw mode, wins, games not won, streaks and personal bests, and checking stored figures
 - `js/core/preferences.js` — device preferences shared by every game, and checking saved ones
 - `js/core/sound.js` — the synthesized card sounds
@@ -220,14 +244,15 @@ The code is split so each game brings only its own rules; the table, cards, soun
 - `js/data/odds.js` — how often each Play better lesson's rule won, played both ways over 10,000 deals; generated by `tools/odds/run.js`
 - `js/ui/motion.js` — card motion: gliding, flipping, dealing, shaking, snapping back, and the win fountain
 - `js/games/klondike.js` — Klondike's rules with no page code: dealing, legal moves, the best spot for a tap, automatic finishing, hints ranked by what each move does, "no moves left", the save format, and the wording of rule explanations
-- `js/games/freecell.js` — FreeCell's rules in the same shape: dealing, legal moves and how many cards can move together, free cells, the best spot for a tap, safe automatic moves, ranked hints, "no moves left", the save format, and the wording
+- `js/games/freecell.js` — FreeCell's rules in the same shape: dealing (numbered deals are Microsoft's), its difficulty levels, legal moves and how many cards can move together, free cells, the best spot for a tap, safe automatic moves, ranked hints, "no moves left", the save format, and the wording
 - `js/solvers/klondike-solver.js` — a Klondike solver that sees every card, with a replay that checks its solutions through `js/games/klondike.js`; used to build the winnable lists and, on the page, to notice a move that lost the deal. Its complete search tries every move that could help, so when it finds nothing, the deal can't be won
 - `js/solvers/freecell-solver.js` — a FreeCell solver: the most promising position first, over every move the rules allow (one free cell and one empty column standing for all), sending safe cards home as the table does. When it finds nothing, the deal can't be won. On the page, it finds the ways to win that FreeCell's Hint follows, and notices a move that lost the deal
 - `js/solvers/sight-player.js` — a player that sees only what a person sees, with each lesson's rule switchable: in Klondike it follows Hint, in FreeCell (where every card shows) it plans ahead; used to measure the odds, not loaded by the page
 - `js/data/klondike-deals.js` — the checked-winnable Klondike deal numbers, generated by `tools/deals/solve.js`
+- `js/data/freecell-deals.js` — FreeCell's difficulty levels and the deals that can't be won, generated by `tools/deals/freecell.js` from published lists, each deal solved and replayed here
 - `js/app.js` — the table: card sizing, drawing the piles, tap/drag/keyboard input, clock, undo, dialogs, switching games, lessons, and saving on this device. Each game describes its table (stock and waste or free cells, the number of columns), and the table asks it every rule question.
 - `tests/` — tests for the rules, hint ranking, preferences, statistics, deal numbers, the lessons, the odds and the solvers, including re-solving a sample of the shipped winnable deals and playing a sample of the odds again
-- `tools/deals/` — the tool that pre-solves deals and writes the winnable lists (see its README)
+- `tools/deals/` — the tools that pre-solve deals and write the winnable lists and FreeCell's levels (see its README)
 - `tools/odds/` — the tool that plays deals both ways and writes the lessons' odds (see its README)
 - `tools/equivalence/` — a development check that a change leaves the games behaving exactly as before (needs Playwright; see its README)
 
@@ -245,4 +270,4 @@ To check that a refactor changes nothing a player could see, `tools/equivalence/
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). FreeCell's difficulty ratings and list of impossible deals come from two MIT-licensed projects, credited with their notice in `js/data/freecell-deals.js`.
