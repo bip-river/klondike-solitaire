@@ -74,5 +74,17 @@ The levels group the ratings: Easy needs one free cell at most, Medium two, Hard
 `freecell-ratings.js` checks the ratings themselves on a sample: a deal rated k should be won with k free cells and proved impossible with k − 1.
 
 ```sh
-node tools/deals/freecell-ratings.js --ratings msfc32k-min-fc --per 50
+node tools/deals/freecell-ratings.js --ratings msfc32k-min-fc --per 50 --nodes 3000000
 ```
+
+The last run, 50 deals of each rating:
+
+| Rated | Won with that many cells, and replayed | Proved impossible with one fewer | Not settled |
+|---|---|---|---|
+| 0 | 49 of 50 | (none fewer) | 5055 |
+| 1 | 49 of 50 | 50 of 50 | 6121 |
+| 2 | 50 of 50 | 50 of 50 | |
+| 3 | 49 of 50 | 49 of 50 | 26389, 29577 |
+| 4 | 50 of 50 | 50 of 50 | |
+
+No deal disagreed with its rating.
