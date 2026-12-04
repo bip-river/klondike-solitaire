@@ -52,6 +52,8 @@
   let hintWaiting = null; // FreeCell: the position Hint was pressed on while the solver was still looking for a way to win
   let lossWatch = null; // looking for the move that lost the deal: { owner, watcher, told } (see watchForLoss)
   let lossTimer = null;
+  let lastTouch = -Infinity; // when a finger or key last came down, anywhere on the page (see untilStill)
+  const STILL = 600; // milliseconds after it before the loss watch thinks
   let drawMode = 1;
   let preferences = Preferences.defaults();
   let drag = null;
@@ -873,6 +875,8 @@
     if (solved.thinking) {
       setStatus("Looking for a way to win…");
       hintWaiting = line[line.length - 1]; // the hint comes when the answer does (thinkAboutLoss)
+      clearTimeout(lossTimer);
+      lossTimer = setTimeout(thinkAboutLoss, 0); // asked for, so no waiting for the table to be still
       return;
     }
     const move = solved.lost ? null : Hints.next(game, state, drawMode, hintMemory, { plan: solved.plan });
@@ -918,8 +922,8 @@
   // The move that lost the deal
   // ---------------------------------------------------------------------------
 
-  // After each move, the game's solver, which sees every card, works out a little at a time whether the deal
-  // can still be won (js/core/lost-move.js). When a move has turned a deal that could be won into one that
+  // After each move, in the pauses of play (untilStill), the game's solver, which sees every card, works out a
+  // little at a time whether the deal can still be won (js/core/lost-move.js). When a move has turned a deal that could be won into one that
   // can't, the line under the table says so and offers to go back to before it. It says nothing it isn't sure
   // of: a position too hard to settle stops the question. In FreeCell the ways to win it finds are also what
   // Hint follows, so it runs for Hint even when the warning is turned off. Lessons are left alone. `told` is
@@ -938,7 +942,24 @@
       lossWatch = { owner, watcher: window.Solitaire.lostMove.watch(game, solver, drawMode), told: null };
       if (dealInfo().winnable) lossWatch.watcher.mark(initialDeal, "win"); // checked when the list was made
     }
-    lossTimer = setTimeout(thinkAboutLoss, 250); // once the move has started to show
+    // The move named has been taken back (Undo, the way back, a restart): made again, it's named again.
+    const told = lossWatch.told;
+    if (told && game.encode(state) !== told && !history.some((entry) => entry.state === told)) lossWatch.told = null;
+    lossTimer = setTimeout(thinkAboutLoss, STILL);
+  }
+
+  // The watch thinks only while play is still: no finger or key on the table for a moment, no card being dragged,
+  // no card moving. A touch stops it after the slice it is in (a few milliseconds), and it starts again in the
+  // next pause, so play never shares the phone with it. Hint, when it waits for the answer, is the exception: the
+  // player asked and is waiting. Returns how long to wait before thinking; 0 when the table is still.
+  function untilStill() {
+    if (drag) return STILL;
+    const running = (animation) => {
+      const timing = animation.playState === "running" && animation.effect && animation.effect.getComputedTiming();
+      return !!timing && timing.endTime !== Infinity;
+    };
+    if (typeof document.getAnimations === "function" && document.getAnimations().some(running)) return 100;
+    return Math.max(0, Math.ceil(STILL - (performance.now() - lastTouch)));
   }
 
   function thinkAboutLoss() {
@@ -946,6 +967,11 @@
     if (lesson || !(preferences.warnLost || solverHints()) || !lossWatch || lossWatch.owner !== `${game.id}|${drawMode}|${initialDeal}`) return;
     if (document.hidden) {
       lossTimer = setTimeout(thinkAboutLoss, 1000);
+      return;
+    }
+    const wait = hintWaiting ? 0 : untilStill();
+    if (wait > 0) {
+      lossTimer = setTimeout(thinkAboutLoss, wait);
       return;
     }
     const line = [...history.map((entry) => entry.state), game.encode(state)];
@@ -1160,6 +1186,12 @@
   // ---------------------------------------------------------------------------
   // Dragging, with Pointer Events so it works the same for fingers, pens and mice
   // ---------------------------------------------------------------------------
+
+  const touched = () => {
+    lastTouch = performance.now();
+  };
+  window.addEventListener("pointerdown", touched, true);
+  window.addEventListener("keydown", touched, true);
 
   board.addEventListener("pointerdown", (event) => {
     if (drag || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;

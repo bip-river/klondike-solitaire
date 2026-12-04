@@ -114,7 +114,7 @@ Every card shows in FreeCell, so Hint can follow a way to win without giving awa
 
 ## The move that lost the deal
 
-After each move, the solver works out whether the deal can still be won, a few milliseconds at a time so the cards keep moving smoothly. When a move has turned a deal that could be won into one that can't, the line under the table says so:
+After each move, the solver works out whether the deal can still be won. When a move has turned a deal that could be won into one that can't, the line under the table says so:
 
 > That move lost this deal. Undo
 
@@ -132,8 +132,9 @@ After each move, the solver works out whether the deal can still be won, a few m
   | Nothing said (couldn't be settled) | 15 | 10 |
   | Thinking per game: half the games under, 9 in 10 under, the most | 0.1 s, 7.5 s, 16 s | 0.1 s, 3.6 s, 7 s |
 
-  A phone is slower, so answers come later and thinking takes longer there.
+  Waiting for a pause in play (below) changes when the thinking happens, not how much there is. A phone is slower, so answers come later and thinking takes longer there.
 - **FreeCell too,** with the solver that FreeCell's Hint follows. Its search always tries every move, so when it finds nothing that's already a proof, with no second search. Following today's Hint never loses a FreeCell deal, so it was measured on games played by the Hint before it, on deals 1 to 100, with a second of thinking after each move: 92 deals lost; 81 named right after the losing move, 1 two moves later, 10 with nothing said. Thinking per game: half the games under 0.3 s, 9 in 10 under 4.4 s, the most 33 s. The two costliest: a game that wandered for 400 moves through a deal the solver often couldn't settle quickly (about 30 s), and a hard deal on which every move left the solver's way to win, so each move needed a fresh search (26 s over 83 moves).
+- **Only while play is still.** It starts 0.6 s after your last touch or key press, once no card is being dragged or moving, and works a few milliseconds at a time. A touch stops it after the few milliseconds it's in, until the next pause. So play never shares the phone with it, and answers come a little later: after the pause, plus the thinking. FreeCell's Hint, when you press it and it says "Looking for a way to win…", thinks right away, as you asked.
 - **Not in lessons.** Settings → Say when a move loses the deal turns it off.
 
 ## Statistics
@@ -186,6 +187,7 @@ No installation is needed. Double-click `index.html` or serve this directory wit
 - [ ] Leave a lesson part-way (New game becomes Leave in the bar) and verify your game, its time and Statistics are untouched; reload during a lesson and verify your game comes back. Verify finished lessons are ticked in the list.
 - [ ] Finish "Dig where it's deepest" and "Keep a column empty" and verify the By the numbers screen comes before the end, then Finish. Finish "Hold a card back" and verify it ends without one.
 - [ ] In Klondike, put a king from the waste into the only empty column while another king is still hidden, or make another move that can lose a deal: verify that when the deal can no longer be won the line under the table says "That move lost this deal. Undo", that Undo takes the move back, and that turning off Settings → Say when a move loses the deal stops it.
+- [ ] On a phone, play a hard FreeCell deal quickly, a move every second or so: verify the cards drag and land as smoothly as with Settings → Say when a move loses the deal turned off, and that a warning or Hint answer still comes once you pause.
 - [ ] In FreeCell, press Hint and make the move it shows, again and again, and verify it wins the deal. On a deal the solver needs a moment for, the first press says "Looking for a way to win…" and the move appears by itself.
 - [ ] In Klondike, reach a point where nothing on the table or in the stock helps but a foundation card could come back down onto a column and free a hidden card, or make room for a stock card: verify there's no "No moves left", and that pressing Hint again and again plays that way out through (the card back down, then the card it lets in).
 - [ ] Clear the site's data and reload: verify the one-line lesson offer under the table, that a move ends it, and that it doesn't come back after a reload. Play until no moves are left and verify the dialog suggests a lesson you haven't finished.
