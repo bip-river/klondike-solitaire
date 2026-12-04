@@ -9,6 +9,14 @@
       made by the table to show what the answer leads to). A `wrong` move the step expects is met with its
       own `say`, after its `play` moves, with any `mark`ed cards outlined: the player sees what the move cost,
       then tries again. Any other move is met with `miss`.
+    - Plan: `ask` for a `goal` (see js/core/lessons.js), reached by any moves, in any order. The goal is met
+      with `right`. After each move the lesson works out whether the goal is still in reach (the search looks
+      at every position the cards can get to), and the move that puts it out of reach is met with its own
+      `wrong` `say`, with any `mark`ed cards outlined, or with `stuck` if the step didn't expect it. Undo takes
+      that move back. Show me lights the next move of the shortest way there, preferring what a good player
+      would choose. A plan step ends its lesson, or the next step sets out its own table.
+  The "Think ahead" lessons (track "expert") are plan steps: several moves to work out, where the tempting
+  first move is the one that can't work, and each mistake is answered with what it broke.
   A lesson's `odds` names its rule played both ways, for the line on its last screen that says how often each
   won (measured by tools/odds/run.js, in js/data/odds.js).
   A step without a `table` carries on from where the last one left the cards. `dim` fades piles that play no
@@ -250,6 +258,135 @@
     },
   ];
 
+  // Think ahead: several moves to plan, where the obvious first move is the one that can't work.
+  const freecellExpert = [
+    {
+      id: "freecell-big-moves",
+      game: "freecell",
+      track: "expert",
+      title: "Big moves first",
+      blurb: "Two jobs need your free cells. Which goes first?",
+      steps: [
+        {
+          table: {
+            cells: ["K♣", "", "", ""],
+            tableau: { 0: "9♥ 8♠ 7♦ 6♣", 1: "Q♥ 3♦ 10♠", 2: "J♦ 2♥ A♠ 5♥", 3: "3♣ Q♠", 4: "4♥ J♣", 5: "K♥ 2♣", 6: "Q♣ 8♥", 7: "4♣ K♦" },
+          },
+          dim: [3, 4, 5, 6, 7],
+          ask: "Two jobs: send the A♠ home, and move the 9♥ run onto the 10♠. Both need room. Plan the order, then do both.",
+          goal: { home: ["A♠"], on: { "9♥": "10♠" } },
+          right: "Done. 3 free cells move 4 cards, just enough for the run. Had a cell gone to the 5♥ first, only 3 could move.",
+          wrong: {
+            "5♥ > cell": {
+              say: "The A♠ can go home now, but with 2 free cells only 3 cards move together, and the run has 4. It can't move.",
+              mark: ["9♥"],
+            },
+            "5♥ > 6♣": {
+              say: "That frees the A♠ without a cell, but the run is 5 cards now, and 3 free cells move only 4.",
+              mark: ["9♥"],
+            },
+            "10♠ > cell": {
+              say: "The 10♠ was where the run had to go, and nothing on the table takes it back. The run has nowhere to land.",
+              mark: ["10♠"],
+            },
+          },
+          stuck: "From here both jobs can't be done. Undo that move, or Try again.",
+        },
+      ],
+      end: "When a big move and a small one both need your free cells, make the big one first. Each card you park cuts how many move together.",
+    },
+    {
+      id: "freecell-right-column",
+      game: "freecell",
+      track: "expert",
+      title: "Empty the right column",
+      blurb: "Count where each card can go, not how many there are.",
+      steps: [
+        {
+          table: {
+            foundations: { "♦": 1 },
+            cells: ["Q♦", "5♠", "", ""],
+            tableau: { 0: "J♥ 4♣", 1: "2♦ 6♠ 10♣ 9♥ 8♠", 2: "K♥ 3♣ J♦", 3: "Q♣ 3♠ 7♥", 4: "6♦ J♣", 5: "K♠ 2♣", 6: "Q♠ 8♥", 7: "6♥ 9♣" },
+          },
+          dim: [4, 5, 6, 7],
+          ask: "Empty a column, and end with both free cells still free.",
+          goal: { empty: 1, freeCells: 2 },
+          right: "The tall column had a place for every card: the run onto the J♦, the 6♠ onto the 7♥, the 2♦ home. The short one had none.",
+          wrong: {
+            "4♣ > cell": {
+              say: "Nothing here takes the 4♣ back: no red 5 is in play. That cell is gone, and the 10♣ run needs both cells to move.",
+              mark: ["4♣"],
+            },
+            "J♦ > cell": {
+              say: "The J♦ was the one card the 10♣ run could go onto, and nothing takes it back: no black queen is free.",
+              mark: ["J♦"],
+            },
+            "7♥ > 8♠": {
+              say: "Now the run is 4 cards, and 2 free cells move only 3. The 6♠ lost the 7♥ it needed, too.",
+              mark: ["10♣"],
+            },
+            "7♥ > cell": {
+              say: "The 6♠ needed that 7♥. It can come back only onto the 8♠, and that makes the run too long to move.",
+              mark: ["6♠"],
+            },
+          },
+          stuck: "From here no column empties without a card left in a free cell. Undo that move, or Try again.",
+        },
+      ],
+      end: "To choose a column to empty, count where each card can go, not how many cards there are. A card with nowhere to go costs a free cell.",
+    },
+    {
+      id: "freecell-way-out",
+      game: "freecell",
+      track: "expert",
+      title: "Every cell needs a way out",
+      blurb: "Before you park a card, know how it comes back.",
+      steps: [
+        {
+          table: {
+            cells: ["K♠", "K♥", "K♦", ""],
+            tableau: { 0: "J♥ 6♣ A♣ 9♦", 1: "Q♦ 5♠ 10♠ 3♥", 2: "Q♥ 7♣ 2♣ J♦", 3: "J♠ 7♦ 4♠ 8♣", 4: "10♣ 6♥", 5: "Q♠ 9♣", 6: "Q♣ 5♣", 7: "J♣ 8♥" },
+          },
+          dim: [4, 5, 6, 7],
+          say: "Three free cells hold kings. A king can leave a cell only for an empty column, so these are stuck. One cell is left.",
+        },
+        {
+          ask: "Get the A♣ and 2♣ home. Before a card goes in that last cell, find how it will come back out.",
+          goal: { home: ["A♣", "2♣"] },
+          right: "Done. Each card that used the cell had a way back out, or went in last, when nothing else needed the cell.",
+          wrong: {
+            "9♦ > cell": {
+              say: "Locked: the 9♦ can leave only onto the 10♠, under the 3♥. The 3♥ needs the 4♠, under the 8♣. The 8♣ needs the 9♦.",
+              mark: ["3♥", "8♣"],
+            },
+            "J♦ > cell": {
+              say: "The J♦ can't come back out: no black queen is free. And the 9♦ needs that cell to take the 8♣ along to the 10♠.",
+              mark: ["J♦"],
+            },
+            "4♠ > cell": {
+              say: "The 3♥ needed that 4♠ to move onto, and nothing takes the 4♠ back: no red 5 is in play.",
+              mark: ["3♥"],
+            },
+            "10♠ > J♦": {
+              say: "Now the J♦ carries the 10♠, so it can't go in the cell, and nothing else takes it. The 2♣ is buried for good.",
+              mark: ["2♣"],
+            },
+            "10♠ > cell": {
+              say: "The 10♠ was the 9♦'s only way off the A♣. Now it can come back only onto the J♦, and that buries the 2♣.",
+              mark: ["9♦"],
+            },
+            "6♣ > cell": {
+              say: "That fills the cell the J♦ needs, and the 6♣ can't come back out: no red 7 is free. The 2♣ stays buried.",
+              mark: ["J♦"],
+            },
+          },
+          stuck: "From here the clubs can't both get home: a card in a cell has no way back out. Undo that move, or Try again.",
+        },
+      ],
+      end: "Before you park a card, find its way back out: a card it fits on, or its foundation. A card with no way out costs you that cell.",
+    },
+  ];
+
   const lessons = (Solitaire.lessons = Solitaire.lessons || {});
-  lessons.list = [...klondike, ...freecell];
+  lessons.list = [...klondike, ...freecell, ...freecellExpert];
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

@@ -781,7 +781,12 @@
   }
 
   function undo() {
-    if (lesson && lesson.phase !== "do") {
+    if (lesson && lesson.phase === "wrong" && step().goal && history.length) {
+      // A plan step's mistake is taken back on its own, so the plan can go on from just before it.
+      lesson.phase = "do";
+      lesson.marks = [];
+      showLesson(step().ask);
+    } else if (lesson && lesson.phase !== "do") {
       // Once a step has been answered, going back starts it again.
       if (lesson.phase !== "watch") loadStep(lesson.index, true);
       return;
@@ -1507,7 +1512,8 @@
   // Lessons (js/core/lessons.js, written in js/data/lessons.js). A lesson borrows the table: the game in
   // progress is kept aside, untouched and uncounted, and comes back when the lesson is left. Each step either
   // walks the player through one move or asks them to find it; a wrong move is allowed, then shown for what it
-  // cost, and the step can be tried again.
+  // cost, and the step can be tried again. A plan step sets a goal instead, and any moves may reach it: after
+  // each, the lesson works out whether the goal is still in reach, and says why once it isn't.
   // ---------------------------------------------------------------------------
 
   const step = () => lesson.def.steps[lesson.index];
@@ -1540,7 +1546,8 @@
     const current = step();
     if (lesson.phase === "watch") return refuse("");
     if (lesson.phase === "end") return refuse("This lesson is done. Choose what's next below.");
-    if (lesson.phase !== "do") return refuse(lesson.phase === "wrong" ? "Tap Try again to have another go." : `Tap ${$("lesson-next").textContent} to go on.`);
+    if (lesson.phase === "wrong") return refuse(current.goal ? "Undo that move, or tap Try again." : "Tap Try again to have another go.");
+    if (lesson.phase !== "do") return refuse(`Tap ${$("lesson-next").textContent} to go on.`);
     if (Lessons.touches(move, lesson.dim)) return refuse("The faded cards sit this step out.");
     if (current.say && !current.do) return refuse("Read on, then tap Next.");
     const name = Lessons.nameMove(game, state, move);
@@ -1556,6 +1563,10 @@
     const current = step();
     lesson.pending = null;
     clearHint();
+    if (current.goal) {
+      planMoved(current, name);
+      return;
+    }
     if (current.do) {
       lesson.phase = "after";
       showLesson(current.done, "next");
@@ -1574,10 +1585,7 @@
     playLesson(wrong ? wrong.play || [] : current.play || [], () => {
       if (wrong) {
         lesson.phase = "wrong";
-        lesson.marks = (wrong.mark || []).map((text) => {
-          const card = Lessons.parseCard(text);
-          return card.suit + card.rank;
-        });
+        lesson.marks = markIds(wrong.mark);
         render({ animate: false });
         showLesson(wrong.say, "again");
         playSound("wrong", { delay: 0.3 });
@@ -1587,6 +1595,41 @@
         playSound("right", { delay: 0.3 });
       }
     });
+  }
+
+  const markIds = (marks) =>
+    (marks || []).map((text) => {
+      const card = Lessons.parseCard(text);
+      return card.suit + card.rank;
+    });
+
+  // A plan step, after each move: the goal reached; or out of reach, with the step's own words for a mistake it
+  // expects; or still ahead, and nothing is said. Whether the goal is still in reach is worked out once the
+  // cards have landed, so the search (js/core/lessons.js) never shares the phone with the cards' motion; a
+  // search that gives up claims nothing either way.
+  function planMoved(current, name) {
+    if (Lessons.reached(game, state, current.goal)) {
+      lesson.phase = "right";
+      showLesson(current.right, "next");
+      playSound("right", { delay: 0.3 });
+      return;
+    }
+    lesson.phase = "watch";
+    updateControls();
+    lesson.timer = setTimeout(() => {
+      if (!lesson) return;
+      if (Lessons.plan(game, state, current.goal, lesson.dim) !== null) {
+        lesson.phase = "do";
+        updateControls();
+        return;
+      }
+      const wrong = Object.prototype.hasOwnProperty.call(current.wrong || {}, name) ? current.wrong[name] : null;
+      lesson.phase = "wrong";
+      lesson.marks = markIds(wrong && wrong.mark);
+      render({ animate: false });
+      showLesson(wrong ? wrong.say : current.stuck, "again");
+      playSound("wrong", { delay: 0.1 });
+    }, pace());
   }
 
   // Moves the lesson makes itself, one at a time, to show where a move leads.
@@ -1637,7 +1680,7 @@
     // Each line with the button it's shown with (Next and Try again are the same size).
     for (const s of def.steps) {
       measure(s.say || s.ask, s.say && !s.do ? [buttons[0]] : []);
-      const replies = [s.done, s.right, s.miss, ...Object.values(s.wrong || {}).map((w) => w.say)];
+      const replies = [s.done, s.right, s.miss, s.stuck, ...Object.values(s.wrong || {}).map((w) => w.say)];
       for (const line of replies.filter(Boolean)) measure(line, [buttons[0]]);
     }
     if (lessonNumbers(def)) measure(lessonNumbers(def), [buttons[0]]);
@@ -1707,11 +1750,16 @@
     if (lesson.phase === "do" && step().do) glowName(step().do);
   }
 
-  // "Show me": lights the move the step wants, and names it.
+  // "Show me": lights the move the step wants, and names it. In a plan step, the next move of the shortest way
+  // to the goal from where the cards are now.
   function lessonShowMe() {
     const current = step();
-    const name = current.do || [].concat(current.answer || [])[0];
-    if (lesson.phase !== "do" || !name) return;
+    if (lesson.phase !== "do") return;
+    const name = current.goal ? (Lessons.plan(game, state, current.goal, lesson.dim) || [])[0] : current.do || [].concat(current.answer || [])[0];
+    if (!name) {
+      if (current.goal) setStatus("Undo a move or two, then try Show me again.");
+      return;
+    }
     clearSelection();
     clearHint();
     glowName(name);
@@ -1723,7 +1771,9 @@
     const current = step();
     $("undo").disabled = lesson.phase === "watch" || lesson.phase === "end" || (lesson.phase === "do" && !history.length);
     $("hint").hidden = false;
-    $("hint").disabled = lesson.phase !== "do" || !(current.do || current.answer);
+    $("hint").disabled = lesson.phase !== "do" || !(current.do || current.answer || current.goal);
+    // In a plan step, Undo takes back the move that put the goal out of reach.
+    if (current.goal && lesson.phase === "wrong") $("undo").disabled = !history.length;
   }
 
   // The bar's first and third buttons mean "Leave" and "Show me" during a lesson.
@@ -1871,12 +1921,12 @@
     $("status-row").classList.remove("welcoming");
   }
 
-  // The list in the Lessons dialog: each game's "How to play", then its "Play better".
+  // The list in the Lessons dialog: each game's "How to play", then "Play better", then "Think ahead".
   function renderLessons() {
     const done = lessonsDone();
     const groups = [];
     for (const g of Object.values(games)) {
-      for (const [track, name] of [["basics", "How to play"], ["better", "Play better"]]) {
+      for (const [track, name] of [["basics", "How to play"], ["better", "Play better"], ["expert", "Think ahead"]]) {
         const items = Lessons.list.filter((l) => l.game === g.id && l.track === track);
         if (!items.length) continue;
         const section = document.createElement("section");
