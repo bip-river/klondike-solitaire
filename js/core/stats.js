@@ -1,6 +1,7 @@
 /*
   Lifetime statistics, kept on this device: for each game and draw mode, games finished and won, win streaks,
-  and personal bests (fastest win, fewest moves, longest streak). No page code: js/app.js decides when a game counts and how it ends, and stores this.
+  and personal bests (fastest win, fewest moves, longest streak). No page code: the table
+  (js/app/statistics.js) decides when a game counts and how it ends, and stores this.
 
   A game counts once the player makes a move in it, and ends either won or, when a new deal replaces it first,
   not won. Undo and "Restart this deal" go back within the same game, so they don't end it. Played is always
