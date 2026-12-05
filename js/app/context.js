@@ -24,7 +24,7 @@
   const App = (Solitaire.app = {});
   const { cards: Cards, preferences: Preferences, sound: Sound, games } = Solitaire;
 
-  App.game = games.klondike; // the game on the table
+  App.game = Object.values(games)[0]; // the game on the table: until one is restored, the first offered
 
   const APP_KEY = "heritage-solitaire-v1";
   const saveKey = (g) => `heritage-${g.id}-save-v1`;

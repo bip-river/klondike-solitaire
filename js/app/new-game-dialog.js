@@ -18,7 +18,7 @@
   }
 
   function readGameOptions() {
-    App.drawMode = App.game.drawModes && Number($("draw-mode").value) === 3 ? 3 : 1;
+    App.drawMode = App.game.modeOf(Number($("draw-mode").value));
     App.winnableOnly = $("winnable-only").checked;
     if (App.game.levels && App.isLevel(App.game, $("deal-level").value)) App.level = $("deal-level").value;
   }
@@ -32,17 +32,16 @@
     return typed ? DealNumbers.parse(typed) || false : null;
   }
 
-  // What the chosen level deals from.
+  // What the chosen level deals from, in the game's own words: how many deals are on its list, or for Any, how
+  // many there are and how many of them can't be won.
   function levelNote(candidate, value) {
-    const chosen = candidate.levels && candidate.levels.find((each) => each.id === value);
-    if (!chosen) {
-      const out = DealNumbers.impossible(candidate.id).length;
-      return `Any of Microsoft's ${DealNumbers.RANGE.toLocaleString("en-US")} numbered deals${out ? `, except the ${out} that can't be won` : ""}.`;
-    }
-    const count = DealNumbers.listed(candidate.id, chosen.id).length;
-    return count
-      ? `Deals that need ${chosen.needs} to be won: ${count.toLocaleString("en-US")} of Microsoft's first 32,000.`
-      : "This level's list is missing, so any deal will be dealt.";
+    const level = (candidate.levels && candidate.levels.find((each) => each.id === value)) || null;
+    return candidate.describe.levelNote({
+      level,
+      listed: level ? DealNumbers.listed(candidate.id, level.id).length : 0,
+      range: DealNumbers.RANGE,
+      impossible: DealNumbers.impossible(candidate.id).length,
+    });
   }
 
   // The typed deal number, checked as it is typed: what it is, and the button that plays it.
@@ -57,7 +56,7 @@
     let text = "";
     if (asked === false) text = `Deal numbers run from 1 to ${DealNumbers.RANGE.toLocaleString("en-US")}.`;
     else if (asked) {
-      const draw = chosen.drawModes && Number($("draw-mode").value) === 3 ? 3 : 1;
+      const draw = chosen.modeOf(Number($("draw-mode").value));
       const deal = App.describeDeal(chosen, asked, draw);
       if (deal.impossible) text = `Deal ${deal.label} can't be won: every way of playing it has been tried.`;
       else if (deal.level) text = `Deal ${deal.label} is rated ${deal.level.name}: it needs ${deal.level.needs}.`;
@@ -99,7 +98,7 @@
     }
     // Start from the draw mode and level last used for the chosen game.
     const saved = chosen === App.game ? { drawMode: App.drawMode, level: App.level } : App.readSaved(saveKey(chosen)) || {};
-    $("draw-mode").value = saved.drawMode === 3 ? "3" : "1";
+    $("draw-mode").value = String(chosen.modeOf(saved.drawMode));
     if (chosen.levels) {
       $("deal-level").value = App.isLevel(chosen, saved.level) ? saved.level : "any";
       $("level-note").textContent = levelNote(chosen, $("deal-level").value);

@@ -70,7 +70,7 @@
   }
 
   // Every record there can be, in a fixed order: each game, and each draw mode of games that have them.
-  const allBuckets = () => Object.values(games).flatMap((g) => (g.drawModes ? [1, 3].map((m) => Stats.bucket(g.id, m)) : [Stats.bucket(g.id)]));
+  const allBuckets = () => Object.values(games).flatMap((g) => (g.drawModes ? g.drawModes.map((m) => Stats.bucket(g.id, m)) : [Stats.bucket(g.id)]));
 
   function renderStats() {
     const all = readStats();

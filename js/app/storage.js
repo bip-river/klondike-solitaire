@@ -83,7 +83,7 @@
     App.initialDeal = deal ? App.game.encode(deal) : App.history.length ? App.history[0].state : App.game.encode(App.state);
     App.moves = isCount(saved.moves) ? Number(saved.moves) : 0;
     App.seconds = isCount(saved.seconds) ? Math.floor(Number(saved.seconds)) : 0;
-    App.drawMode = App.game.drawModes && saved.drawMode === 3 ? 3 : 1;
+    App.drawMode = App.game.modeOf(saved.drawMode);
     App.winnableOnly = saved.winnableOnly !== false;
     if (App.game.levels) App.level = App.isLevel(App.game, saved.level) ? saved.level : "any";
     // A deal number means the cards it was dealt by. FreeCell's numbers were the seeded shuffle's before they
