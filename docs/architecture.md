@@ -71,7 +71,7 @@ The page code, one file per part of the table, in the order `index.html` loads t
 | --- | --- |
 | `context.js` | The shared table context (below): the state every part reads, the page's fixed elements, and the small helpers they all use |
 | `storage.js` | Saving and restoring the game on this device, per game, with the history Undo walks back through |
-| `status.js` | The status line, the clock and move count, and what the table says aloud |
+| `status.js` | The game and deal at the top of the table, the status line, the clock and move count, and what the table says aloud |
 | `layout.js` | Card sizes, so the whole table fits the screen, and how far each column fans its cards |
 | `animation.js` | Bridges the rules' results to `js/ui/motion.js`, so each card lands with its sound |
 | `render.js` | Drawing the piles: stock and waste, free cells, foundations, and the columns |
@@ -81,10 +81,12 @@ The page code, one file per part of the table, in the order `index.html` loads t
 | `input.js` | Taps, drags and the keyboard |
 | `statistics.js` | The Statistics dialog, and recording each game's result |
 | `lesson-mode.js` | Lessons: the list, a lesson's panel, its steps, and Show me |
-| `dealing.js` | Dealing a new game, by number or from a list, and switching games |
-| `new-game-dialog.js` | The New game dialog: game, draw mode or level, winnable deals, a deal by number |
+| `dealing.js` | Dealing a new game, by number or from a list, and switching games (a game in progress is picked up again) |
+| `new-game-dialog.js` | The New game dialog for the game on the table: its draw modes or levels, winnable deals, a deal by number |
+| `games-dialog.js` | The list of games, built from the registry, and choosing one |
+| `rules-dialog.js` | The Rules dialog: the game's own `describe.rules` |
 | `settings-dialog.js` | The Settings dialog, and applying preferences to the page |
-| `menu.js` | The menu |
+| `menu.js` | The menu: Games, Rules, Lessons, Statistics, Settings |
 | `main.js` | Starting up: restoring the game, the first visit, and listening to the window |
 
 `js/ui/motion.js` is the card motion the table uses: gliding, turning over, dealing, sweeping up, shaking,
@@ -199,11 +201,13 @@ tries when nothing else helps. Only Klondike has one.
 
 ### The wording (`describe`)
 
-Everything the table says about the rules comes from the game, as strings or functions returning strings:
-`newGame`, `moved`, `autoFinished`, `stuckSummary`, `emptyFoundation`, `foundationBack`, `noMove`,
+Everything the table says about the game comes from the game, as strings or functions returning strings:
+`summary` (its line in the list of games), `newGame`, `moved`, `autoFinished`, `stuckSummary`, `emptyFoundation`, `foundationBack`, `noMove`,
 `columnRejection`, `foundationRejection`. Games with a stock add `drawn` and `stockHint`; with cells,
 `cellRejection`; with draw modes, `mode(n)`; with levels, `levelNote({ level, listed, range, impossible })`.
-`tableNote` (something kept in view during play) and `foundationFixed` have quiet defaults.
+`tableNote` (something kept in view during play) and `foundationFixed` have quiet defaults. `rules` is a list of
+sentences, the first the goal, shown in Menu → Rules; `docs/rules.md` repeats them, and a test keeps the two
+the same.
 
 ### Beside the game: solvers, deal lists, lessons
 
@@ -227,9 +231,9 @@ game is covered by registering it.
 1. Write `js/games/<id>.js` in the shape of `freecell.js`: rules with no page code, ending with
    `Solitaire.registerGame({ ... })`.
 2. Load it in `index.html` after `klondike.js` and `freecell.js` (the order games are offered), and in
-   `tests/helpers.js`.
-3. Add it to the game choice in the New game dialog (`#game-choice` in `index.html`; until that list is built
-   from the registry).
+   `tests/helpers.js`. It then appears in the list of games, and its New game dialog offers its own draw modes
+   or levels: both are built from the registry.
+3. Add its rules to `docs/rules.md`, under a heading with its name.
 4. If the table needs a different arrangement, add `[data-game="<id>"]` rules to `style.css`. FreeCell's
    eight columns and its 2×2 cells on a phone on its side are the example.
 5. Write rule tests beside `tests/freecell.test.js`. The contract test covers the rest. Then play it.
@@ -289,9 +293,7 @@ These need more than the contract describes:
 
 ### Picking games
 
-These are part of PR 2, the interface work:
-
-- **The game choice and draw modes are written into `index.html`** (`#game-choice` and `#draw-mode`). They
-  should be built from the registry, so a registered game appears without touching the page.
-- With more than a few games, a dropdown in the New game dialog stops being a good way to choose. A game
-  picker with each game's name, a line about it, and its table's shape is the plan.
+The list of games (`js/app/games-dialog.js`) is one row per game: its name, its `summary`, and whether
+there's a game of it in progress. That reads well up to perhaps eight games. Past that, it would want grouping
+by family (the cousins, Spider's, the games without columns), and a sketch of each table's shape would help
+tell similar games apart.

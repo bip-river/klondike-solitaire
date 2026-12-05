@@ -1,6 +1,6 @@
 # Solitaire: Klondike and FreeCell
 
-Classic, mobile-friendly solitaire with a heritage parlor look: Klondike and FreeCell, chosen from the New game dialog, with short hands-on lessons for both. It is meant to be calm: nothing on the table ticks or counts while you play, the line under the table stays quiet until something needs saying, and every control sits in one bar. Built with plain HTML, CSS, and JavaScript. No build tools, package manager, account, installation, or server are required.
+Classic, mobile-friendly solitaire with a heritage parlor look: Klondike and FreeCell, chosen by tapping the game's name at the top of the table, with short hands-on lessons for both. It is meant to be calm: nothing on the table ticks or counts while you play, the line under the table stays quiet until something needs saying, and every control sits in one bar. Built with plain HTML, CSS, and JavaScript. No build tools, package manager, account, installation, or server are required.
 
 ## Play
 
@@ -9,11 +9,12 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 ## Features
 
 - Lessons (in the Menu): eleven short, hands-on lessons on a small table, from how to play, to playing better, to thinking ahead. Wrong answers play out, so you see what the move cost, and a Play better lesson ends with what its rule is worth over 10,000 deals when that's clearly something (see [Lessons](docs/lessons.md)). A Think ahead lesson sets a goal several moves away, and the move that puts it out of reach is answered with what it broke. A first visit offers one, once, and "No moves left" suggests one
-- Two games, each with its own saved game in progress: switch in the New game dialog and pick up the other game where you left it
+- Two games, each with its own saved game in progress: tap the game's name at the top of the table (or Menu → Games) to switch, and pick up the other game where you left it. The list is built from the games the code registers, so a new game appears in it on its own
+- Rules for the game on the table in Menu → Rules, from the game's own module
 - FreeCell: four free cells, eight columns, sequences that move together when the free cells and empty columns allow it (the table shows how many cards can move right now), and cards that go home on their own once no other card could need them, undone together with the move that freed them
 - Klondike: Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
 - Winnable deals only (on by default for Klondike): every Klondike deal offered has been solved ahead of time by a solver that could see every card, and the solution replayed through the game's own rules (see [Deals](docs/deals.md))
-- Numbered deals: every deal has a number, shown on the quiet line under the table, in the New game dialog and when you win. Type a number into the New game dialog to play that deal. FreeCell's numbers are Microsoft's, so FreeCell deal #617 here is deal #617 in Windows FreeCell and in published solutions (see [FreeCell deals and difficulty](docs/deals.md#freecell-deals-and-difficulty))
+- Numbered deals: every deal has a number, shown at the top of the table beside the game's name, in the New game dialog and when you win. Type a number into the New game dialog to play that deal. FreeCell's numbers are Microsoft's, so FreeCell deal #617 here is deal #617 in Windows FreeCell and in published solutions (see [FreeCell deals and difficulty](docs/deals.md#freecell-deals-and-difficulty))
 - FreeCell difficulty levels: Easy, Medium, Hard and Expert, from Microsoft's first 32,000 deals rated by the fewest free cells each needs to be won, or Any of a million deals, leaving out the 8 that can't be won
 - No clock, score or move counter on the table while you play: the time and moves are kept and shown when you win, and in Statistics
 - Lifetime statistics for each game and draw mode: games played and won, win rate, current and best winning streak, fastest win and fewest moves. The win message says how your run is going and names any personal best just set
@@ -28,13 +29,13 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 - Clear "No moves left" notice when nothing useful can be played, even after cycling the stock (Draw Three accounts for which cards actually come up) or bringing cards back down from a foundation, with Undo, Restart this deal, and New game options. When moves are left but each goes back to a position you've already had, Hint says that instead
 - Unlimited undo, and "Restart this deal" to replay the same cards from the start
 - In Klondike, a quiet word when a move has lost a deal that could have been won: "That move lost this deal. Undo" (see [the move that lost the deal](docs/hint-and-lost-deals.md#the-move-that-lost-the-deal))
-- Settings in three groups: Play (tapping a card, the Hint button, sending cards home when there's nothing to decide, saying when a move loses the deal), Look (card text, animation, high contrast) and Sound (one slider, all the way down is off, that plays a tap at its level as it moves; and the table's feel, Calm or Lively)
+- Settings, applied as you change them, in three groups: Play (tapping a card, the Hint button, sending cards home when there's nothing to decide, saying when a move loses the deal), Look (card text, animation, high contrast) and Sound (one slider, all the way down is off, that plays a tap at its level as it moves; and the table's feel, Calm or Lively)
 - Local save and restore of the current game, opening deal, move history, time, mode, and preferences
 - Larger card text, high-contrast display, and card animation that follow the device's contrast and reduced-motion settings by default
 - Optional card sounds synthesized in the browser (no audio files), timed to the cards: a soft tap as a card lands (not as it sets off), paper swishes, a flick as a hidden card turns over, foundation chimes that climb a scale from Ace to King, a gentle bump for a refused move (and for tapping an empty stock), one soft low note with "That move lost this deal", two small notes for a lesson answered well and a gentle one for a miss, and a closing chord on a win that climbs one step higher for a personal best
 - Card animation: dealing from the stock, springy moves, cards that turn over showing both sides (in place, out of the stock, and back into it when the waste is turned over or a draw is undone), the card underneath staying in sight as one lands on or leaves a foundation or the waste, a glow as cards reach a foundation, endgame cards going home one after another, a tilt while dragging, and one of three celebrations when you win (all follow the animation setting)
 - Two feels for the table. Calm (the default) sounds only for what happens to the cards and for news worth hearing. Lively adds sounds when you pick up or choose a card, ask for a hint, or get a choice of two columns, a crisper click into a free cell, the cards swept up and riffled before each new deal, and windows that ease in
-- One control bar: New game, Undo, Hint and Menu (Lessons, Statistics and Settings), at the bottom of a phone within thumb reach, in a rail on the right of a phone on its side, and under the table on larger screens
+- One control bar: New game, Undo, Hint and Menu (Games, Rules, Lessons, Statistics and Settings), at the bottom of a phone within thumb reach, in a rail on the right of a phone on its side, and under the table on larger screens
 - Mobile-first layout: cards are sized to fit the whole table on screen, and phones in landscape put the piles beside the tableau
 - Keyboard play: Tab to a card or pile, Enter or Space to act, Escape to cancel a selection
 
