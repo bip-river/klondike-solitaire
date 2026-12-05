@@ -566,6 +566,8 @@
     mode: (drawCount) => (drawCount === 3 ? { name: "Draw Three" } : { name: "Draw One" }),
     autoFinished: "The remaining foundation moves were completed automatically.",
     stuckSummary: "Nothing more can be played, even after going through the stock again.",
+    // Under "Winnable deals only": what the checked list promises, and what it leaves out (docs/deals.md).
+    winnableNote: "Each deal can be won, though a wrong guess can still lose it. The hardest deals are left out.",
     newGame: (drawCount, deal = {}) =>
       deal.winnable
         ? `${describe.mode(drawCount).name} deal ${deal.label}: checked winnable. Tap the stock to draw.`

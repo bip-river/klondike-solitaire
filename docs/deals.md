@@ -1,6 +1,6 @@
 # Deals
 
-How deals are numbered and chosen: Klondike's checked-winnable lists, and FreeCell's numbering and difficulty levels.
+How deals are numbered and chosen: Klondike's checked-winnable lists, FreeCell's numbering and difficulty levels, and Baker's Game's winnable and impossible deals.
 
 ## Winnable deals
 
@@ -17,7 +17,7 @@ The list makes no claim about deals left off it. Of deals 1 to 10,000:
 
 Neither kind of miss proves a deal can't be won, so some winnable deals are missing, and they are the ones the solver found hardest. The list probably leans towards deals with a clearer way through, more so in Draw Three, though what a solver finds hard and what a player finds hard won't always match. The option's note in the New game dialog says so.
 
-The list is dealt in a shuffled order kept on the device, one order per draw mode, so no listed deal comes round twice until every one has been dealt: 8,132 Draw One deals, or 7,194 Draw Three. Turn the option off to play any of a million deals, unchecked. A deal number typed into the New game dialog is dealt whether it's on the list or not, and the dialog says which. FreeCell's deals work differently: see [FreeCell deals and difficulty](#freecell-deals-and-difficulty).
+The list is dealt in a shuffled order kept on the device, one order per draw mode, so no listed deal comes round twice until every one has been dealt: 8,132 Draw One deals, or 7,194 Draw Three. Turn the option off to play any of a million deals, unchecked. A deal number typed into the New game dialog is dealt whether it's on the list or not, and the dialog says which. FreeCell's deals work differently: see [FreeCell deals and difficulty](#freecell-deals-and-difficulty). Baker's Game has a list of its own, and a second one of deals proved impossible: see [Baker's Game deals](#bakers-game-deals).
 
 The lists are written by `tools/deals/solve.js` (see `tools/deals/README.md`).
 
@@ -43,3 +43,19 @@ FreeCell numbers its deals as Microsoft FreeCell does, so deal #617 here is deal
 - **Games saved before** FreeCell took Microsoft's numbers keep their cards, but not their number, which named different cards.
 
 The ratings are from [MicrosoftFreeCell32000-minimal-freecells](https://github.com/shlomif/MicrosoftFreeCell32000-minimal-freecells) (Theodore Pringle and Shlomi Fish) and the impossible deals from [freecell-pro-impossible-deals](https://github.com/shlomif/freecell-pro-impossible-deals) (Shlomi Fish and Theodore Pringle), both under the MIT License; their notice is kept in `js/data/freecell-deals.js`, which `tools/deals/freecell.js` writes.
+
+## Baker's Game deals
+
+Baker's Game numbers its deals as FreeCell does, so deal #617 is the same 52 cards in both games, played by a different rule.
+
+Under Baker's Game's rule far fewer deals can be won than in FreeCell: of deals 1 to 32,000, **24,040 can be won (75.1%) and 7,960 can't (24.9%)**. Deal #22 is one of those: it can be won as FreeCell and not as Baker's Game.
+
+- **Winnable deals only** (on by default) deals from the 24,040. Each was solved by this game's solver and its solution replayed to a win through the rules, as for the other games' lists. The list is dealt in a shuffled order kept on the device, so no deal on it comes round twice until every one has been dealt.
+- **The other 7,960 are proved impossible.** For each, the solver tried every move the rules allow and found no way to win. Every card is face up in this game, so that is the whole story: no luck or hidden card could change it.
+- **No deal was left out as too hard.** All 32,000 were settled one way or the other within 100,000 positions each (half the winnable ones within 789), so, unlike the Klondike lists, this one doesn't lean towards the deals a solver finds easy. It is every winnable deal of the 32,000.
+- **With the option off,** deals come from 1 to 1,000,000, leaving out the 7,960. Deals above 32,000 haven't been checked, so about one in four of those can't be won. Hint will say so when asked ("There's no way to win from here"), once its search has tried every move.
+- **A deal by number** is dealt whatever the option says, and the New game dialog first says what it is: "Deal #1 is checked winnable", "Deal #22 can't be won: every way of playing it has been tried", or "Deal #40,000 hasn't been checked winnable".
+
+- **A second opinion.** FreeCell's impossible deals are checked against published lists; for Baker's Game the game's solver is the only source, so a second search was written that shares no code with the game: its own dealing, its own statement of the rules, one card at a time, every position that can be reached (`tools/deals/bakers-check.js`).
+
+The lists are written by `tools/deals/bakers.js` (see `tools/deals/README.md`) and checked by `tests/bakers-deals.test.js`.

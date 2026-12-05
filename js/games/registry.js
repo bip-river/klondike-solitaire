@@ -69,6 +69,7 @@
     drawn: () => "",
     stockHint: () => "",
     foundationFixed: "Cards on the foundations stay there.", // for games whose foundation cards can't come back
+    winnableNote: "Each deal can be won.", // under "Winnable deals only", for a game with a checked-winnable list
   };
 
   // What's wrong with a game module, as a list of short reasons; empty when it can be registered.

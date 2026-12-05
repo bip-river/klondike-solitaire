@@ -33,6 +33,10 @@
 - [ ] Tap "Klondike" at the top of the table and choose FreeCell from the list; verify eight columns, four free cells, no stock, "Can move" on the line under the table, and that Aces and 2s go home on their own.
 - [ ] In FreeCell, move a card to a free cell by tap and by drag; try a sequence longer than the "Can move" number and verify the reason given.
 - [ ] Undo in FreeCell after a move that sent cards home automatically; verify they come back with it.
+- [ ] Choose Baker's Game from the list: verify FreeCell's table, that a card goes only on the next higher card of its own suit (try a red 8 on the other red 9 and read the reason), that sequences of one suit move together, and that every card its foundation is ready for goes home on its own.
+- [ ] In Baker's Game's New game dialog, verify Winnable deals only is offered and on, with its note; type 22 and verify it says the deal can't be won, type 1 and verify "checked winnable", type 40000 and verify it says the deal hasn't been checked. Deal 22 and press Hint: it should say there's no way to win.
+- [ ] In Baker's Game, press Hint and make the move it shows, again and again, and verify it wins the deal.
+- [ ] Deal Baker's Game #1 and press Hint before any move: it shouldn't suggest the 9 of clubs onto the 10 of clubs. Make that move yourself and verify the line under the table says it lost the deal, and that its Undo takes it back.
 - [ ] Open the list of games again and verify Klondike says "Game in progress"; choose it and verify it is exactly where you left it; reload and verify the last game played opens.
 - [ ] On a phone on its side, open Menu → Games and switch games; from New game → Play another game, do the same.
 - [ ] Start a lesson, then choose another game from the list: verify the lesson ends and that game comes up as you left it.

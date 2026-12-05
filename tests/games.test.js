@@ -17,8 +17,8 @@ function copyOf(game, changes = {}) {
   return Object.assign(def, changes);
 }
 
-test("the games are offered in the order they were registered: Klondike, then FreeCell", () => {
-  assert.deepEqual(Object.keys(games), ["klondike", "freecell"]);
+test("the games are offered in the order they were registered: Klondike, FreeCell, then Baker's Game", () => {
+  assert.deepEqual(Object.keys(games), ["klondike", "freecell", "bakers"]);
 });
 
 for (const game of Object.values(games)) {
@@ -104,18 +104,13 @@ for (const game of Object.values(games)) {
 test("a game is named as a game of it, without saying game twice", () => {
   assert.equal(games.klondike.asGame, "Klondike game");
   assert.equal(games.freecell.asGame, "FreeCell game");
-  const named = registerGame(copyOf(games.freecell, { name: "Baker's Game" }));
-  try {
-    assert.equal(named.asGame, "Baker's Game");
-    assert.equal(named.describe.foundationFixed, games.freecell.describe.foundationFixed, "the wording a game was built with is its own");
-  } finally {
-    delete games[named.id];
-  }
+  assert.equal(games.bakers.asGame, "Baker's Game");
 });
 
 test("the table's shape comes from the game, and the stylesheet names no game", () => {
   assert.equal(games.klondike.table.emptyColumn, "K", "only a king starts a Klondike column, and the column says so");
   assert.equal(games.freecell.table.emptyColumn, "", "any card starts a FreeCell column");
+  assert.equal(games.bakers.table.emptyColumn, "", "and a Baker's Game column");
   assert.throws(() => registerGame(copyOf(games.klondike, { table: { ...games.klondike.table, emptyColumn: 13 } })), /needs table\.emptyColumn/);
   const css = fs.readFileSync(path.join(__dirname, "../style.css"), "utf8");
   assert.doesNotMatch(css, /data-game/, "style.css lays the table out by its shape: --columns, --empty-column, data-cells");
@@ -166,7 +161,7 @@ test("a game missing part of the contract is refused, naming what's missing", ()
   assert.throws(() => registerGame({ ...copyOf(F), id: "freecell" }), /already registered/);
   // Statistics keep records only for ids of letters, so "eight-off" would lose its record.
   assert.throws(() => registerGame(copyOf(F, { id: "eight-off" })), /needs an id of lower-case letters only/);
-  assert.deepEqual(Object.keys(games), ["klondike", "freecell"]);
+  assert.deepEqual(Object.keys(games), ["klondike", "freecell", "bakers"]);
 });
 
 test("a game that has everything is registered, with the defaults filled in", () => {

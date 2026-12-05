@@ -7,6 +7,7 @@ require("../js/games/registry.js");
 require("../js/games/klondike.js");
 require("../js/games/cell-games.js");
 require("../js/games/freecell.js");
+require("../js/games/bakers.js");
 require("../js/core/hints.js");
 require("../js/core/lessons.js");
 require("../js/data/lessons.js");
@@ -14,6 +15,7 @@ require("../js/data/lessons.js");
 const { cards: Cards, preferences: Preferences, lessons: Lessons, games } = globalThis.Solitaire;
 const Klondike = games.klondike;
 const FreeCell = games.freecell;
+const Bakers = games.bakers;
 
 const RANK_LETTERS = { A: 1, J: 11, Q: 12, K: 13 };
 
@@ -45,6 +47,7 @@ function position({ stock = "", waste = "", foundations = {}, tableau = [] } = {
 
 // A FreeCell position the same way, with up to four free cells and eight columns, every card face up:
 //   freecellPosition({ cells: ["K♠", "", "7♦"], foundations: { "♥": 2 }, tableau: ["9♣ 8♦", "Q♥"] })
+// Baker's Game is played on the same table, so its positions are written the same way.
 function freecellPosition({ cells = [], foundations = {}, tableau = [] } = {}) {
   const c = Array.from({ length: 4 }, (_, i) => codes(cells[i] || ""));
   const f = Cards.SUITS.map((suit) => Array.from({ length: foundations[suit] || 0 }, (_, i) => Cards.encodeCard({ suit, rank: i + 1 })).join(""));
@@ -68,4 +71,4 @@ function seeded(seed) {
 
 const names = (pile) => pile.map((card) => Cards.RANKS[card.rank] + card.suit).join(" ");
 
-module.exports = { Cards, Preferences, Lessons, Klondike, FreeCell, position, freecellPosition, seeded, names, code };
+module.exports = { Cards, Preferences, Lessons, Klondike, FreeCell, Bakers, position, freecellPosition, seeded, names, code };

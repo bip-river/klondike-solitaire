@@ -26,9 +26,11 @@ const KEY = "heritage-klondike-save-v1"; // Klondike's saved game
 const APP_KEY = "heritage-solitaire-v1"; // app-wide preferences and current game, in versions that have it
 const FREECELL_KEY = "heritage-freecell-save-v1";
 const FREECELL = "js/games/freecell.js";
+const BAKERS_KEY = "heritage-bakers-save-v1";
+const BAKERS = "js/games/bakers.js";
 // Kept apart from the games' saves, and recorded in every scenario: statistics, finished lessons, and where each
 // list of deals has got to.
-const OTHER_KEYS = ["heritage-stats-v1", "heritage-lessons-v1", "heritage-klondike-deal-order-v1", "heritage-freecell-deal-order-v1"];
+const OTHER_KEYS = ["heritage-stats-v1", "heritage-lessons-v1", "heritage-klondike-deal-order-v1", "heritage-freecell-deal-order-v1", "heritage-bakers-deal-order-v1"];
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -94,6 +96,17 @@ const freecell = (prefs, save) => ({
   storage: { [APP_KEY]: { version: 1, game: "freecell", preferences: prefs }, ...(save ? { [FREECELL_KEY]: save } : {}) },
   saveKeys: [FREECELL_KEY],
 });
+
+// The same for Baker's Game, which is played on FreeCell's table.
+const bakers = (prefs, save) => ({
+  requires: BAKERS,
+  save: null,
+  storage: { [APP_KEY]: { version: 1, game: "bakers", preferences: prefs }, ...(save ? { [BAKERS_KEY]: save } : {}) },
+  saveKeys: [BAKERS_KEY],
+});
+// The games a switching scenario goes round, in order: the two older ones unless the scenario names more.
+const RING = ["klondike", "freecell"];
+const nextGame = (current, ring = RING) => ring[(ring.indexOf(current) + 1) % ring.length];
 
 // How often an "extras" scenario steps out of plain play, and what it does then (see extraAction).
 const LESSONS = { rate: 0.35, actions: ["lessons", "lessons", "show-me", "show-me", "show-me", "show-me", "lesson-button", "lesson-button", "lesson-button", "stats", "deal"] };
@@ -176,6 +189,13 @@ const scenarios = [
   { name: "near-win-stats", viewport: { width: 390, height: 844 }, seed: 35, steps: 150, opening: true, extras: DIALOGS, save: { version: 2, state: nearWin, initialDeal: nearWin, history: [], moves: 50, score: 300, seconds: 100, drawMode: 1, preferences: quietPrefs() } },
   { name: "deals-switch", viewport: { width: 1280, height: 800 }, seed: 36, steps: 250, requires: FREECELL, games: true, extras: DIALOGS, save: { preferences: quietPrefs(), state: "x" }, saveKeys: [KEY, FREECELL_KEY] },
   { name: "freecell-deals", viewport: { width: 390, height: 844 }, seed: 37, steps: 200, opening: true, extras: DIALOGS, ...freecell(quietPrefs(), { version: 2, state: freecellFinish, initialDeal: freecellFinish, history: [], moves: 60, seconds: 200 }) },
+  // Baker's Game: plain play at three sizes, the end of a game, its New game dialog, and all three games in turn.
+  { name: "bakers-phone", viewport: { width: 390, height: 844 }, seed: 41, steps: 300, ...bakers(quietPrefs()) },
+  { name: "bakers-desktop-select", viewport: { width: 1280, height: 800 }, seed: 42, steps: 250, ...bakers(quietPrefs({ tapMode: "select" })) },
+  { name: "bakers-landscape", viewport: { width: 844, height: 390 }, seed: 43, steps: 200, ...bakers(quietPrefs()) },
+  { name: "bakers-finish", viewport: { width: 390, height: 844 }, seed: 44, steps: 40, ...bakers(quietPrefs(), { version: 2, state: freecellFinish, initialDeal: freecellFinish, history: [], moves: 90, seconds: 600 }) },
+  { name: "bakers-deals", viewport: { width: 390, height: 844 }, seed: 45, steps: 200, opening: true, extras: DIALOGS, ...bakers(quietPrefs(), { version: 2, state: freecellFinish, initialDeal: freecellFinish, history: [], moves: 60, seconds: 200 }) },
+  { name: "switch-three-games", viewport: { width: 1280, height: 800 }, seed: 46, steps: 300, requires: BAKERS, games: true, ring: ["klondike", "freecell", "bakers"], extras: DIALOGS, save: { preferences: quietPrefs(), state: "x" }, saveKeys: [KEY, FREECELL_KEY, BAKERS_KEY] },
 ];
 
 async function signature(page, loose, saveKeys) {
@@ -298,7 +318,7 @@ async function followHint(page, words) {
 // Put the other game on the table. Older versions choose it in the New game dialog, then deal it or continue its
 // saved game; later ones choose it from the Games list (reached from the same dialog), which continues a game in
 // progress, and "fresh" then deals new cards in it. Expects the New game dialog open; returns the game chosen.
-async function chooseOtherGame(page, fresh) {
+async function chooseOtherGame(page, fresh, ring) {
   if (await page.$("#game-choice")) {
     const other = (await page.$eval("#game-choice", (e) => e.value)) === "klondike" ? "freecell" : "klondike";
     await page.selectOption("#game-choice", other);
@@ -306,7 +326,7 @@ async function chooseOtherGame(page, fresh) {
     await page.click(resume ? "#restart-deal" : "#start-new-game");
     return other + (resume ? ":continue" : ":new");
   }
-  const other = (await page.evaluate(() => document.documentElement.dataset.game)) === "klondike" ? "freecell" : "klondike";
+  const other = nextGame(await page.evaluate(() => document.documentElement.dataset.game), ring);
   await page.click("#other-game");
   const resume = !fresh && (await page.isVisible(`.game-item[data-game="${other}"] .game-item-status`));
   await page.click(`.game-item[data-game="${other}"]`);
@@ -367,7 +387,7 @@ async function extraAction(page, sc, rng, pick, record, step) {
       await page.selectOption("#game-choice", other);
     } else {
       // Later versions: the other game from the Games list, then its New game dialog.
-      const other = (await page.evaluate(() => document.documentElement.dataset.game)) === "klondike" ? "freecell" : "klondike";
+      const other = nextGame(await page.evaluate(() => document.documentElement.dataset.game), sc.ring);
       await page.click("#other-game");
       await page.click(`.game-item[data-game="${other}"]`);
       await page.clock.runFor(2500);
@@ -586,7 +606,7 @@ async function runScenario(browser, sc) {
         label = "newgame:" + choice;
         await page.click("#new-game");
         if (choice.startsWith("switch")) {
-          const chosen = await chooseOtherGame(page, choice !== "switch-continue");
+          const chosen = await chooseOtherGame(page, choice !== "switch-continue", sc.ring);
           await page.clock.runFor(2500);
           if (sc.loose) await settle(page);
           await record(step + ":" + label + ":" + chosen);

@@ -105,6 +105,21 @@ test("a stored order that is damaged, or made for another list, starts a new one
   assert.equal(D.choose("relist", "draw1", first.order, random).order.next, 2);
 });
 
+test("a game's impossible deals can be a list of numbers or a bitset, and either way are never dealt at random", () => {
+  // Bits 1 and 10 set: deals 2 and 11.
+  deals.manyLost = { impossible: { first: 1, deals: Buffer.from([0b00000010, 0b00000100]).toString("base64") } };
+  assert.deepEqual(D.impossible("manyLost"), [2, 11]);
+  assert.ok(D.isImpossible("manyLost", 11) && !D.isImpossible("manyLost", 3));
+  deals.fewLost = { impossible: [9, 4] };
+  assert.deepEqual(D.impossible("fewLost"), [4, 9], "in increasing order");
+  assert.ok(D.isImpossible("fewLost", 9) && !D.isImpossible("fewLost", 5));
+  assert.ok(!D.isImpossible("nolist", 1), "no list, no claims");
+  let calls = 0;
+  const random = () => (calls++ === 0 ? 1 / D.RANGE : 0); // the first try lands on deal 2, the next on deal 1
+  assert.equal(D.choose("manyLost", null, null, random).number, 1);
+  assert.equal(calls, 2);
+});
+
 test("a damaged list offers nothing rather than wrong claims", () => {
   deals.damaged = { draw1: { first: 1, winnable: "%%%not base64%%%" } };
   assert.deepEqual(D.listed("damaged", "draw1"), []);

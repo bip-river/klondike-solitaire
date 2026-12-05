@@ -175,3 +175,47 @@ test("a search under way is finished when moves are made before it ends, not dro
   assert.equal(watcher.think(["w0", "u1", "w2", "l3"], 1000), 2);
   assert.deepEqual(log, ["u1", "l3", "l3!", "w2"], "u1 finished first, then the newest, proved lost, then back to the one before it");
 });
+
+test("a deal marked won comes with no way to win: where Hint follows these ways one is found, and elsewhere nothing is searched", () => {
+  const searched = [];
+  const solver = {
+    search(position) {
+      searched.push(position);
+      return { step: () => ({ result: "win", plan: ["a"] }) };
+    },
+  };
+  const game = { decode: (position) => position };
+  const plain = lostMove.watch(game, solver, 1);
+  plain.mark("w0", "win");
+  assert.equal(plain.think(["w0"]), -1);
+  assert.equal(plain.planFor("w0"), null);
+  assert.deepEqual(searched, [], "Klondike's Hint follows no plan, so the list's word is enough");
+  const hinting = lostMove.watch(game, solver, 1, { wantPlans: true });
+  hinting.mark("w0", "win");
+  assert.equal(hinting.think(["w0"]), -1);
+  assert.deepEqual(hinting.planFor("w0"), ["a"], "the way to win Hint's first move comes from");
+  assert.equal(hinting.think(["w0"]), -1);
+  assert.deepEqual(searched, ["w0"], "found once");
+});
+
+test("a marked deal whose way to win isn't found within the effort limit stays won, and is looked for once", () => {
+  const efforts = [];
+  const solver = {
+    complete: true,
+    search(position, { maxNodes }) {
+      efforts.push(`${position}:${maxNodes}`);
+      return { step: () => ({ result: position[0] === "u" ? "unknown" : "notFound" }) };
+    },
+  };
+  const watcher = lostMove.watch({ decode: (position) => position }, solver, 1, { wantPlans: true, maxNodes: 100, scoutNodes: 5 });
+  watcher.mark("u0", "win");
+  assert.equal(watcher.think(["u0"]), -1);
+  assert.equal(watcher.statusOf(["u0"]), "win", "the list tried harder than this search, and its word stands");
+  assert.equal(watcher.planFor("u0"), null);
+  assert.equal(watcher.think(["u0"]), -1);
+  assert.deepEqual(efforts, ["u0:100"], "not looked for again");
+  // The deal's own position wasn't one the solver couldn't settle, so the next gets the full effort, and a
+  // first move that loses the deal is still named.
+  assert.equal(watcher.think(["u0", "l1"]), 0);
+  assert.deepEqual(efforts, ["u0:100", "l1:100"]);
+});

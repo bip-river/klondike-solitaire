@@ -88,3 +88,46 @@ The last run, 50 deals of each rating:
 | 4 | 50 of 50 | 50 of 50 | |
 
 No deal disagreed with its rating.
+
+# Baker's Game: winnable and impossible deals
+
+`bakers.js` writes `js/data/bakers-deals.js`: the list of Baker's Game deals offered by "Winnable deals only", and the list of deals that can't be won.
+
+```sh
+node tools/deals/bakers.js --workers 4
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--first`, `--count` | 1, 32000 | the deal numbers to check (the count a multiple of 8) |
+| `--nodes` | 100000 | the effort limit for each deal |
+| `--retry-nodes` | 2000000 | the effort limit for a second try at the deals the first couldn't settle |
+| `--workers` | one per CPU | parallel solver threads |
+
+Baker's Game numbers its deals as FreeCell does, so deal N is the same cards in both. Unlike FreeCell's, its lists rest on no published one: they come from this game's solver alone (`js/solvers/cell-solver.js`, playing by Baker's Game's rule), which settles a deal either way:
+
+1. A way to win is replayed, move by move, through the game's own rules. Only a replay that ends won puts the deal on the winnable list.
+2. A search that runs out of moves without a win has tried every move the rules allow, which proves the deal can't be won. That puts it on the impossible list.
+3. A deal not settled within the first limit is tried again with the second. One still unsettled goes on neither list, and the output names it (`stats.unsettled`).
+4. If a way to win ever fails its replay, the solver and the rules disagree, and nothing is written.
+
+The last run, deals 1 to 32,000 on 4 cores, took 12 minutes and settled every deal within the first limit: 24,040 can be won (75.1%) and 7,960 can't (24.9%). Half the winnable deals were solved within 789 positions and half the impossible ones proved within 4,601; the longest proof took 52,823. Needs Node 18 or later and nothing else.
+
+`tests/bakers-deals.test.js` checks the counts, that no deal is on both lists, and settles a sample of each again. Regenerate if Baker's Game's rules or the numbered deals ever change.
+
+## A second opinion
+
+Both lists rest on one solver, so `bakers-check.js` asks another: a search that shares no code with the game. It deals each number itself, states Baker's Game's rules itself, moves one card at a time, and looks at every position that can be reached, with none of the solver's shortcuts (no sequences moved as one, no cards sent home on their own, no ranking of positions).
+
+```sh
+node tools/deals/bakers-check.js --workers 4
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--limit` | 300000 | positions looked at per deal; it also bounds memory, about 1 GB per worker at 1,000,000 |
+| `--retry-limit` | 5000000 | for an impossible deal the first limit didn't settle, tried again one at a time |
+| `--winnable` | 2000 | how many deals of the winnable list to sample, evenly spread |
+| `--workers` | one per CPU | parallel threads |
+
+It should find no win in any position reachable from a deal on the impossible list, and no sampled winnable deal with every position looked at and no win. It isn't built to find wins quickly, so "not settled" on a winnable deal says nothing either way. Any disagreement is an error.

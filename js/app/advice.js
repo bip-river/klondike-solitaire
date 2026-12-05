@@ -156,8 +156,10 @@
     if (App.lesson || !(App.preferences.warnLost || solverHints()) || !solver || !window.Solitaire.lostMove || isWon()) return;
     const owner = `${App.game.id}|${App.drawMode}|${App.initialDeal}`;
     if (!lossWatch || lossWatch.owner !== owner) {
-      lossWatch = { owner, watcher: window.Solitaire.lostMove.watch(App.game, solver, App.drawMode), told: null };
-      if (App.dealInfo().winnable) lossWatch.watcher.mark(App.initialDeal, "win"); // checked when the list was made
+      lossWatch = { owner, watcher: window.Solitaire.lostMove.watch(App.game, solver, App.drawMode, { wantPlans: !!App.game.hintFollowsSolver }), told: null };
+      // Checked when the list was made. Where Hint follows the solver, the watch then finds the way to win
+      // itself (wantPlans), so that Hint's first move is one that keeps the deal winnable.
+      if (App.dealInfo().winnable) lossWatch.watcher.mark(App.initialDeal, "win");
     }
     // The move named has been taken back (Undo, the way back, a restart): made again, it's named again.
     const told = lossWatch.told;
