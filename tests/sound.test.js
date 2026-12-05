@@ -88,15 +88,26 @@ function phoneSound(preferences = { soundEnabled: true, soundVolume: 35, feel: "
   return { ...phone, sound, preferences };
 }
 
-test("the first touch gets sound ready, so a card landing a moment later is heard", () => {
+test("sound is first made by a sound, not by a touch alone", () => {
   const { sound, made, touch } = phoneSound();
+  touch(sound.wake);
+  assert.equal(made.length, 0, "a touch that plays nothing makes no audio");
+  touch(() => sound.play("move"));
+  assert.equal(made.length, 1);
+  assert.equal(made[0].state, "running");
+  touch(sound.wake);
+  assert.equal(made.length, 1, "a running context is kept");
+});
+
+test("sound first made outside a touch is started by the next one, so a card landing after it is heard", () => {
+  const { sound, made, touch } = phoneSound();
+  sound.play("foundation"); // a card sent home on its own once the deal has landed
+  assert.equal(made[0].state, "suspended", "the phone won't start sound yet");
   touch(sound.wake);
   assert.equal(made.length, 1);
   assert.equal(made[0].state, "running");
   sound.play("move", { delay: 0.2 }); // after the touch, as a card lands
   assert.ok(made[0].started > 1, "the tap was scheduled on the running context");
-  touch(sound.wake);
-  assert.equal(made.length, 1, "a running context is kept");
 });
 
 test("after the page has been in the background, the next touch brings sound back", () => {
@@ -116,7 +127,7 @@ test("after the page has been in the background, the next touch brings sound bac
 
 test("a sound that comes before the first touch after a return waits for it, then plays", () => {
   const { sound, made, touch, background } = phoneSound();
-  touch(sound.wake);
+  touch(() => sound.play("move"));
   background(sound);
   sound.play("lost"); // news that isn't a touch: the phone won't start sound yet
   assert.equal(made.length, 2);
@@ -128,22 +139,27 @@ test("a sound that comes before the first touch after a return waits for it, the
 
 test("a context the phone interrupted while the page stayed open is asked to resume", () => {
   const { sound, made, touch } = phoneSound();
-  touch(sound.wake);
+  touch(() => sound.play("move"));
   made[0].state = "interrupted"; // a call, say, now over
   touch(() => sound.play("move"));
   assert.equal(made.length, 1);
   assert.equal(made[0].state, "running");
 });
 
-test("with sound off, a touch makes no audio at all", () => {
-  const { sound, made, touch, preferences } = phoneSound({ soundEnabled: false, soundVolume: 35, feel: "calm" });
-  touch(sound.wake);
+test("with sound off, nothing is made, and a touch leaves audio alone", () => {
+  const { sound, made, touch, background, preferences } = phoneSound({ soundEnabled: false, soundVolume: 35, feel: "calm" });
   touch(() => sound.play("move"));
   assert.equal(made.length, 0);
   preferences.soundEnabled = true;
-  preferences.soundVolume = 0;
+  touch(() => sound.play("move"));
+  background(sound);
+  preferences.soundVolume = 0; // all the way down is off
   touch(sound.wake);
-  assert.equal(made.length, 0, "all the way down is off");
+  assert.equal(made.length, 1, "no new audio is made while sound is off");
+  preferences.soundVolume = 35;
+  touch(() => sound.play("move"));
+  assert.equal(made.length, 2, "and it comes back fresh once sound is on again");
+  assert.equal(made[1].state, "running");
 });
 
 test("a browser without Web Audio plays nothing, and nothing breaks", () => {

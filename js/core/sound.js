@@ -23,7 +23,7 @@
   // getPreferences() returns the current { soundEnabled, soundVolume, feel }; it is read on every sound,
   // so changes in Settings apply at once.
   //
-  // Returns { play, wake, away }. The page calls away() when it is hidden, and wake() on every tap, click and
+  // Returns { play, wake, away }. The page calls away() when it is hidden, and wake() on every touch, click and
   // key press: a browser lets a page start its sound only from one of those. On an iPhone, a page brought
   // back from the background can find its sound stuck: "interrupted" (Safari's own state), or claiming to run
   // while it stays silent, and resuming doesn't always bring it back. So the first touch after the page has
@@ -76,12 +76,14 @@
       if (audioContext) wasAway = true;
     }
 
-    // A touch or key press: get sound ready now, while the browser allows it, so the next sound plays even
-    // when it comes a moment later (a card landing after its glide). With sound off, nothing is made.
+    // A touch or key press: get sound that isn't running going again now, while the browser allows it, so the
+    // next sound plays even when it comes a moment later (a card landing after its glide). Sound is first made
+    // by the first sound, as it always was, never by a touch alone: making it draws on Math.random for the
+    // noise, and drawing earlier would shift what the seeded behaviour check (tools/equivalence) deals.
     function wake() {
       const preferences = getPreferences();
-      if (!preferences.soundEnabled || preferences.soundVolume <= 0) return;
-      if (audioContext && !wasAway && audioContext.state === "running") return;
+      if (!audioContext || !preferences.soundEnabled || preferences.soundVolume <= 0) return;
+      if (!wasAway && audioContext.state === "running") return;
       try {
         const ctx = getAudio();
         if (!ctx) return;
