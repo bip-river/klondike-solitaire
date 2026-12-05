@@ -1,6 +1,7 @@
 /*
-  Card sizes, so the whole table fits the screen: upright, on a phone on its side (piles beside the columns),
-  and on larger screens. Columns overlap their cards generously and squeeze only when they must.
+  The table's shape, from what the game says of itself, and card sizes, so the whole table fits the screen:
+  upright, on a phone on its side (piles beside the columns), and on larger screens. Columns overlap their
+  cards generously and squeeze only when they must.
 */
 (function (Solitaire) {
   "use strict";
@@ -8,7 +9,18 @@
   const App = Solitaire.app;
   const { SIDE_LAYOUT_QUERY, board, boardWrap, clamp, mediaMatches } = App;
 
+  // The shape the stylesheet lays the table out by: how many columns, what an empty column shows, and whether
+  // there are free cells (style.css names no game).
+  function shapeTable() {
+    const page = document.documentElement;
+    const table = App.game.table;
+    page.style.setProperty("--columns", String(table.columns));
+    page.style.setProperty("--empty-column", JSON.stringify(table.emptyColumn));
+    page.toggleAttribute("data-cells", table.cells > 0);
+  }
+
   function computeLayout() {
+    shapeTable();
     if (App.lesson) App.sizeLessonPanel();
     const app = document.querySelector(".app");
     const wrapStyle = getComputedStyle(boardWrap);

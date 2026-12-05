@@ -19,7 +19,7 @@ const OUT = path.join(ROOT, "js/data/odds.js");
 
 function load() {
   globalThis.window = globalThis;
-  for (const file of ["js/core/cards.js", "js/games/registry.js", "js/games/klondike.js", "js/games/freecell.js", "js/core/hints.js", "js/solvers/sight-player.js"]) require(path.join(ROOT, file));
+  for (const file of ["js/core/cards.js", "js/games/registry.js", "js/games/klondike.js", "js/games/cell-games.js", "js/games/freecell.js", "js/core/hints.js", "js/solvers/sight-player.js"]) require(path.join(ROOT, file));
   return globalThis.Solitaire;
 }
 

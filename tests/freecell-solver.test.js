@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { FreeCell: F, freecellPosition: position, seeded, code } = require("./helpers.js");
 require("../js/core/lost-move.js");
-require("../js/solvers/freecell-solver.js");
+require("../js/solvers/cell-solver.js");
 
 const { hints: Hints, lostMove } = globalThis.Solitaire;
 const S = globalThis.Solitaire.solvers.freecell;

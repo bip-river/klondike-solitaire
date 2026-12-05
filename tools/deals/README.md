@@ -48,7 +48,7 @@ The full run at 100,000 listed more than that small sample suggested: 81% of dea
 
 `freecell.js` writes `js/data/freecell-deals.js`, the lists behind FreeCell's Difficulty choice in the New game dialog, and the deals up to 1,000,000 that can't be won.
 
-FreeCell numbers its deals as Microsoft FreeCell does (`numbered` in `js/games/freecell.js`), so two published lists, both under the MIT License, apply to them:
+FreeCell numbers its deals as Microsoft FreeCell does (`numbered` in `js/games/cell-games.js`), so two published lists, both under the MIT License, apply to them:
 
 - [MicrosoftFreeCell32000-minimal-freecells](https://github.com/shlomif/MicrosoftFreeCell32000-minimal-freecells): for each of deals 1 to 32,000, the fewest free cells it needs to be won (file `msfc32k-min-fc`).
 - [freecell-pro-impossible-deals](https://github.com/shlomif/freecell-pro-impossible-deals): the deals that can't be won with four free cells (file `data/impossible-with-4freecells-deals.txt`). Eight of them are 1,000,000 or below.
@@ -67,7 +67,7 @@ node tools/deals/freecell.js --ratings msfc32k-min-fc --impossible impossible-wi
 
 The levels group the ratings: Easy needs one free cell at most, Medium two, Hard three, Expert all four. Nothing is taken on trust:
 
-1. Every rated deal is solved by `js/solvers/freecell-solver.js` and the solution replayed through the game's own rules. Only a deal that wins that way goes on its level. A deal the solver couldn't settle is tried again with more effort, and one still unsettled is left off.
+1. Every rated deal is solved by `js/solvers/cell-solver.js` and the solution replayed through the game's own rules. Only a deal that wins that way goes on its level. A deal the solver couldn't settle is tried again with more effort, and one still unsettled is left off.
 2. Every impossible deal is searched until the solver has tried every move, which proves it can't be won.
 3. If the solver proves a rated deal can't be won, or wins a deal listed as impossible, the published lists and the game's rules disagree, and nothing is written.
 

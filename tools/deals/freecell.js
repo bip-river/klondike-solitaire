@@ -1,7 +1,7 @@
 /*
   Write js/data/freecell-deals.js: FreeCell's difficulty levels and the deals that can't be won.
 
-  FreeCell deals are numbered as Microsoft numbers them (js/games/freecell.js, numbered). Two published lists,
+  FreeCell deals are numbered as Microsoft numbers them (js/games/cell-games.js, numbered). Two published lists,
   both MIT licensed, say what is known about those numbers:
 
     --ratings     the fewest free cells each of deals 1 to 32,000 needs to be won (0 to 4, or 5: not with four),
@@ -12,7 +12,7 @@
                   (data/impossible-with-4freecells-deals.txt; only those up to 1,000,000 are kept)
 
   The levels group the rated deals by those counts: Easy needs one free cell at most, Medium two, Hard three,
-  Expert all four. Nothing is taken on trust: every rated deal is also solved by js/solvers/freecell-solver.js
+  Expert all four. Nothing is taken on trust: every rated deal is also solved by js/solvers/cell-solver.js
   and its solution replayed to a win through the game's own rules, and only a deal that wins that way goes on
   its level. A deal the solver can't settle within --nodes positions is tried again with up to --retry-nodes;
   one still unsettled is left off. Every deal on the impossible list is searched until the solver has tried every move (its
@@ -39,7 +39,7 @@ const LEVELS = [
 
 function load() {
   globalThis.window = globalThis;
-  for (const file of ["js/core/cards.js", "js/games/registry.js", "js/games/freecell.js", "js/solvers/freecell-solver.js"]) require(path.join(ROOT, file));
+  for (const file of ["js/core/cards.js", "js/games/registry.js", "js/games/cell-games.js", "js/games/freecell.js", "js/solvers/cell-solver.js"]) require(path.join(ROOT, file));
   const { games, solvers } = globalThis.Solitaire;
   return { game: games.freecell, solver: solvers.freecell };
 }
@@ -99,7 +99,7 @@ function write(data) {
   does), and the deals up to 1,000,000 that can't be won. A level holds the deals that need that many free
   cells at the fewest: Easy one at most, Medium two, Hard three, Expert all four. Bit i of a level's
   "winnable" (base64, least significant bit first) is deal number first + i. Each deal on a level was also
-  solved by js/solvers/freecell-solver.js and its solution replayed to a win through js/games/freecell.js.
+  solved by js/solvers/cell-solver.js and its solution replayed to a win through the game's own rules.
 
   The ratings and the impossible deals come from two lists published under the MIT License:
     https://github.com/shlomif/MicrosoftFreeCell32000-minimal-freecells  Copyright (c) 2016 Theodore Pringle

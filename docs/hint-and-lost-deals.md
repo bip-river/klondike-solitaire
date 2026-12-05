@@ -4,7 +4,7 @@ What the solvers do while you play: the way to win that FreeCell's Hint follows,
 
 ## Hint in FreeCell
 
-Every card shows in FreeCell, so Hint can follow a way to win without giving away anything you couldn't see. The solver (`js/solvers/freecell-solver.js`) looks for one in the background as you play, and Hint suggests its next move.
+Every card shows in FreeCell, so Hint can follow a way to win without giving away anything you couldn't see. The solver (`js/solvers/cell-solver.js`) looks for one in the background as you play, and Hint suggests its next move.
 
 - **Following Hint wins.** On 200 deals (1 to 200 as FreeCell numbered them before it took Microsoft's numbers), pressing Hint and making the move it shows won all 200. On deals 1 to 100 it also won all 100 with Settings → Send cards home when there's nothing to decide turned off; Hint then suggests sending those cards home itself. The Hint before this one won 28 of the 200.
 - **While the solver is still looking,** Hint says "Looking for a way to win…" and shows the move as soon as there is one. Most positions take a few milliseconds. Following Hint through those 200 deals, with a second between moves, 2 of 12,306 presses waited more than a tenth of a second, the longest 0.4 s, on a desktop computer. A phone is slower, and the first press of a hard deal can take a second or two.

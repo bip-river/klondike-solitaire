@@ -101,6 +101,29 @@ for (const game of Object.values(games)) {
   });
 }
 
+test("a game is named as a game of it, without saying game twice", () => {
+  assert.equal(games.klondike.asGame, "Klondike game");
+  assert.equal(games.freecell.asGame, "FreeCell game");
+  const named = registerGame(copyOf(games.freecell, { name: "Baker's Game" }));
+  try {
+    assert.equal(named.asGame, "Baker's Game");
+    assert.equal(named.describe.foundationFixed, games.freecell.describe.foundationFixed, "the wording a game was built with is its own");
+  } finally {
+    delete games[named.id];
+  }
+});
+
+test("the table's shape comes from the game, and the stylesheet names no game", () => {
+  assert.equal(games.klondike.table.emptyColumn, "K", "only a king starts a Klondike column, and the column says so");
+  assert.equal(games.freecell.table.emptyColumn, "", "any card starts a FreeCell column");
+  assert.throws(() => registerGame(copyOf(games.klondike, { table: { ...games.klondike.table, emptyColumn: 13 } })), /needs table\.emptyColumn/);
+  const css = fs.readFileSync(path.join(__dirname, "../style.css"), "utf8");
+  assert.doesNotMatch(css, /data-game/, "style.css lays the table out by its shape: --columns, --empty-column, data-cells");
+  for (const hook of ["var(--columns)", "var(--empty-column)", "[data-cells]"]) assert.ok(css.includes(hook), `style.css uses ${hook}`);
+  const layout = fs.readFileSync(path.join(__dirname, "../js/app/layout.js"), "utf8");
+  for (const hook of ['"--columns"', '"--empty-column"', '"data-cells"']) assert.ok(layout.includes(hook), `js/app/layout.js sets ${hook}`);
+});
+
 test("Klondike's draw modes are Draw One and Draw Three", () => {
   assert.deepEqual(games.klondike.drawModes, [1, 3]);
   assert.deepEqual(games.klondike.drawModes.map((n) => games.klondike.describe.mode(n).name), ["Draw One", "Draw Three"]);

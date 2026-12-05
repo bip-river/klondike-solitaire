@@ -5,7 +5,7 @@
 
   Some games also ship named lists of deal numbers checked winnable ahead of time (js/data/<game>-deals.js):
   Klondike one per draw mode ("draw1", "draw3"), FreeCell one per difficulty level ("easy", "medium", "hard",
-  "expert"). Each is a bitset: bit i of the base64 string, least significant bit first, is deal number
+  "expert"); a game with neither has one list, "winnable". Each is a bitset: bit i of the base64 string, least significant bit first, is deal number
   first + i. A game's data may also list deals known to be impossible ("impossible"), which are never dealt
   unless asked for by number.
 */
@@ -54,9 +54,9 @@
     return false;
   }
 
-  // Klondike's lists, by draw mode.
-  const winnable = (gameId, drawCount = 1) => listed(gameId, "draw" + drawCount);
-  const isWinnable = (gameId, drawCount, number) => isListed(gameId, "draw" + drawCount, number);
+  // The name of the list a game's deals are checked winnable against, for a game without levels: one per draw
+  // mode where the game has draw modes, otherwise its one list.
+  const winnableList = (game, drawCount) => (game.drawModes ? "draw" + drawCount : "winnable");
 
   // The deals a game's data says can't be won (only well-formed numbers).
   function impossible(gameId) {
@@ -136,5 +136,5 @@
   }
   const format = (number) => "#" + number.toLocaleString("en-US");
 
-  Solitaire.dealNumbers = { RANGE, listed, isListed, winnable, isWinnable, impossible, listOf, choose, parse, isDealNumber, format };
+  Solitaire.dealNumbers = { RANGE, listed, isListed, winnableList, impossible, listOf, choose, parse, isDealNumber, format };
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

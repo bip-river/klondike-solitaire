@@ -4,7 +4,7 @@
 
   It uses the game's solver, which sees every card. "Could be won" means the solver found a way; "can't" means
   a complete search found none, which is a proof. Klondike's usual search isn't complete, so a second one makes
-  sure (js/solvers/klondike-solver.js); FreeCell's always is (js/solvers/freecell-solver.js). Anything less
+  sure (js/solvers/klondike-solver.js); FreeCell's always is (js/solvers/cell-solver.js). Anything less
   certain says nothing: a position the solver couldn't settle within its effort limit stops the question, so
   the table never claims a move lost a deal unless it did.
 

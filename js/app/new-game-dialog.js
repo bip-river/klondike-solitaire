@@ -68,12 +68,12 @@
   // The dialog shows the game's own options, set to the ones it is playing with.
   function openNewGameDialog() {
     const game = App.game;
-    $("new-game-title").textContent = `New ${game.name} game`;
+    $("new-game-title").textContent = `New ${game.asGame}`;
     $("draw-mode-row").hidden = !game.drawModes;
     $("draw-mode").replaceChildren(...(game.drawModes || []).map((n) => option(String(n), game.describe.mode(n).name)));
     if (game.drawModes) $("draw-mode").value = String(App.drawMode);
     // Offered for games with a checked-winnable list.
-    $("winnable-row").hidden = !DealNumbers.winnable(game.id, 1).length;
+    $("winnable-row").hidden = !!game.levels || !DealNumbers.listed(game.id, DealNumbers.winnableList(game, game.modeOf())).length;
     $("winnable-only").checked = App.winnableOnly;
     $("level-row").hidden = !game.levels;
     $("deal-level").replaceChildren(option("any", "Any"), ...(game.levels || []).map((level) => option(level.id, level.name)));

@@ -48,18 +48,22 @@ cache, below). `node --test` fails until it has been run.
   any game.
 - `klondike.js`: Klondike's rules. Dealing, legal moves, the best spot for a tap, automatic finishing, hints
   ranked by what each move does, "no moves left", the save format, and the wording.
-- `freecell.js`: FreeCell's rules, in the same shape. Its numbered deals are Microsoft's. It also has
-  difficulty levels, how many cards can move together, and safe automatic moves.
+- `cell-games.js`: the rules shared by the games played with free cells, in the same shape:
+  `Solitaire.cellGame({ ... })` builds one from its build rule, when a card may go home unasked, and its
+  wording. Numbered deals are Microsoft's. It also has how many cards can move together, and safe automatic
+  moves.
+- `freecell.js`: FreeCell, built that way: alternating colours, and its difficulty levels.
 
 ### Solvers and generated data
 
 - `js/solvers/klondike-solver.js`: a Klondike solver that sees every card. Its replay checks each solution
   through `js/games/klondike.js`. It builds the winnable lists and, on the page, notices a move that lost the
   deal. Its complete search tries every move that could help, so when it finds nothing, the deal can't be won.
-- `js/solvers/freecell-solver.js`: a FreeCell solver. It tries the most promising position first, over every
-  move the rules allow (one free cell and one empty column stand for all), and sends safe cards home as the
-  table does. When it finds nothing, the deal can't be won. On the page, it finds the ways to win that
-  FreeCell's Hint follows, and notices a move that lost the deal.
+- `js/solvers/cell-solver.js`: a solver for the games built by `cell-games.js`, one for each that's on offer.
+  It tries the most promising position first, over every move the rules allow (one free cell and one empty
+  column stand for all), and sends safe cards home as the table does. When it finds nothing, the deal can't be
+  won. On the page, it finds the ways to win that Hint follows in these games, and notices a move that lost the
+  deal.
 - `js/solvers/sight-player.js`: a player that sees only what a person sees, with each lesson's rule
   switchable. In Klondike it follows Hint; in FreeCell, where every card shows, it plans ahead. It measures the
   odds and isn't loaded by the page.
@@ -76,7 +80,7 @@ The page code, one file per part of the table, in the order `index.html` loads t
 | `context.js` | The shared table context (below): the state every part reads, the page's fixed elements, and the small helpers they all use |
 | `storage.js` | Saving and restoring the game on this device, per game, with the history Undo walks back through |
 | `status.js` | The game and deal at the top of the table, the status line, the clock and move count, and what the table says aloud |
-| `layout.js` | Card sizes, so the whole table fits the screen, and how far each column fans its cards |
+| `layout.js` | The table's shape for the stylesheet (columns, free cells, the empty-column mark), card sizes, so the whole table fits the screen, and how far each column fans its cards |
 | `animation.js` | Bridges the rules' results to `js/ui/motion.js`, so each card lands with its sound |
 | `render.js` | Drawing the piles: stock and waste, free cells, foundations, and the columns |
 | `selection.js` | Picking up a card, and what's shown as picked up |
@@ -184,6 +188,7 @@ order `index.html` loads them.
 | `table.stock` | Has a stock and waste (default `false`) |
 | `table.hiddenCards` | Deals cards face down (default `false`) |
 | `table.cells` | How many free cells (default `0`) |
+| `table.emptyColumn` | The mark an empty column shows, where not every card may start one: Klondike's `"K"` (default `""`) |
 | `numbering` | How a deal number becomes cards: `"shuffle"` (the default, the seeded shuffle) or a game's own, such as FreeCell's `"microsoft"` |
 | `drawModes` | A list of draw counts, the first the default (Klondike's `[1, 3]`), or `null` |
 | `levels` | Difficulty levels for new deals, each `{ id, name, needs }`, or `null` |
@@ -222,7 +227,8 @@ table never looks inside it beyond the piles named here.
 
 The registry also adds `modeOf(value)`. It returns the draw mode given if the game has it, and the game's
 first otherwise (`1` for games without draw modes). Saved settings and dialog values pass through it, so a
-game never gets a draw mode it doesn't have.
+game never gets a draw mode it doesn't have. And it adds `asGame`, the game named as a game of it ("Klondike
+game", "FreeCell game"), which leaves a name that already ends in "game" as it is.
 
 A game may also offer `escapeLine(state, drawCount, seen)`, a way out through the foundations, which Hint
 tries when nothing else helps. Only Klondike has one.
@@ -256,14 +262,16 @@ game is covered by registering it.
 
 ## Adding a game
 
-1. Write `js/games/<id>.js` in the shape of `freecell.js`: rules with no page code, ending with
-   `Solitaire.registerGame({ ... })`.
+1. Write `js/games/<id>.js` in the shape of `klondike.js`: rules with no page code, ending with
+   `Solitaire.registerGame({ ... })`. A game played with free cells is a few lines: `freecell.js` passes
+   `Solitaire.cellGame` its build rule and wording.
 2. Load it in `index.html` after `klondike.js` and `freecell.js` (the order games are offered), and in
    `tests/helpers.js`. It then appears in the list of games, and its New game dialog offers its own draw modes
    or levels: both are built from the registry.
 3. Add its rules to `docs/rules.md`, under a heading with its name.
-4. If the table needs a different arrangement, add `[data-game="<id>"]` rules to `style.css`. FreeCell's
-   eight columns and its 2×2 cells on a phone on its side are the example.
+4. The stylesheet names no game. It lays the table out from the shape the game describes (`table.columns`,
+   `table.cells`, `table.emptyColumn`), which `layout.js` puts on the page as `--columns`, `data-cells` and
+   `--empty-column`. A table of another shape needs its rules keyed the same way, by shape.
 5. Write rule tests beside `tests/freecell.test.js`. The contract test covers the rest.
 6. Run `node tools/stamp.js`, then `node --test`. Then play it.
 
@@ -281,11 +289,12 @@ These fit the contract as it is: columns, foundations, optional cells, optional 
 - **The top row's width.** On a wide screen the board is as wide as its columns, and the cells and
   foundations share the row above them. FreeCell's 4 + 4 fit over 8 columns, and Seahaven's 4 + 4 over 10.
   Eight Off's 8 cells + 4 foundations don't fit over 8 columns: it needs a second row or smaller cells.
-- **The empty-column mark.** `.column.is-empty::after` shows "K", Klondike's rule; FreeCell's CSS blanks it,
-  because any card can start a column there. Each new game with another rule needs another CSS override. The
-  game could say what starts a column instead.
-- **A phone on its side.** `table.sideUnits` and `sideGaps` size the cards, but the arrangement (cells on the
-  left, foundations on the right) is FreeCell's CSS.
+- **A phone on its side.** `table.sideUnits` and `sideGaps` size the cards, and a table with free cells puts
+  them in a 2×2 block on the left, mirroring the foundations. That suits four cells; more need another
+  arrangement.
+- **The rules themselves.** `cell-games.js` deals eight columns and four cells, and lets any card start an
+  empty column. Seahaven's ten columns and kings-only spaces, or Eight Off's eight cells, would be more
+  options for `Solitaire.cellGame`; Yukon and Russian have no cells, and are nearer Klondike.
 - **Lessons and odds.** `sight-player.js` and `tools/odds/run.js` check for Klondike and FreeCell by id, so
   measuring a lesson's odds in a new game needs its own player.
 

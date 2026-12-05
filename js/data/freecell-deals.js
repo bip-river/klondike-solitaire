@@ -5,7 +5,7 @@
   does), and the deals up to 1,000,000 that can't be won. A level holds the deals that need that many free
   cells at the fewest: Easy one at most, Medium two, Hard three, Expert all four. Bit i of a level's
   "winnable" (base64, least significant bit first) is deal number first + i. Each deal on a level was also
-  solved by js/solvers/freecell-solver.js and its solution replayed to a win through js/games/freecell.js.
+  solved by js/solvers/cell-solver.js and its solution replayed to a win through the game's own rules.
 
   The ratings and the impossible deals come from two lists published under the MIT License:
     https://github.com/shlomif/MicrosoftFreeCell32000-minimal-freecells  Copyright (c) 2016 Theodore Pringle
