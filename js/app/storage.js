@@ -20,6 +20,17 @@
     return { state: App.game.encode(snapshotState), moves: Number(entryMoves) };
   }
 
+  // The preferences and the game being played, kept once for the whole app. During a lesson, the game being
+  // played is the one the lesson borrowed the table from.
+  function savePreferences() {
+    const game = App.lesson ? App.lesson.kept.game : App.game;
+    try {
+      localStorage.setItem(APP_KEY, JSON.stringify({ version: 1, game: game.id, preferences: App.preferences }));
+    } catch (error) {
+      // Without storage, preferences last until the page closes; saveGame says so when it fails.
+    }
+  }
+
   function saveGame() {
     if (!App.state || App.lesson) return; // a lesson's cards are never saved over the game
     try {
@@ -40,7 +51,7 @@
           tally: App.tally,
         }),
       );
-      localStorage.setItem(APP_KEY, JSON.stringify({ version: 1, game: App.game.id, preferences: App.preferences }));
+      savePreferences();
       storageWarningShown = false;
     } catch (error) {
       if (!storageWarningShown) {
@@ -98,5 +109,5 @@
     App.history.push({ state: App.game.encode(App.state), moves: App.moves });
   }
 
-  Object.assign(App, { saveGame, readSaved, restoreApp, restoreGame, snapshot });
+  Object.assign(App, { saveGame, savePreferences, readSaved, restoreApp, restoreGame, snapshot });
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

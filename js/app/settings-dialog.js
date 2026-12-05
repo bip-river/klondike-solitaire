@@ -1,5 +1,6 @@
 /*
-  Settings: preferences for play, look and sound, applied to the page and kept on this device.
+  Settings: preferences for play, look and sound, the same for every game and kept on this device. Each change
+  applies as it's made, so it can be judged on the table behind the dialog; Done (or Escape) closes it.
 */
 (function (Solitaire) {
   "use strict";
@@ -7,6 +8,8 @@
   const App = Solitaire.app;
   const { preferences: Preferences } = Solitaire;
   const { $, playSound } = App;
+
+  let changed = false; // since the dialog opened
 
   // The preferences that change the page itself: text size, contrast, motion and the table's feel.
   function applyPreferences() {
@@ -27,24 +30,12 @@
     // One control for sound: all the way down is off.
     $("sound-volume").value = String(App.preferences.soundEnabled ? App.preferences.soundVolume : 0);
     $("feel").value = App.preferences.feel;
+    changed = false;
     $("settings-dialog").showModal();
   }
 
-  // Moving the volume plays a card tap at the new level, so it can be set by ear.
-  let lastSample = 0;
-  $("sound-volume").addEventListener("input", () => {
-    const now = performance.now();
-    if (now - lastSample < 90) return;
-    lastSample = now;
-    playSound("move", { volume: Number($("sound-volume").value) });
-  });
-
-  $("open-settings").addEventListener("click", () => {
-    $("menu-dialog").close();
-    openSettings();
-  });
-
-  $("save-settings").addEventListener("click", () => {
+  // A change in the dialog: kept, and shown on the table straight away.
+  function applyChange() {
     const volume = Number($("sound-volume").value);
     App.preferences = Preferences.sanitize({
       tapMode: $("tap-mode").value,
@@ -58,18 +49,45 @@
       soundVolume: volume > 0 ? volume : App.preferences.soundVolume, // the last volume heard, for turning it back up
       feel: $("feel").value,
     });
+    changed = true;
     applyPreferences();
-    $("settings-dialog").close();
+    App.savePreferences();
     App.computeLayout();
     App.clearSelection();
     App.clearHint();
     App.render({ animate: false });
+  }
+
+  // As the dialog closes, the table catches up: switching on the automatic moves may have some to make now. This
+  // runs as Done is pressed or Escape cancels, not on the dialog's close event, which comes a moment later.
+  function settingsClosed() {
+    if (!changed) return;
+    changed = false;
     App.announce("Settings saved.");
     App.saveGame();
-    App.autoCompleteIfReady(); // switching on the automatic moves may have some to make now
+    App.autoCompleteIfReady();
+  }
+
+  // Moving the volume plays a card tap at the new level, so it can be set by ear; letting go keeps it.
+  let lastSample = 0;
+  $("sound-volume").addEventListener("input", () => {
+    const now = performance.now();
+    if (now - lastSample < 90) return;
+    lastSample = now;
+    playSound("move", { volume: Number($("sound-volume").value) });
   });
 
-  $("cancel-settings").addEventListener("click", () => $("settings-dialog").close());
+  $("open-settings").addEventListener("click", () => {
+    $("menu-dialog").close();
+    openSettings();
+  });
+  $("settings-dialog").addEventListener("change", applyChange);
+  $("settings-dialog").addEventListener("cancel", settingsClosed); // Escape
+  $("settings-dialog").addEventListener("close", settingsClosed); // anything else that closes it
+  $("close-settings").addEventListener("click", () => {
+    settingsClosed();
+    $("settings-dialog").close();
+  });
 
   Object.assign(App, { applyPreferences });
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

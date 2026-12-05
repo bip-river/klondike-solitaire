@@ -1,8 +1,8 @@
 /*
   The card table's shared context. The table is split by job into the files in js/app, which index.html loads
   in this order: context, storage, status, layout, animation, render, selection, moves, advice, input,
-  statistics, lesson-mode, dealing, new-game-dialog, settings-dialog, menu, main. They share one object,
-  Solitaire.app, called App in each file. It holds:
+  statistics, lesson-mode, dealing, new-game-dialog, games-dialog, rules-dialog, settings-dialog, menu, main.
+  They share one object, Solitaire.app, called App in each file. It holds:
 
   - the state of the table that more than one part reads or changes: the game being played, its cards and
     history, the deal, time and moves, the selection, preferences, timers, and a lesson on the table;

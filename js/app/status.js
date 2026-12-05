@@ -1,6 +1,6 @@
 /*
   The quiet line under the table, which speaks only when something needs saying; the clock, kept but never
-  shown during play; the control bar; and the game and deal named under the table.
+  shown during play; the control bar; and the game and deal named at the top of the table.
 */
 (function (Solitaire) {
   "use strict";
@@ -61,17 +61,22 @@
     $("can-move").textContent = note;
   }
 
-  // "Klondike · Draw One · Deal 5,171", shown on the quiet line under the table.
+  // The game at the top of the table (the button that opens the list of games) and the deal beside it:
+  // "Klondike", "Draw One · Deal 5,171". A phone on its side has no room at the top, so there the quiet line
+  // under the table says both: "Klondike · Draw One · Deal 5,171".
   function updateTableLabel() {
-    const parts = [App.game.name];
+    const parts = [];
     if (App.game.drawModes) parts.push(App.game.describe.mode(App.drawMode).name);
-    if (App.lesson) parts.splice(1, parts.length, "Lesson");
+    if (App.lesson) parts.splice(0, parts.length, "Lesson");
     else if (App.dealNumber) {
       const deal = App.dealInfo();
       if (deal.level) parts.push(deal.level.name);
       parts.push("Deal " + deal.label);
     }
-    $("table-label").textContent = parts.join(" · ");
+    $("game-name").textContent = App.game.name;
+    $("open-games").setAttribute("aria-label", `${App.game.name}. Choose a game`);
+    $("deal-label").textContent = parts.join(" · ");
+    $("table-label").textContent = [App.game.name, ...parts].join(" · ");
     document.title = `${App.game.name} Solitaire`;
     document.querySelector(".game-panel").setAttribute("aria-label", `${App.game.name} Solitaire game`);
   }

@@ -48,8 +48,9 @@
   const WITH_HIDDEN = ["canTurnOver", "turnOver"];
   const WITH_CELLS = ["canMoveToCell", "moveToCell"];
 
-  // The words for what happens at the table (describe). Strings, or functions that return them.
-  const WORDING = ["newGame", "moved", "autoFinished", "stuckSummary", "emptyFoundation", "foundationBack", "noMove", "columnRejection", "foundationRejection"];
+  // The words for what happens at the table (describe). Strings, or functions that return them. Besides these,
+  // describe.rules: the game's rules, a list of sentences, for the Rules dialog.
+  const WORDING = ["summary", "newGame", "moved", "autoFinished", "stuckSummary", "emptyFoundation", "foundationBack", "noMove", "columnRejection", "foundationRejection"];
   const WORDING_WITH_STOCK = ["drawn", "stockHint"];
   const WORDING_WITH_CELLS = ["cellRejection"];
 
@@ -88,6 +89,8 @@
     if (game.drawModes) words.push("mode");
     if (game.levels) words.push("levelNote");
     for (const name of words) if (!said(name)) found.push("describe." + name);
+    const rules = game.describe && game.describe.rules;
+    if (!(Array.isArray(rules) && rules.length && rules.every((rule) => typeof rule === "string" && rule))) found.push("describe.rules, a list of sentences");
     if (game.drawModes && !(Array.isArray(game.drawModes) && game.drawModes.length && game.drawModes.every((n) => Number.isInteger(n) && n > 0))) {
       found.push("drawModes, a list of how many cards a draw turns over");
     }

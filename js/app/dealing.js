@@ -1,6 +1,6 @@
 /*
   Dealing: a new deal (the number asked for, or the next from the list the options choose), the same deal
-  again, showing the game on the table, and putting another game on the table beside its own saved game.
+  again, showing the game on the table, and switching to another game, which picks up its own saved game.
 */
 (function (Solitaire) {
   "use strict";
@@ -131,5 +131,31 @@
     App.computeLayout();
   }
 
-  Object.assign(App, { describeDeal, dealInfo, isLevel, freshDeal, newGame, restartDeal, showTable, enterGame });
+  // A game's saved game in progress, if it has one worth continuing.
+  function savedGameFor(candidate) {
+    const saved = App.readSaved(saveKey(candidate));
+    const position = saved && candidate.read(saved.state);
+    return position && !candidate.isWon(position) ? position : null;
+  }
+
+  // Play another game: its saved game in progress if it has one, otherwise a new deal with the options last
+  // used for it. Nothing is lost by switching, since the game being left is saved first. From a lesson, the
+  // lesson ends and the game it borrowed the table from comes back first.
+  function switchGame(next) {
+    if (App.lesson) App.leaveLesson();
+    if (next === App.game) return;
+    const saved = App.readSaved(saveKey(next)) || {};
+    const resume = !!savedGameFor(next);
+    enterGame(next);
+    if (resume && App.restoreGame()) {
+      showTable(true);
+      return;
+    }
+    App.drawMode = next.modeOf(saved.drawMode);
+    App.winnableOnly = saved.winnableOnly !== false;
+    if (next.levels) App.level = isLevel(next, saved.level) ? saved.level : "any";
+    newGame();
+  }
+
+  Object.assign(App, { describeDeal, dealInfo, isLevel, freshDeal, newGame, restartDeal, showTable, enterGame, savedGameFor, switchGame });
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

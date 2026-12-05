@@ -552,6 +552,17 @@
   // ---------------------------------------------------------------------------
 
   const describe = {
+    // For the list of games, and the Rules dialog (docs/rules.md says the same; a test keeps them in step).
+    summary: "The classic: turn over the hidden cards and draw from the stock as you build down in alternating colors.",
+    rules: [
+      "Goal: move all 52 cards to the four foundations.",
+      "Build each foundation upward by suit, starting with an Ace.",
+      "Build tableau columns downward in alternating colors (for example, a black 8 on a red 9).",
+      "Move a face-up sequence together when its first card fits the destination column.",
+      "Only a King can start an empty tableau column.",
+      "Draw from the stock one card at a time, or three at a time in Draw Three.",
+      "When the stock runs out, turn the waste pile over to go through it again, in the same order.",
+    ],
     mode: (drawCount) => (drawCount === 3 ? { name: "Draw Three" } : { name: "Draw One" }),
     autoFinished: "The remaining foundation moves were completed automatically.",
     stuckSummary: "Nothing more can be played, even after going through the stock again.",

@@ -2,6 +2,8 @@
 // and a game module that doesn't is refused, saying what's missing.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
 require("./helpers");
 
 const Solitaire = globalThis.Solitaire;
@@ -62,6 +64,7 @@ for (const game of Object.values(games)) {
     const state = game.numbered(5);
     const source = { location: "tableau0", index: state.tableau[0].length - 1 };
     const said = [
+      game.describe.summary,
       game.describe.newGame(1, { label: "#5" }),
       game.describe.newGame(1, {}),
       game.describe.moved({ type: "move", cards: [], revealed: [] }),
@@ -79,6 +82,14 @@ for (const game of Object.values(games)) {
     for (const mode of game.drawModes || []) assert.match(game.describe.mode(mode).name, /\S/);
     for (const level of game.levels || []) assert.match(game.describe.levelNote({ level, listed: 10, range: 1000000, impossible: 0 }), /\S/);
     if (game.levels) assert.match(game.describe.levelNote({ level: null, listed: 0, range: 1000000, impossible: 8 }), /\S/);
+  });
+
+  test(`${game.name}: the rules in the game are the rules in docs/rules.md`, () => {
+    const doc = fs.readFileSync(path.join(__dirname, "../docs/rules.md"), "utf8");
+    const section = doc.split(/^## /m).find((part) => part.startsWith(game.name + "\n"));
+    assert.ok(section, `docs/rules.md has a section for ${game.name}`);
+    const listed = section.split("\n").filter((line) => line.startsWith("- ")).map((line) => line.slice(2));
+    assert.deepEqual(listed, game.describe.rules);
   });
 
   test(`${game.name}: a draw mode it has, or its first`, () => {
@@ -122,6 +133,8 @@ test("a game missing part of the contract is refused, naming what's missing", ()
   const noDraw = copyOf(K);
   delete noDraw.canDraw;
   assert.throws(() => registerGame(noDraw), /needs canDraw/);
+  assert.throws(() => registerGame(copyOf(F, { describe: { ...F.describe, rules: [] } })), /needs describe\.rules, a list of sentences/);
+  assert.throws(() => registerGame(copyOf(K, { describe: { ...K.describe, summary: undefined } })), /needs describe\.summary/);
   const noCellWords = copyOf(F, { describe: { ...F.describe, cellRejection: undefined } });
   assert.throws(() => registerGame(noCellWords), /needs describe\.cellRejection/);
   assert.throws(() => registerGame(copyOf(K, { drawModes: [1, "three"] })), /needs drawModes/);

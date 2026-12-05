@@ -331,6 +331,17 @@
   // ---------------------------------------------------------------------------
 
   const describe = {
+    // For the list of games, and the Rules dialog (docs/rules.md says the same; a test keeps them in step).
+    summary: "Every card face up from the start, and four free cells to work with. Nearly every deal can be won.",
+    rules: [
+      "Goal: move all 52 cards to the four foundations.",
+      "All 52 cards are dealt face up into eight columns.",
+      "Build each foundation upward by suit, starting with an Ace. Cards on the foundations stay there.",
+      "Build tableau columns downward in alternating colors. Any card can start an empty column.",
+      "Each of the four free cells holds one card.",
+      "A sequence moves together when there is room to move it one card at a time: one more card than the empty free cells, doubled for each empty column that isn't the destination.",
+      "A card goes to its foundation automatically when no card left in play could still need it (an Ace or 2, or any card once both foundations of the other color reach the rank below it). This can be turned off in Settings (Send cards home when there's nothing to decide).",
+    ],
     // Kept in view during play: how many cards can move together right now.
     tableNote: (state) => `Can move ${maxRun(state, false)}`,
     autoFinished: "Cards no other card can need were sent to the foundations.",

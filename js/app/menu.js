@@ -1,5 +1,5 @@
 /*
-  The Menu button's small panel of Lessons, Statistics and Settings, placed beside the button.
+  The Menu button's small panel of Games, Rules, Lessons, Statistics and Settings, placed beside the button.
 */
 (function (Solitaire) {
   "use strict";
@@ -7,7 +7,7 @@
   const App = Solitaire.app;
   const { SIDE_LAYOUT_QUERY, $, clamp, mediaMatches } = App;
 
-  // The menu: Lessons, Statistics and Settings, in a small panel beside its button.
+  // The menu: Games, Rules, Lessons, Statistics and Settings, in a small panel beside its button.
   function openMenu() {
     const menu = $("menu-dialog");
     menu.showModal();
