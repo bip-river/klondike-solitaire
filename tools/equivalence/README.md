@@ -14,7 +14,7 @@ A safety net for refactoring: it proves a change leaves the game behaving exactl
 - keyboard focus
 - the card sizes
 
-Timers and `Math.random` are faked and seeded, so the same version always produces the same trace (about 7,300 steps). Two versions that behave identically produce byte-identical traces.
+Timers and `Math.random` are faked and seeded, so the same version always produces the same trace (about 8,700 steps). Two versions that behave identically produce byte-identical traces.
 
 ## Use
 
@@ -25,7 +25,7 @@ tools/equivalence/check.sh origin/main near    # only scenarios whose name conta
 AFTER=HEAD tools/equivalence/check.sh origin/main   # compare two revisions
 ```
 
-It takes a few minutes. It ends with "All scenarios identical", or names the first step where each scenario differs and shows both versions of what changed.
+It plays every scenario twice, 15 to 20 minutes each time. It ends with "All scenarios identical", or names the first step where each scenario differs, shows both versions of what changed, and counts the steps that differ.
 
 To run the pieces yourself:
 
@@ -48,6 +48,16 @@ npx playwright install chromium
 
 ## Notes
 
+- Run one copy at a time, on a machine doing little else. One action still depends on real time: Undo is given 200 ms to become clickable and skipped if it doesn't (it may be disabled, or under a dialog). On a heavily loaded machine a click that should have landed can be skipped, and the two traces part ways from that step. Two copies run side by side with other heavy work did exactly that, once in 7,304 steps; played again one after the other, the scenario matched.
+- `compare.js` shows the first difference in each scenario and counts the steps that differ. When a change is meant to alter something recorded, every later step shows up as differing too, and a second, unmeant difference could hide behind the first. `--ignore <pattern>` takes text matching a regular expression out of both traces before comparing, so the rest can still be proved the same. Adding Baker's Game, for example, put a third game in the Statistics dialog and changed a note in a hidden row of FreeCell's New game dialog:
+
+  ```sh
+  node tools/equivalence/compare.js before.json after.json \
+    --ignore '<section class="stats-group"><h3>Baker.s Game</h3>.*?</section>' \
+    --ignore '<p class="menu-note">[^<]*</p>'
+  ```
+
+  Ignore as little as will do, and say what was ignored.
 - A scenario can name a file it `requires` (for example a game's rules module). It is skipped for versions without that file, and `compare.js` lists it as only in one trace. The FreeCell scenarios require `js/games/freecell.js`, and the Baker's Game ones `js/games/bakers.js`.
 - Random choices that only make sense with free cells (tapping a cell, dragging to one) are drawn only when the table has cells, so Klondike scenarios play the same walk whichever games a version has.
 - Preferences are recorded apart from the saved game, from wherever the version keeps them, and the footer by its visible text. That's so versions from before and after the move to app-wide preferences still compare.
