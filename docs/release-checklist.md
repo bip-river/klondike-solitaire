@@ -1,6 +1,7 @@
 # Manual release checklist
 
-- [ ] Run `node --test` and verify every test passes.
+- [ ] Run `node tools/stamp.js`, then `node --test`, and verify every test passes.
+- [ ] After the site updates, open it on a phone that had the previous version open in the last ten minutes: the game should come up, not an empty table. (If it ever shows "The game didn't load properly", a stamp was missed.)
 - [ ] Open the game on a phone (portrait and landscape) and in a desktop browser; the whole table should fit without scrolling.
 - [ ] Start a Draw One game and verify stock, waste, tableau, and foundations.
 - [ ] Start a Draw Three game and verify three-card dealing, and that recycling the waste keeps the draw order.

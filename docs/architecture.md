@@ -13,9 +13,13 @@ The scripts are plain files loaded in order. They share one `Solitaire` global, 
 browsers refuse to load modules from a page opened straight from disk, and the game is meant to work that way
 (see Run locally in the README). There is no build step.
 
+There is one step after changing a stylesheet or script: `node tools/stamp.js` (see Updates and the browser's
+cache, below). `node --test` fails until it has been run.
+
 ## Files
 
-- `index.html`: page structure and dialogs. It loads the scripts below in order.
+- `index.html`: page structure and dialogs. It loads the scripts below in order, each stamped with a mark of
+  its contents (`js/app/main.js?v=32715f39`), and says so if the game fails to start.
 - `style.css`: the table, cards, the mobile-first responsive layout, and presentation preferences.
 
 ### Shared parts, with no page code (`js/core/`)
@@ -100,9 +104,33 @@ with it.
   replaying a sample of the odds. Run them with `node --test`.
 - `tools/deals/`: pre-solves deals and writes the winnable lists and FreeCell's levels (see its README).
 - `tools/odds/`: plays deals both ways and writes the lessons' odds (see its README).
+- `tools/stamp.js`: brings the stamps in `index.html` up to date (below).
 - `tools/equivalence/`: a development check that a change leaves the games behaving exactly as before. It plays
   the same seeded random games, lessons and dialogs on two versions in a real browser and compares every step.
   It needs Playwright; see its README.
+
+## Updates and the browser's cache
+
+A browser keeps copies of the files a page loads, by address, for as long as the server says: ten minutes on
+GitHub Pages. Someone who comes back just after an update can therefore get the new `index.html` with older
+copies of some of its files. That happened when the table was split into `js/app`: the new page ran with the
+old `style.css` and game modules, start-up failed, and the table came up empty. Three things now guard against
+it:
+
+- **Stamps.** Every file `index.html` loads carries a mark of its contents in its address (`style.css?v=2a59d410`).
+  A changed file has a new address, which the browser has no copy of, so it fetches the new file; an unchanged
+  file keeps its address and its copy. `node tools/stamp.js` writes the stamps, and `tests/stamps.test.js` fails
+  while one is out of date. The same test fails if a script in `js/app` isn't loaded by the page.
+- **Nothing is saved before the game is whole.** `App.restored` (set by `js/app/main.js` once the game has been
+  restored or dealt) gates `saveGame` and `savePreferences`. A start-up that fails part-way can't write half a
+  game over a good save.
+- **The page says so.** If `App.started` isn't set once every script has run, an inline script in `index.html`
+  shows "The game didn't load properly" with a Reload button, and makes the table inert, so nothing can be
+  changed from a broken page. It's inline, with its own styles, so it works whatever else failed to load.
+
+The stamps are a manual step in a project that otherwise has none; the test is what makes forgetting it
+visible. Stamping at deploy time (a GitHub Actions workflow publishing the site) would remove the step, at the
+cost of a build that the page opened from disk doesn't go through.
 
 ## How the table's parts share
 
@@ -236,7 +264,8 @@ game is covered by registering it.
 3. Add its rules to `docs/rules.md`, under a heading with its name.
 4. If the table needs a different arrangement, add `[data-game="<id>"]` rules to `style.css`. FreeCell's
    eight columns and its 2×2 cells on a phone on its side are the example.
-5. Write rule tests beside `tests/freecell.test.js`. The contract test covers the rest. Then play it.
+5. Write rule tests beside `tests/freecell.test.js`. The contract test covers the rest.
+6. Run `node tools/stamp.js`, then `node --test`. Then play it.
 
 That covers a game that fits the table as it is. The next section says where each family of games doesn't.
 

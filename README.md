@@ -61,6 +61,8 @@ The rules are tested with Node's built-in test runner (Node 18 or later; nothing
 node --test
 ```
 
+After changing `style.css` or any script, run `node tools/stamp.js`. It updates the content stamps in `index.html` (`style.css?v=…`), which stop a returning visitor's browser from pairing the new page with an older cached copy of a file. The tests fail while a stamp is out of date (see [Architecture](docs/architecture.md#updates-and-the-browsers-cache)).
+
 To check that a change meant to leave the game alone changes nothing a player could see, `tools/equivalence/check.sh` plays the same seeded games in a headless browser before and after the change and compares every step (see `tools/equivalence/README.md`).
 
 ## Enable GitHub Pages

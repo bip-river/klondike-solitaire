@@ -41,6 +41,11 @@
   const mediaMatches = (query) => typeof window.matchMedia === "function" && window.matchMedia(query).matches;
   const isCount = (value) => value !== null && value !== "" && Number.isFinite(Number(value)) && Number(value) >= 0;
 
+  // Start-up (main.js) sets these in turn. Nothing is saved until the game has been restored or dealt whole, so
+  // a start-up that fails part-way can never write half a game over a good save; and the page itself checks
+  // `started` once everything has loaded, and says so if the game didn't come up (index.html).
+  App.restored = false;
+  App.started = false;
   App.state = undefined;
   App.history = []; // snapshots taken before each move: { state: encoded string, moves }
   App.initialDeal = ""; // encoded opening deal, used by "Restart this deal"
