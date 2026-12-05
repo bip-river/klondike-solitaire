@@ -21,6 +21,7 @@ const OUT = path.join(ROOT, "js/data/klondike-deals.js");
 function load() {
   globalThis.window = globalThis;
   require(path.join(ROOT, "js/core/cards.js"));
+  require(path.join(ROOT, "js/games/registry.js"));
   require(path.join(ROOT, "js/games/klondike.js"));
   require(path.join(ROOT, "js/solvers/klondike-solver.js"));
   const { cards, games, solvers } = globalThis.Solitaire;

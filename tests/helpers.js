@@ -3,6 +3,7 @@
 globalThis.window = globalThis; // the preferences module asks the "window" about device settings
 require("../js/core/cards.js");
 require("../js/core/preferences.js");
+require("../js/games/registry.js");
 require("../js/games/klondike.js");
 require("../js/games/freecell.js");
 require("../js/core/hints.js");
