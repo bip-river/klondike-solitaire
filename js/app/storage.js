@@ -23,6 +23,7 @@
   // The preferences and the game being played, kept once for the whole app. During a lesson, the game being
   // played is the one the lesson borrowed the table from.
   function savePreferences() {
+    if (!App.restored) return; // not before start-up has read them (see context.js)
     const game = App.lesson ? App.lesson.kept.game : App.game;
     try {
       localStorage.setItem(APP_KEY, JSON.stringify({ version: 1, game: game.id, preferences: App.preferences }));
@@ -32,7 +33,7 @@
   }
 
   function saveGame() {
-    if (!App.state || App.lesson) return; // a lesson's cards are never saved over the game
+    if (!App.restored || !App.state || App.lesson) return; // a lesson's cards are never saved over the game
     try {
       localStorage.setItem(
         saveKey(App.game),

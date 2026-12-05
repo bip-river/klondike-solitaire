@@ -9,45 +9,45 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2a59d410">
   <!-- Plain scripts, run in this order, so the game opens straight from disk with no build step. -->
-  <script src="js/core/cards.js" defer></script>
-  <script src="js/core/deal-numbers.js" defer></script>
-  <script src="js/data/klondike-deals.js" defer></script>
-  <script src="js/data/freecell-deals.js" defer></script>
-  <script src="js/core/stats.js" defer></script>
-  <script src="js/core/preferences.js" defer></script>
-  <script src="js/core/sound.js" defer></script>
-  <script src="js/ui/motion.js" defer></script>
-  <script src="js/games/registry.js" defer></script>
-  <script src="js/games/klondike.js" defer></script>
-  <script src="js/games/freecell.js" defer></script>
-  <script src="js/core/hints.js" defer></script>
-  <script src="js/solvers/klondike-solver.js" defer></script>
-  <script src="js/solvers/freecell-solver.js" defer></script>
-  <script src="js/core/lost-move.js" defer></script>
-  <script src="js/core/lessons.js" defer></script>
-  <script src="js/data/lessons.js" defer></script>
-  <script src="js/data/odds.js" defer></script>
-  <script src="js/app/context.js" defer></script>
-  <script src="js/app/storage.js" defer></script>
-  <script src="js/app/status.js" defer></script>
-  <script src="js/app/layout.js" defer></script>
-  <script src="js/app/animation.js" defer></script>
-  <script src="js/app/render.js" defer></script>
-  <script src="js/app/selection.js" defer></script>
-  <script src="js/app/moves.js" defer></script>
-  <script src="js/app/advice.js" defer></script>
-  <script src="js/app/input.js" defer></script>
-  <script src="js/app/statistics.js" defer></script>
-  <script src="js/app/lesson-mode.js" defer></script>
-  <script src="js/app/dealing.js" defer></script>
-  <script src="js/app/new-game-dialog.js" defer></script>
-  <script src="js/app/games-dialog.js" defer></script>
-  <script src="js/app/rules-dialog.js" defer></script>
-  <script src="js/app/settings-dialog.js" defer></script>
-  <script src="js/app/menu.js" defer></script>
-  <script src="js/app/main.js" defer></script>
+  <script src="js/core/cards.js?v=df1d9b0c" defer></script>
+  <script src="js/core/deal-numbers.js?v=1d254d08" defer></script>
+  <script src="js/data/klondike-deals.js?v=013d0185" defer></script>
+  <script src="js/data/freecell-deals.js?v=c18ed206" defer></script>
+  <script src="js/core/stats.js?v=ab299a56" defer></script>
+  <script src="js/core/preferences.js?v=63801dab" defer></script>
+  <script src="js/core/sound.js?v=85ea055f" defer></script>
+  <script src="js/ui/motion.js?v=31e669e3" defer></script>
+  <script src="js/games/registry.js?v=0158ecbb" defer></script>
+  <script src="js/games/klondike.js?v=7c57be49" defer></script>
+  <script src="js/games/freecell.js?v=e839ddf3" defer></script>
+  <script src="js/core/hints.js?v=ad9417ba" defer></script>
+  <script src="js/solvers/klondike-solver.js?v=3334b7e2" defer></script>
+  <script src="js/solvers/freecell-solver.js?v=b2d998ce" defer></script>
+  <script src="js/core/lost-move.js?v=6b78bf84" defer></script>
+  <script src="js/core/lessons.js?v=3382e382" defer></script>
+  <script src="js/data/lessons.js?v=119237f0" defer></script>
+  <script src="js/data/odds.js?v=735b8be7" defer></script>
+  <script src="js/app/context.js?v=c4ff8a4f" defer></script>
+  <script src="js/app/storage.js?v=1c46afb5" defer></script>
+  <script src="js/app/status.js?v=febfc2a4" defer></script>
+  <script src="js/app/layout.js?v=37be0cfe" defer></script>
+  <script src="js/app/animation.js?v=7f19d896" defer></script>
+  <script src="js/app/render.js?v=8de706ce" defer></script>
+  <script src="js/app/selection.js?v=012de777" defer></script>
+  <script src="js/app/moves.js?v=78903111" defer></script>
+  <script src="js/app/advice.js?v=46c50e5f" defer></script>
+  <script src="js/app/input.js?v=2534675f" defer></script>
+  <script src="js/app/statistics.js?v=5d6f5619" defer></script>
+  <script src="js/app/lesson-mode.js?v=2502fbfb" defer></script>
+  <script src="js/app/dealing.js?v=84e729e7" defer></script>
+  <script src="js/app/new-game-dialog.js?v=d1cd1067" defer></script>
+  <script src="js/app/games-dialog.js?v=76f607e0" defer></script>
+  <script src="js/app/rules-dialog.js?v=77a549a3" defer></script>
+  <script src="js/app/settings-dialog.js?v=8a791b3f" defer></script>
+  <script src="js/app/menu.js?v=dac12a55" defer></script>
+  <script src="js/app/main.js?v=32715f39" defer></script>
 </head>
 <body>
   <main class="app">
@@ -238,5 +238,22 @@
     <p id="win-record" class="win-record" hidden></p>
     <button class="primary-button" id="play-again" type="button">Play again</button>
   </dialog>
+
+  <!-- If the game hasn't started once every script has run (js/app/main.js sets Solitaire.app.started), say so
+       rather than leave an empty table, and keep the controls out of reach so nothing can be changed. Styled
+       here, not in style.css, so it reads properly whatever else failed to load. -->
+  <div id="load-problem" role="alert" hidden style="position:fixed;z-index:1000;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:460px;margin:0 auto;padding:14px 16px;border:1px solid #d8bd7b;border-radius:12px;background:#0c241d;box-shadow:0 12px 40px #000a;color:#f5f0e5;font:15px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif">
+    <strong style="display:block;margin-bottom:4px">The game didn't load properly.</strong>
+    This can happen for a few minutes after an update. Nothing has been changed: your games in progress and your statistics are as you left them. Please reload, or come back in a few minutes.
+    <button type="button" onclick="location.reload()" style="display:block;min-height:44px;margin-top:12px;padding:0 20px;border:0;border-radius:10px;background:#d8bd7b;color:#24372e;font:700 15px system-ui,-apple-system,'Segoe UI',sans-serif">Reload</button>
+  </div>
+  <script>
+    // The scripts above are deferred, so they have all run by the time this event comes.
+    document.addEventListener("DOMContentLoaded", function () {
+      if (window.Solitaire && window.Solitaire.app && window.Solitaire.app.started) return;
+      document.getElementById("load-problem").hidden = false;
+      document.querySelector(".app").inert = true;
+    });
+  </script>
 </body>
 </html>
