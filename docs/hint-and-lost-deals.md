@@ -1,10 +1,10 @@
 # Hint, and the move that lost the deal
 
-What the solvers do while you play: the way to win that FreeCell's Hint follows, and noticing the move that turned a deal that could be won into one that can't.
+What the solvers do while you play: the way to win that Hint follows in FreeCell and Baker's Game, and noticing the move that turned a deal that could be won into one that can't.
 
 ## Hint in FreeCell
 
-Every card shows in FreeCell, so Hint can follow a way to win without giving away anything you couldn't see. The solver (`js/solvers/freecell-solver.js`) looks for one in the background as you play, and Hint suggests its next move.
+Every card shows in FreeCell, so Hint can follow a way to win without giving away anything you couldn't see. The solver (`js/solvers/cell-solver.js`) looks for one in the background as you play, and Hint suggests its next move.
 
 - **Following Hint wins.** On 200 deals (1 to 200 as FreeCell numbered them before it took Microsoft's numbers), pressing Hint and making the move it shows won all 200. On deals 1 to 100 it also won all 100 with Settings → Send cards home when there's nothing to decide turned off; Hint then suggests sending those cards home itself. The Hint before this one won 28 of the 200.
 - **While the solver is still looking,** Hint says "Looking for a way to win…" and shows the move as soon as there is one. Most positions take a few milliseconds. Following Hint through those 200 deals, with a second between moves, 2 of 12,306 presses waited more than a tenth of a second, the longest 0.4 s, on a desktop computer. A phone is slower, and the first press of a hard deal can take a second or two.
@@ -12,6 +12,8 @@ Every card shows in FreeCell, so Hint can follow a way to win without giving awa
 - **Once the deal can't be won,** Hint names the move that lost it and offers to go back, as the warning does, even with the warning turned off: "That move lost this deal. Undo".
 - **Cheap while you keep to a way to win.** The way to win found for one position is checked on the next one first, through the rules, so a move that keeps to it costs a replay rather than a search.
 - Turning Hint off in Settings stops the solver too, unless the warning is on.
+- **Baker's Game works the same way,** with the same solver playing by its rule. There a deal may have no way to win from the start (about one in four, though new deals come from the winnable ones unless you turn that off): Hint then says "There's no way to win from here."
+- **A deal from Baker's Game's winnable list** is known to be winnable, but the list keeps no way to win it, so the solver finds one as the cards are dealt, and Hint follows it from the first move. It matters there: a natural first move can lose the deal. On deal #1, putting the 9 of clubs on the 10 of clubs does, and that's the move Hint's own ranking would have suggested (`tests/bakers.test.js`). Finding the way costs little: on 1,002 deals spread across the list, half took 14 ms or less, 9 in 10 under 0.12 s, and the longest 1.1 s, on a desktop computer; a phone is slower. It happens in the pauses of play, like the rest of the solver's thinking, or at once when you press Hint.
 
 ## The move that lost the deal
 
@@ -34,6 +36,6 @@ After each move, the solver works out whether the deal can still be won. When a 
   | Thinking per game: half the games under, 9 in 10 under, the most | 0.1 s, 7.5 s, 16 s | 0.1 s, 3.6 s, 7 s |
 
   Waiting for a pause in play (below) changes when the thinking happens, not how much there is. A phone is slower, so answers come later and thinking takes longer there.
-- **FreeCell too,** with the solver that FreeCell's Hint follows. Its search always tries every move, so when it finds nothing that's already a proof, with no second search. Following today's Hint never loses a FreeCell deal, so it was measured on games played by the Hint before it, on deals 1 to 100 (as FreeCell numbered them then, before it took Microsoft's numbers), with a second of thinking after each move: 92 deals lost; 81 named right after the losing move, 1 two moves later, 10 with nothing said. Thinking per game: half the games under 0.3 s, 9 in 10 under 4.4 s, the most 33 s. The two costliest: a game that wandered for 400 moves through a deal the solver often couldn't settle quickly (about 30 s), and a hard deal on which every move left the solver's way to win, so each move needed a fresh search (26 s over 83 moves).
+- **FreeCell and Baker's Game too,** with the solver that their Hint follows. Its search always tries every move, so when it finds nothing that's already a proof, with no second search. Following today's Hint never loses a FreeCell deal, so it was measured on games played by the Hint before it, on deals 1 to 100 (as FreeCell numbered them then, before it took Microsoft's numbers), with a second of thinking after each move: 92 deals lost; 81 named right after the losing move, 1 two moves later, 10 with nothing said. Thinking per game: half the games under 0.3 s, 9 in 10 under 4.4 s, the most 33 s. The two costliest: a game that wandered for 400 moves through a deal the solver often couldn't settle quickly (about 30 s), and a hard deal on which every move left the solver's way to win, so each move needed a fresh search (26 s over 83 moves).
 - **Only while play is still.** It starts 0.6 s after your last touch or key press, once no card is being dragged or moving, and works a few milliseconds at a time. A touch stops it after the few milliseconds it's in, until the next pause. So play never shares the phone with it, and answers come a little later: after the pause, plus the thinking. FreeCell's Hint, when you press it and it says "Looking for a way to win…", thinks right away, as you asked.
 - **Not in lessons.** Settings → Say when a move loses the deal turns it off.

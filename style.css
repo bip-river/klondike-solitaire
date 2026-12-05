@@ -1,11 +1,12 @@
 /*
-  Solitaire styles (Klondike and FreeCell), written mobile first.
+  Solitaire styles, for every game in the collection, written mobile first.
   - Base rules: phones in portrait (a small title, every control in one bar at the bottom within thumb reach).
   - (min-width: 700px) and (min-height: 521px): tablets and desktops (the framed parlor table, controls beneath).
   - (orientation: landscape) and (max-height: 520px): phones on their side (controls in a right rail, piles beside the tableau).
   Card size (--card-w, --card-h, --index-size, --tableau-h) is measured and set by js/app/layout.js so the
-  whole table fits the screen; the values below are only fallbacks. <html data-game="…"> names the game
-  on the table, for the few rules that differ by game.
+  whole table fits the screen; the values below are only fallbacks. It sets the table's shape there too, from
+  what the game says of itself, so no rule here names a game: --columns, --empty-column (the mark an empty
+  column shows), and <html data-cells> for a table with free cells.
 */
 
 /* Elements the game hides stay hidden even where a rule gives them a display. */
@@ -26,6 +27,8 @@
   --gap: 4px;
   --row-gap: 10px;
   --tableau-h: auto;
+  --columns: 7;
+  --empty-column: "";
   --radius: calc(var(--card-w) * 0.11);
   --waste-fan: calc(var(--card-w) * 0.44);
   --bar-h: 64px;
@@ -336,7 +339,7 @@ input:focus-visible,
 
 .board {
   position: relative;
-  width: calc(var(--card-w) * 7 + var(--gap) * 6);
+  width: calc(var(--card-w) * var(--columns) + var(--gap) * (var(--columns) - 1));
   max-width: 100%;
   margin: 0 auto;
   -webkit-user-select: none;
@@ -384,7 +387,7 @@ input:focus-visible,
 
 .tableau {
   display: grid;
-  grid-template-columns: repeat(7, var(--card-w));
+  grid-template-columns: repeat(var(--columns), var(--card-w));
   align-items: stretch;
   gap: var(--gap);
   min-height: var(--tableau-h);
@@ -394,8 +397,9 @@ input:focus-visible,
 /* Columns stretch to the bottom of the table, so tapping or dropping anywhere below a column counts. */
 .column { position: relative; min-height: var(--card-h); }
 
+/* An empty column shows what may start it, if the game restricts that (Klondike's "K"). */
 .column.is-empty::after {
-  content: "K";
+  content: var(--empty-column);
   position: absolute;
   top: 0;
   left: 0;
@@ -410,11 +414,7 @@ input:focus-visible,
   font: calc(var(--card-w) * 0.42) "Playfair Display", Georgia, serif;
 }
 
-/* ---------- FreeCell: four free cells where the stock and waste would be, and eight columns ---------- */
-
-[data-game="freecell"] .board { width: calc(var(--card-w) * 8 + var(--gap) * 7); }
-[data-game="freecell"] .tableau { grid-template-columns: repeat(8, var(--card-w)); }
-[data-game="freecell"] .column.is-empty::after { content: ""; } /* any card can start a column */
+/* Free cells sit where the stock and waste would be. */
 .cell { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
 /* ---------- Cards ---------- */
@@ -866,12 +866,9 @@ input:focus-visible,
   .status-row { min-height: 36px; margin-top: 2px; padding-top: 3px; }
   #status { font-size: 12px; -webkit-line-clamp: 2; }
 
-  /* FreeCell: the free cells in a 2×2 block on the left, mirroring the foundations on the right. */
-  [data-game="freecell"] .board {
-    width: max-content;
-    grid-template-columns: calc(var(--card-w) * 2 + var(--gap)) auto calc(var(--card-w) * 2 + var(--gap));
-  }
-  [data-game="freecell"] .cells { display: grid; grid-template-columns: repeat(2, var(--card-w)); }
+  /* With free cells: the cells in a 2×2 block on the left, mirroring the foundations on the right. */
+  [data-cells] .board { grid-template-columns: calc(var(--card-w) * 2 + var(--gap)) auto calc(var(--card-w) * 2 + var(--gap)); }
+  [data-cells] .cells { display: grid; grid-template-columns: repeat(2, var(--card-w)); }
 }
 
 /* ---------- Feel: press, drag and celebration ---------- */

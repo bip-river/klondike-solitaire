@@ -3,7 +3,7 @@
   often following Hint wins, so both follow exactly the same suggestions.
 
   In FreeCell, where every card shows, the table passes in a way to win found by the solver
-  (js/solvers/freecell-solver.js), and Hint suggests its next move: following Hint then wins every deal the solver
+  (js/solvers/cell-solver.js), and Hint suggests its next move: following Hint then wins every deal the solver
   has found a way through. Without one, and in Klondike, where Hint sees only what the player sees:
 
   First the best move on the table, by the game's own ranking (candidateMoves); then the stock, if a card in it

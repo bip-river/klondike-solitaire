@@ -10,11 +10,17 @@ const { dealNumbers: D, solvers, deals } = globalThis.Solitaire;
 test("a winnable list decodes from its bitset, and lookups agree with it", () => {
   // Bits 0, 3 and 9 set: deals 5, 8 and 14.
   deals.sample = { draw1: { first: 5, winnable: Buffer.from([0b00001001, 0b00000010]).toString("base64") } };
-  assert.deepEqual(D.winnable("sample", 1), [5, 8, 14]);
-  assert.ok(D.isWinnable("sample", 1, 8));
-  assert.ok(!D.isWinnable("sample", 1, 9));
-  assert.ok(!D.isWinnable("sample", 3, 8), "a list is for one draw mode");
-  assert.deepEqual(D.winnable("nolist", 1), [], "no list, no claims");
+  assert.deepEqual(D.listed("sample", "draw1"), [5, 8, 14]);
+  assert.ok(D.isListed("sample", "draw1", 8));
+  assert.ok(!D.isListed("sample", "draw1", 9));
+  assert.ok(!D.isListed("sample", "draw3", 8), "a list is for one draw mode");
+  assert.deepEqual(D.listed("nolist", "draw1"), [], "no list, no claims");
+});
+
+test("a game's winnable list is named by draw mode where it has draw modes, and is its one list otherwise", () => {
+  assert.equal(D.winnableList({ drawModes: [1, 3] }, 3), "draw3");
+  assert.equal(D.winnableList({ drawModes: [1, 3] }, 1), "draw1");
+  assert.equal(D.winnableList({ drawModes: null }, 1), "winnable");
 });
 
 test("a deal comes from the list when asked, and is any number otherwise", () => {
@@ -99,16 +105,31 @@ test("a stored order that is damaged, or made for another list, starts a new one
   assert.equal(D.choose("relist", "draw1", first.order, random).order.next, 2);
 });
 
+test("a game's impossible deals can be a list of numbers or a bitset, and either way are never dealt at random", () => {
+  // Bits 1 and 10 set: deals 2 and 11.
+  deals.manyLost = { impossible: { first: 1, deals: Buffer.from([0b00000010, 0b00000100]).toString("base64") } };
+  assert.deepEqual(D.impossible("manyLost"), [2, 11]);
+  assert.ok(D.isImpossible("manyLost", 11) && !D.isImpossible("manyLost", 3));
+  deals.fewLost = { impossible: [9, 4] };
+  assert.deepEqual(D.impossible("fewLost"), [4, 9], "in increasing order");
+  assert.ok(D.isImpossible("fewLost", 9) && !D.isImpossible("fewLost", 5));
+  assert.ok(!D.isImpossible("nolist", 1), "no list, no claims");
+  let calls = 0;
+  const random = () => (calls++ === 0 ? 1 / D.RANGE : 0); // the first try lands on deal 2, the next on deal 1
+  assert.equal(D.choose("manyLost", null, null, random).number, 1);
+  assert.equal(calls, 2);
+});
+
 test("a damaged list offers nothing rather than wrong claims", () => {
   deals.damaged = { draw1: { first: 1, winnable: "%%%not base64%%%" } };
-  assert.deepEqual(D.winnable("damaged", 1), []);
+  assert.deepEqual(D.listed("damaged", "draw1"), []);
   assert.ok(!D.isDealNumber(0) && !D.isDealNumber(1.5) && !D.isDealNumber("7"));
 });
 
 test("deals on the shipped winnable lists are solved again, and the solutions win under the rules", () => {
   for (const drawCount of [1, 3]) {
     const entry = deals.klondike["draw" + drawCount];
-    const numbers = D.winnable("klondike", drawCount);
+    const numbers = D.listed("klondike", "draw" + drawCount);
     assert.ok(numbers.length > 0, `a Draw ${drawCount} list ships`);
     assert.equal(numbers.length, entry.stats.winnable, "the list holds what the generator counted");
     const sample = [0, 1, 2, Math.floor(numbers.length / 2), numbers.length - 1].map((i) => numbers[i]);

@@ -330,7 +330,7 @@
     App.updateTableLabel();
     App.computeLayout();
     App.render({ animate: false });
-    App.announce(`Back to your ${App.game.name} game.`);
+    App.announce(`Back to your ${App.game.asGame}.`);
     App.startClock();
     App.checkStuck(400);
   }

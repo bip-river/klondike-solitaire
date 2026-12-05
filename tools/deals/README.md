@@ -48,7 +48,7 @@ The full run at 100,000 listed more than that small sample suggested: 81% of dea
 
 `freecell.js` writes `js/data/freecell-deals.js`, the lists behind FreeCell's Difficulty choice in the New game dialog, and the deals up to 1,000,000 that can't be won.
 
-FreeCell numbers its deals as Microsoft FreeCell does (`numbered` in `js/games/freecell.js`), so two published lists, both under the MIT License, apply to them:
+FreeCell numbers its deals as Microsoft FreeCell does (`numbered` in `js/games/cell-games.js`), so two published lists, both under the MIT License, apply to them:
 
 - [MicrosoftFreeCell32000-minimal-freecells](https://github.com/shlomif/MicrosoftFreeCell32000-minimal-freecells): for each of deals 1 to 32,000, the fewest free cells it needs to be won (file `msfc32k-min-fc`).
 - [freecell-pro-impossible-deals](https://github.com/shlomif/freecell-pro-impossible-deals): the deals that can't be won with four free cells (file `data/impossible-with-4freecells-deals.txt`). Eight of them are 1,000,000 or below.
@@ -67,7 +67,7 @@ node tools/deals/freecell.js --ratings msfc32k-min-fc --impossible impossible-wi
 
 The levels group the ratings: Easy needs one free cell at most, Medium two, Hard three, Expert all four. Nothing is taken on trust:
 
-1. Every rated deal is solved by `js/solvers/freecell-solver.js` and the solution replayed through the game's own rules. Only a deal that wins that way goes on its level. A deal the solver couldn't settle is tried again with more effort, and one still unsettled is left off.
+1. Every rated deal is solved by `js/solvers/cell-solver.js` and the solution replayed through the game's own rules. Only a deal that wins that way goes on its level. A deal the solver couldn't settle is tried again with more effort, and one still unsettled is left off.
 2. Every impossible deal is searched until the solver has tried every move, which proves it can't be won.
 3. If the solver proves a rated deal can't be won, or wins a deal listed as impossible, the published lists and the game's rules disagree, and nothing is written.
 
@@ -88,3 +88,53 @@ The last run, 50 deals of each rating:
 | 4 | 50 of 50 | 50 of 50 | |
 
 No deal disagreed with its rating.
+
+# Baker's Game: winnable and impossible deals
+
+`bakers.js` writes `js/data/bakers-deals.js`: the list of Baker's Game deals offered by "Winnable deals only", and the list of deals that can't be won.
+
+```sh
+node tools/deals/bakers.js --workers 4
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--first`, `--count` | 1, 32000 | the deal numbers to check (the count a multiple of 8) |
+| `--nodes` | 100000 | the effort limit for each deal |
+| `--retry-nodes` | 2000000 | the effort limit for a second try at the deals the first couldn't settle |
+| `--workers` | one per CPU | parallel solver threads |
+
+Baker's Game numbers its deals as FreeCell does, so deal N is the same cards in both. Unlike FreeCell's, its lists rest on no published one: they come from this game's solver alone (`js/solvers/cell-solver.js`, playing by Baker's Game's rule), which settles a deal either way:
+
+1. A way to win is replayed, move by move, through the game's own rules. Only a replay that ends won puts the deal on the winnable list.
+2. A search that runs out of moves without a win has tried every move the rules allow, which proves the deal can't be won. That puts it on the impossible list.
+3. A deal not settled within the first limit is tried again with the second. One still unsettled goes on neither list, and the output names it (`stats.unsettled`).
+4. If a way to win ever fails its replay, the solver and the rules disagree, and nothing is written.
+
+The last run, deals 1 to 32,000 on 4 cores, took 12 minutes and settled every deal within the first limit: 24,040 can be won (75.1%) and 7,960 can't (24.9%). Half the winnable deals were solved within 789 positions and half the impossible ones proved within 4,601; the longest proof took 52,823. Needs Node 18 or later and nothing else.
+
+`tests/bakers-deals.test.js` checks the counts, that no deal is on both lists, and settles a sample of each again. Regenerate if Baker's Game's rules or the numbered deals ever change.
+
+## A second opinion
+
+Both lists rest on one solver, so `bakers-check.js` asks another: a search that shares no code with the game. It deals each number itself, states Baker's Game's rules itself, moves one card at a time, and looks at every position that can be reached, with none of the solver's shortcuts (no sequences moved as one, no cards sent home on their own, no ranking of positions).
+
+```sh
+node tools/deals/bakers-check.js --workers 4
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--limit` | 300000 | positions looked at per deal; it also bounds memory, about 1 GB per worker at 1,000,000 |
+| `--retry-limit` | 5000000 | for an impossible deal the first limit didn't settle, tried again one at a time |
+| `--winnable` | 2000 | how many deals of the winnable list to sample, evenly spread |
+| `--workers` | one per CPU | parallel threads |
+
+It should find no win in any position reachable from a deal on the impossible list, and no sampled winnable deal with every position looked at and no win. It isn't built to find wins quickly, so "not settled" on a winnable deal says nothing either way. Any disagreement is an error.
+
+The last run, on 4 cores, took 6 minutes and found no disagreement:
+
+| Listed | Checked | Result |
+|---|---|---|
+| impossible | all 7,960 | no win in any position that can be reached; the largest took 166,776 positions to exhaust |
+| winnable | 2,004, evenly spread | 2,002 won; 2 not settled within 300,000 positions; none proved impossible |

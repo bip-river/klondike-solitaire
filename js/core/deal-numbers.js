@@ -5,9 +5,11 @@
 
   Some games also ship named lists of deal numbers checked winnable ahead of time (js/data/<game>-deals.js):
   Klondike one per draw mode ("draw1", "draw3"), FreeCell one per difficulty level ("easy", "medium", "hard",
-  "expert"). Each is a bitset: bit i of the base64 string, least significant bit first, is deal number
-  first + i. A game's data may also list deals known to be impossible ("impossible"), which are never dealt
-  unless asked for by number.
+  "expert"); a game with neither has one list, "winnable" (Baker's Game). Each is a bitset: bit i of the
+  base64 string ("winnable", or "deals" for a list of another kind), least significant bit first, is deal
+  number first + i. A game's data may also say which deals are known to be impossible ("impossible"): a few
+  numbers (FreeCell's eight) or a bitset like the others (Baker's Game's, one deal in four). Those are never
+  dealt unless asked for by number.
 */
 (function (Solitaire) {
   "use strict";
@@ -29,8 +31,9 @@
     const entry = entryFor(gameId, name);
     let numbers = [];
     try {
-      if (entry && typeof entry.winnable === "string" && Number.isInteger(entry.first)) {
-        const bytes = decodeBase64(entry.winnable);
+      const bits = entry && (typeof entry.deals === "string" ? entry.deals : entry.winnable);
+      if (typeof bits === "string" && Number.isInteger(entry.first)) {
+        const bytes = decodeBase64(bits);
         for (let i = 0; i < bytes.length * 8; i++) if (bytes[i >> 3] & (1 << (i & 7))) numbers.push(entry.first + i);
       }
     } catch (error) {
@@ -54,15 +57,17 @@
     return false;
   }
 
-  // Klondike's lists, by draw mode.
-  const winnable = (gameId, drawCount = 1) => listed(gameId, "draw" + drawCount);
-  const isWinnable = (gameId, drawCount, number) => isListed(gameId, "draw" + drawCount, number);
+  // The name of the list a game's deals are checked winnable against, for a game without levels: one per draw
+  // mode where the game has draw modes, otherwise its one list.
+  const winnableList = (game, drawCount) => (game.drawModes ? "draw" + drawCount : "winnable");
 
-  // The deals a game's data says can't be won (only well-formed numbers).
+  // The deals a game's data says can't be won, in increasing order: a list of numbers (only the well-formed
+  // ones count) or a bitset.
   function impossible(gameId) {
-    const list = Solitaire.deals && Solitaire.deals[gameId] && Solitaire.deals[gameId].impossible;
-    return Array.isArray(list) ? list.filter(isDealNumber) : [];
+    const list = entryFor(gameId, "impossible");
+    return Array.isArray(list) ? list.filter(isDealNumber).sort((a, b) => a - b) : listed(gameId, "impossible");
   }
+  const isImpossible = (gameId, number) => (Array.isArray(entryFor(gameId, "impossible")) ? impossible(gameId).includes(number) : isListed(gameId, "impossible", number));
 
   // The first of `names` whose list holds the deal, or null.
   const listOf = (gameId, names, number) => names.find((name) => isListed(gameId, name, number)) || null;
@@ -71,7 +76,7 @@
   function fingerprint(gameId, name) {
     const entry = entryFor(gameId, name);
     if (!entry) return "";
-    const text = entry.first + ":" + entry.winnable;
+    const text = entry.first + ":" + (typeof entry.deals === "string" ? entry.deals : entry.winnable);
     let hash = 0x811c9dc5; // FNV-1a
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
     return hash.toString(16);
@@ -104,10 +109,9 @@
   function choose(gameId, name, order = null, random = Math.random) {
     const numbers = name ? listed(gameId, name) : [];
     if (!numbers.length) {
-      const avoid = impossible(gameId);
       let number;
       do number = 1 + Math.floor(random() * RANGE);
-      while (avoid.includes(number));
+      while (isImpossible(gameId, number));
       return { number, order };
     }
     const list = fingerprint(gameId, name);
@@ -136,5 +140,5 @@
   }
   const format = (number) => "#" + number.toLocaleString("en-US");
 
-  Solitaire.dealNumbers = { RANGE, listed, isListed, winnable, isWinnable, impossible, listOf, choose, parse, isDealNumber, format };
+  Solitaire.dealNumbers = { RANGE, listed, isListed, winnableList, impossible, isImpossible, listOf, choose, parse, isDealNumber, format };
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

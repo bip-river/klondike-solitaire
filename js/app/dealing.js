@@ -34,16 +34,16 @@
     App.checkStuck(1800 + gathering);
   }
 
-  // A deal as the wording describes it: its number; whether it is on the checked-winnable list for the draw
-  // mode being played (a Draw One deal restarted in Draw Three makes no claim); its difficulty level, in a game
-  // with levels; and whether it is one of the deals known to be impossible.
+  // A deal as the wording describes it: its number; whether it is on the game's checked-winnable list, for the
+  // draw mode being played where there are draw modes (a Draw One deal restarted in Draw Three makes no claim);
+  // its difficulty level, in a game with levels; and whether it is one of the deals known to be impossible.
   function describeDeal(candidate, number, draw = App.drawMode) {
     return {
       number,
       label: number ? DealNumbers.format(number) : "",
-      winnable: !!number && !candidate.levels && DealNumbers.isWinnable(candidate.id, draw, number),
+      winnable: !!number && !candidate.levels && DealNumbers.isListed(candidate.id, DealNumbers.winnableList(candidate, draw), number),
       level: (number && candidate.levels && candidate.levels.find((each) => DealNumbers.isListed(candidate.id, each.id, number))) || null,
-      impossible: !!number && DealNumbers.impossible(candidate.id).includes(number),
+      impossible: !!number && DealNumbers.isImpossible(candidate.id, number),
     };
   }
   const dealInfo = () => describeDeal(App.game, App.dealNumber);
@@ -59,7 +59,7 @@
       return App.game.numbered(App.dealNumber);
     }
     const orders = App.readSaved(dealOrderKey(App.game)) || {};
-    const slot = App.game.levels ? App.level : "draw" + App.drawMode;
+    const slot = App.game.levels ? App.level : DealNumbers.winnableList(App.game, App.drawMode);
     const list = App.game.levels ? (App.level === "any" ? null : App.level) : App.winnableOnly ? slot : null;
     const chosen = DealNumbers.choose(App.game.id, list, orders[slot]);
     App.dealNumber = chosen.number;
@@ -102,7 +102,7 @@
       App.showWinDialog();
     } else {
       App.startClock();
-      App.announce(restored ? `Your saved ${App.game.name} game has been restored.` : App.game.describe.newGame(App.drawMode, dealInfo()));
+      App.announce(restored ? `Your saved ${App.game.asGame} has been restored.` : App.game.describe.newGame(App.drawMode, dealInfo()));
       App.checkStuck(400);
     }
   }

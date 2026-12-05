@@ -36,6 +36,10 @@
     });
   }
 
+  // Does the game ship a list of deals checked winnable (one per draw mode, where it has draw modes)? A game
+  // with levels deals from those instead.
+  const hasWinnableList = (game) => !game.levels && DealNumbers.listed(game.id, DealNumbers.winnableList(game, game.modeOf())).length > 0;
+
   // The typed deal number, checked as it is typed: what it is, and the button that plays it.
   function updateAskedDeal() {
     const game = App.game;
@@ -52,7 +56,10 @@
       const deal = App.describeDeal(game, asked, draw);
       if (deal.impossible) text = `Deal ${deal.label} can't be won: every way of playing it has been tried.`;
       else if (deal.level) text = `Deal ${deal.label} is rated ${deal.level.name}: it needs ${deal.level.needs}.`;
-      else if (game.drawModes) text = deal.winnable ? `Deal ${deal.label} is checked winnable in ${game.describe.mode(draw).name}.` : `Deal ${deal.label} hasn't been checked winnable in ${game.describe.mode(draw).name}.`;
+      else if (game.drawModes || hasWinnableList(game)) {
+        const mode = game.drawModes ? ` in ${game.describe.mode(draw).name}` : "";
+        text = deal.winnable ? `Deal ${deal.label} is checked winnable${mode}.` : `Deal ${deal.label} hasn't been checked winnable${mode}.`;
+      }
     }
     note.textContent = text;
     note.hidden = !text;
@@ -68,12 +75,13 @@
   // The dialog shows the game's own options, set to the ones it is playing with.
   function openNewGameDialog() {
     const game = App.game;
-    $("new-game-title").textContent = `New ${game.name} game`;
+    $("new-game-title").textContent = `New ${game.asGame}`;
     $("draw-mode-row").hidden = !game.drawModes;
     $("draw-mode").replaceChildren(...(game.drawModes || []).map((n) => option(String(n), game.describe.mode(n).name)));
     if (game.drawModes) $("draw-mode").value = String(App.drawMode);
-    // Offered for games with a checked-winnable list.
-    $("winnable-row").hidden = !DealNumbers.winnable(game.id, 1).length;
+    // Offered for games with a checked-winnable list, with what the list promises in the game's own words.
+    $("winnable-row").hidden = !hasWinnableList(game);
+    $("winnable-row").querySelector(".menu-note").textContent = game.describe.winnableNote;
     $("winnable-only").checked = App.winnableOnly;
     $("level-row").hidden = !game.levels;
     $("deal-level").replaceChildren(option("any", "Any"), ...(game.levels || []).map((level) => option(level.id, level.name)));

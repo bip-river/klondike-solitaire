@@ -4,7 +4,7 @@
 
   It uses the game's solver, which sees every card. "Could be won" means the solver found a way; "can't" means
   a complete search found none, which is a proof. Klondike's usual search isn't complete, so a second one makes
-  sure (js/solvers/klondike-solver.js); FreeCell's always is (js/solvers/freecell-solver.js). Anything less
+  sure (js/solvers/klondike-solver.js); FreeCell's always is (js/solvers/cell-solver.js). Anything less
   certain says nothing: a position the solver couldn't settle within its effort limit stops the question, so
   the table never claims a move lost a deal unless it did.
 
@@ -27,7 +27,8 @@
   - planFor(position) is the way to win it found so far, or null; FreeCell's Hint follows it.
   - statusOf(line) is what's known of line's current position: "win", "lost", "unknown", or undefined.
   options: maxNodes, the solver's effort limit for a position; scoutNodes, a smaller limit for a position that
-  comes soon after one the solver couldn't settle (see effort); now, a clock in milliseconds.
+  comes soon after one the solver couldn't settle (see effort); now, a clock in milliseconds; wantPlans, for a
+  game whose Hint follows the ways to win found here (see needsPlan).
 */
 (function (Solitaire) {
   "use strict";
@@ -35,9 +36,10 @@
   const SLICE = 100; // positions the solver examines between looks at the clock
   const RECOVERY = 5; // after the first position it couldn't settle, this many positions only scout (see effort)
 
-  function watch(game, solver, drawCount, { maxNodes = 100000, scoutNodes = 5000, now = () => performance.now() } = {}) {
+  function watch(game, solver, drawCount, { maxNodes = 100000, scoutNodes = 5000, now = () => performance.now(), wantPlans = false } = {}) {
     const known = new Map(); // position -> "win" | "lost" | "unknown"
     const plans = new Map(); // position -> a way to win it, where one was found
+    const planless = new Set(); // positions marked won whose way to win was looked for and not found
     let job = null; // the search under way: { position, nodes, complete, search }
     let misses = 0; // full-effort searches that couldn't settle their position, this game
 
@@ -63,6 +65,12 @@
       return hard ? scoutNodes : maxNodes;
     }
 
+    // A position marked won, from a checked list, comes with no way to win it. Where Hint follows these ways
+    // (wantPlans), that's still to find: without it Hint would fall back on its own ranking for the first move
+    // of a deal, which can be the move that loses it. Looked for once; a search that reaches its effort limit
+    // leaves the position won, as marked.
+    const needsPlan = (position, status) => wantPlans && status === "win" && !plans.has(position) && !planless.has(position);
+
     // The position whose answer is needed next, or the answer itself.
     // - A search already under way is finished while its position is still in the game, even if moves have been
     //   made since: dropping it for the newest position each time would, in a hard stretch, never finish any.
@@ -73,7 +81,7 @@
       const status = (i) => (firstLost >= 0 && i > firstLost ? "lost" : known.get(line[i]));
       const last = line.length - 1;
       const current = status(last);
-      if (current === undefined) {
+      if (current === undefined || needsPlan(line[last], current)) {
         if (job && line.includes(job.position)) return { position: job.position };
         const from = settledBefore(line, last);
         return { position: line[last], nodes: effort(line, last, from), from };
@@ -119,9 +127,14 @@
           job = start(position, job.nodes, true);
           continue;
         }
-        known.set(position, found.result === "win" ? "win" : found.result === "notFound" ? "lost" : "unknown");
-        if (found.result === "unknown" && job.nodes >= maxNodes) misses++;
+        // A position marked won stays won when the search for its way to win gives up: the list it came from
+        // tried harder. That isn't a position the solver couldn't settle, so it doesn't count as a miss.
+        if (!(found.result === "unknown" && known.get(position) === "win")) {
+          known.set(position, found.result === "win" ? "win" : found.result === "notFound" ? "lost" : "unknown");
+          if (found.result === "unknown" && job.nodes >= maxNodes) misses++;
+        }
         if (found.plan) plans.set(position, found.plan);
+        else if (known.get(position) === "win") planless.add(position);
         job = null;
         return true;
       }

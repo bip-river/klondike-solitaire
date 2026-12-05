@@ -1,6 +1,8 @@
 /*
-  A FreeCell solver, with no page code: from a position, a way to win, made of the game's own moves
-  (js/games/freecell.js). Every card shows in FreeCell, so Hint may follow it without peeking at anything.
+  A solver for the games played with free cells (js/games/cell-games.js: FreeCell, Baker's Game), with no
+  page code: from a position, a way to win, made of the game's own moves. Every card shows in these games,
+  so Hint may follow it without peeking at anything. Each game of the family that's on offer gets its own:
+  Solitaire.solvers.freecell, Solitaire.solvers.bakers.
 
   It looks at the most promising position first (best-first), never at one it has already seen, and after each
   move sends home the cards no card could need, as the table does. Its moves are every move the rules allow,
@@ -20,20 +22,19 @@
   A position looks more promising with more cards home, the next card each foundation needs nearer the top of
   its column, fewer cards sitting on lower ones, and more free spaces, an empty column counting as two free
   cells: the measure of the "Keep a column empty" lesson's player (js/solvers/sight-player.js), weighted more
-  towards digging out the cards the foundations need next. On deals 1 to 600 that left 1 deal unsettled
-  within 100,000 positions, against 4.
+  towards digging out the cards the foundations need next. On FreeCell's deals 1 to 600 that left 1 deal
+  unsettled within 100,000 positions, against 4.
 */
 (function (Solitaire) {
   "use strict";
 
-  const { SUITS, cardColor, encodeCard } = Solitaire.cards;
+  const { SUITS, encodeCard } = Solitaire.cards;
   const EMPTY_COLUMN = 2; // an empty column is worth this many free cells
 
-  const follows = (below, card) => below.rank === card.rank + 1 && cardColor(below) !== cardColor(card);
-
-  function runStart(pile) {
+  // Where the movable sequence at the top of a column starts, by the game's build rule.
+  function runStart(game, pile) {
     let start = pile.length - 1;
-    while (start > 0 && follows(pile[start - 1], pile[start])) start--;
+    while (start > 0 && game.follows(pile[start - 1], pile[start])) start--;
     return start;
   }
 
@@ -50,7 +51,7 @@
     const sources = [];
     state.cells.forEach((pile, i) => pile.length && sources.push({ location: "cell" + i, index: 0 }));
     state.tableau.forEach((pile, col) => {
-      if (pile.length) for (let index = runStart(pile); index < pile.length; index++) sources.push({ location: "tableau" + col, index });
+      if (pile.length) for (let index = runStart(game, pile); index < pile.length; index++) sources.push({ location: "tableau" + col, index });
     });
     const cell = state.cells.findIndex((pile) => !pile.length);
     for (const source of sources) {
@@ -60,7 +61,7 @@
       if (game.canMoveToFoundation(state, source)) moves.push({ source, target: { type: "foundation" }, card: code });
       let triedEmpty = false;
       state.tableau.forEach((pile, col) => {
-        if (pile.length && !follows(pile[pile.length - 1], card)) return; // the rules' first test, made cheaply
+        if (pile.length && !game.follows(pile[pile.length - 1], card)) return; // the rules' first test, made cheaply
         if ((!pile.length && triedEmpty) || !game.canMoveToColumn(state, source, col)) return;
         if (!pile.length) {
           triedEmpty = true;
@@ -152,8 +153,7 @@
 
   // Positions are kept encoded (game.encode), with the moves that led to each from its parent, to keep a
   // large search small in memory.
-  function search(gameState, { maxNodes = 100000 } = {}) {
-    const game = Solitaire.games.freecell;
+  function search(game, gameState, { maxNodes = 100000 } = {}) {
     let result = null;
     let order = 0;
     const seen = new Set();
@@ -206,7 +206,6 @@
     return { step, get nodes() { return seen.size; } };
   }
 
-  const solve = (gameState, options) => search(gameState, options).step();
 
   // The moves marked auto are passed over: the cards no card could need go home after every move here, as
   // they do on the table, and as they did while the plan was found.
@@ -230,7 +229,15 @@
     return game.isWon(state);
   }
 
+  // A game's own solver. complete: its "notFound" is always a proof (js/core/lost-move.js needs no second
+  // search to be sure).
+  const solverFor = (game) => ({
+    solve: (gameState, options) => search(game, gameState, options).step(),
+    search: (gameState, options) => search(game, gameState, options),
+    replay,
+    complete: true,
+  });
+
   Solitaire.solvers = Solitaire.solvers || {};
-  // complete: its "notFound" is always a proof (js/core/lost-move.js needs no second search to be sure).
-  Solitaire.solvers.freecell = { solve, search, replay, complete: true };
+  for (const game of Object.values(Solitaire.games)) if (game.family === "cells") Solitaire.solvers[game.id] = solverFor(game);
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

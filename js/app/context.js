@@ -28,7 +28,7 @@
 
   const APP_KEY = "heritage-solitaire-v1";
   const saveKey = (g) => `heritage-${g.id}-save-v1`;
-  const dealOrderKey = (g) => `heritage-${g.id}-deal-order-v1`; // where each draw mode is in its winnable list
+  const dealOrderKey = (g) => `heritage-${g.id}-deal-order-v1`; // where the game is in each of its lists of deals
   const STATS_KEY = "heritage-stats-v1"; // lifetime statistics for every game (js/core/stats.js)
   const LESSONS_KEY = "heritage-lessons-v1"; // which lessons have been finished
   const SAVE_VERSION = 2;

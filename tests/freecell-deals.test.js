@@ -38,7 +38,7 @@ test("a numbered deal is a fresh, whole deal: 52 different cards face up, four c
 
 test("the shipped levels: disjoint, as counted, and a sample of each solved again and won under the rules", () => {
   require("../js/core/deal-numbers.js");
-  require("../js/solvers/freecell-solver.js");
+  require("../js/solvers/cell-solver.js");
   require("../js/data/freecell-deals.js");
   const { dealNumbers: D, solvers, deals } = globalThis.Solitaire;
   const seen = new Set();

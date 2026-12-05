@@ -78,7 +78,8 @@
     $("deal-label").textContent = parts.join(" · ");
     $("table-label").textContent = [App.game.name, ...parts].join(" · ");
     document.title = `${App.game.name} Solitaire`;
-    document.querySelector(".game-panel").setAttribute("aria-label", `${App.game.name} Solitaire game`);
+    // "Klondike Solitaire game"; a name that already says game ("Baker's Game") needs no second one.
+    document.querySelector(".game-panel").setAttribute("aria-label", `${App.game.name} Solitaire${App.game.asGame === App.game.name ? "" : " game"}`);
   }
 
   Object.assign(App, { setStatus, announce, formatTime, startClock, stopClock, updateControls, updateTableLabel });

@@ -4,45 +4,48 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#123d32">
-  <meta name="description" content="Classic, mobile-friendly solitaire: Klondike and FreeCell.">
+  <meta name="description" content="Classic, mobile-friendly solitaire: Klondike, FreeCell and Baker's Game.">
   <title>Solitaire</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=2a59d410">
+  <link rel="stylesheet" href="style.css?v=da41fb56">
   <!-- Plain scripts, run in this order, so the game opens straight from disk with no build step. -->
   <script src="js/core/cards.js?v=df1d9b0c" defer></script>
-  <script src="js/core/deal-numbers.js?v=1d254d08" defer></script>
+  <script src="js/core/deal-numbers.js?v=bd08f2cb" defer></script>
   <script src="js/data/klondike-deals.js?v=013d0185" defer></script>
-  <script src="js/data/freecell-deals.js?v=c18ed206" defer></script>
+  <script src="js/data/freecell-deals.js?v=6c9d1b26" defer></script>
+  <script src="js/data/bakers-deals.js?v=98c1b7a8" defer></script>
   <script src="js/core/stats.js?v=ab299a56" defer></script>
   <script src="js/core/preferences.js?v=63801dab" defer></script>
   <script src="js/core/sound.js?v=85ea055f" defer></script>
   <script src="js/ui/motion.js?v=31e669e3" defer></script>
-  <script src="js/games/registry.js?v=0158ecbb" defer></script>
-  <script src="js/games/klondike.js?v=7c57be49" defer></script>
-  <script src="js/games/freecell.js?v=e839ddf3" defer></script>
-  <script src="js/core/hints.js?v=ad9417ba" defer></script>
+  <script src="js/games/registry.js?v=2158cd2d" defer></script>
+  <script src="js/games/klondike.js?v=d6f999e5" defer></script>
+  <script src="js/games/cell-games.js?v=9ab2e3cf" defer></script>
+  <script src="js/games/freecell.js?v=859cf513" defer></script>
+  <script src="js/games/bakers.js?v=1089518f" defer></script>
+  <script src="js/core/hints.js?v=8564024c" defer></script>
   <script src="js/solvers/klondike-solver.js?v=3334b7e2" defer></script>
-  <script src="js/solvers/freecell-solver.js?v=b2d998ce" defer></script>
-  <script src="js/core/lost-move.js?v=6b78bf84" defer></script>
+  <script src="js/solvers/cell-solver.js?v=b5fba688" defer></script>
+  <script src="js/core/lost-move.js?v=bd5bfb64" defer></script>
   <script src="js/core/lessons.js?v=3382e382" defer></script>
   <script src="js/data/lessons.js?v=119237f0" defer></script>
   <script src="js/data/odds.js?v=735b8be7" defer></script>
-  <script src="js/app/context.js?v=c4ff8a4f" defer></script>
+  <script src="js/app/context.js?v=d1cf01eb" defer></script>
   <script src="js/app/storage.js?v=1c46afb5" defer></script>
-  <script src="js/app/status.js?v=febfc2a4" defer></script>
-  <script src="js/app/layout.js?v=37be0cfe" defer></script>
+  <script src="js/app/status.js?v=0199c76f" defer></script>
+  <script src="js/app/layout.js?v=07b476a2" defer></script>
   <script src="js/app/animation.js?v=7f19d896" defer></script>
   <script src="js/app/render.js?v=8de706ce" defer></script>
   <script src="js/app/selection.js?v=012de777" defer></script>
   <script src="js/app/moves.js?v=78903111" defer></script>
-  <script src="js/app/advice.js?v=46c50e5f" defer></script>
+  <script src="js/app/advice.js?v=93bf014c" defer></script>
   <script src="js/app/input.js?v=2534675f" defer></script>
   <script src="js/app/statistics.js?v=5d6f5619" defer></script>
-  <script src="js/app/lesson-mode.js?v=2502fbfb" defer></script>
-  <script src="js/app/dealing.js?v=84e729e7" defer></script>
-  <script src="js/app/new-game-dialog.js?v=d1cd1067" defer></script>
+  <script src="js/app/lesson-mode.js?v=5f4f6851" defer></script>
+  <script src="js/app/dealing.js?v=87ea9fe0" defer></script>
+  <script src="js/app/new-game-dialog.js?v=b8f5661b" defer></script>
   <script src="js/app/games-dialog.js?v=76f607e0" defer></script>
   <script src="js/app/rules-dialog.js?v=77a549a3" defer></script>
   <script src="js/app/settings-dialog.js?v=8a791b3f" defer></script>
@@ -120,7 +123,7 @@
     </div>
     <div id="winnable-row">
       <label class="menu-check"><input id="winnable-only" type="checkbox" checked> Winnable deals only</label>
-      <p class="menu-note">Each deal can be won, though a wrong guess can still lose it. The hardest deals are left out.</p>
+      <p class="menu-note"></p>
     </div>
     <div id="level-row" hidden>
       <label class="menu-label" for="deal-level">Difficulty</label>

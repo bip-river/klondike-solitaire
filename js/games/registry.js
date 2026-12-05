@@ -69,6 +69,7 @@
     drawn: () => "",
     stockHint: () => "",
     foundationFixed: "Cards on the foundations stay there.", // for games whose foundation cards can't come back
+    winnableNote: "Each deal can be won.", // under "Winnable deals only", for a game with a checked-winnable list
   };
 
   // What's wrong with a game module, as a list of short reasons; empty when it can be registered.
@@ -83,6 +84,7 @@
     if (!(Number.isInteger(table.columns) && table.columns > 0)) found.push("table.columns");
     if (!(table.sideUnits > 0 && table.sideGaps >= 0)) found.push("table.sideUnits and table.sideGaps (card sizes for phones on their side)");
     if (table.cells !== undefined && !(Number.isInteger(table.cells) && table.cells >= 0)) found.push("table.cells, a whole number");
+    if (table.emptyColumn !== undefined && typeof table.emptyColumn !== "string") found.push("table.emptyColumn, the mark an empty column shows");
     const needed = [...REQUIRED, ...(table.stock ? WITH_STOCK : []), ...(table.hiddenCards ? WITH_HIDDEN : []), ...(table.cells ? WITH_CELLS : [])];
     for (const name of needed) if (!has(name)) found.push(name);
     const words = [...WORDING, ...(table.stock ? WORDING_WITH_STOCK : []), ...(table.cells ? WORDING_WITH_CELLS : [])];
@@ -112,9 +114,12 @@
       hintFollowsSolver: false, // may Hint follow the solver's way to win? Only where every card shows
       ...NOTHING,
       ...def,
-      table: { stock: false, cells: 0, hiddenCards: false, ...def.table },
+      // emptyColumn: the mark an empty column shows, for a game where not every card may start one ("K").
+      table: { stock: false, cells: 0, hiddenCards: false, emptyColumn: "", ...def.table },
       describe: { ...QUIET, ...def.describe },
     };
+    // The game named as a game of it: "Klondike game", "FreeCell game", and "Baker's Game" as it is.
+    game.asGame = /\bgame$/i.test(game.name) ? game.name : `${game.name} game`;
     // A draw mode this game has: the one given when it's one of them, else the first (1 for games without).
     game.modeOf = (value) => (game.drawModes ? (game.drawModes.includes(value) ? value : game.drawModes[0]) : 1);
     Solitaire.games[game.id] = game;

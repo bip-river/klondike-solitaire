@@ -6,7 +6,7 @@
 
   Usage: node tools/deals/freecell-ratings.js --ratings msfc32k-min-fc [--per 50] [--nodes 3000000]
 
-  The game has four free cells, and positions are stored in its four-cell format (js/games/freecell.js,
+  The game has four free cells, and positions are stored in its four-cell format (js/games/cell-games.js,
   encode and decode). To search a table with fewer, this tool pads each stored position with cells that stay
   empty, because they don't exist on the table being searched; nothing else changes.
 */
@@ -15,7 +15,7 @@ const path = require("path");
 
 const ROOT = path.resolve(__dirname, "../..");
 globalThis.window = globalThis;
-for (const file of ["js/core/cards.js", "js/games/registry.js", "js/games/freecell.js", "js/solvers/freecell-solver.js"]) require(path.join(ROOT, file));
+for (const file of ["js/core/cards.js", "js/games/registry.js", "js/games/cell-games.js", "js/games/freecell.js", "js/solvers/cell-solver.js"]) require(path.join(ROOT, file));
 const { games, solvers } = globalThis.Solitaire;
 const F = games.freecell;
 const S = solvers.freecell;
