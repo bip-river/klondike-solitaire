@@ -1,5 +1,5 @@
 /*
-  What Hint suggests next, for any game. The table (js/app.js) asks it, and so do the tools that measure how
+  What Hint suggests next, for any game. The table (js/app/advice.js) asks it, and so do the tools that measure how
   often following Hint wins, so both follow exactly the same suggestions.
 
   In FreeCell, where every card shows, the table passes in a way to win found by the solver

@@ -3,7 +3,7 @@
   - Base rules: phones in portrait (a small title, every control in one bar at the bottom within thumb reach).
   - (min-width: 700px) and (min-height: 521px): tablets and desktops (the framed parlor table, controls beneath).
   - (orientation: landscape) and (max-height: 520px): phones on their side (controls in a right rail, piles beside the tableau).
-  Card size (--card-w, --card-h, --index-size, --tableau-h) is measured and set by js/app.js so the
+  Card size (--card-w, --card-h, --index-size, --tableau-h) is measured and set by js/app/layout.js so the
   whole table fits the screen; the values below are only fallbacks. <html data-game="…"> names the game
   on the table, for the few rules that differ by game.
 */
@@ -83,13 +83,59 @@ button { font: inherit; color: inherit; cursor: pointer; }
     calc(8px + var(--safe-left));
 }
 
-.topbar { margin: 0 4px 6px; }
+/* The top of the table: the game being played, which opens the list of games, and the deal beside it. */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  margin: 0 4px 4px;
+}
 
-.topbar h1 {
-  margin: 0;
+.game-title { flex: none; margin: 0; font-size: inherit; }
+
+.game-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
   color: #e6dcc4;
   font: 700 18px "Playfair Display", Georgia, serif;
   letter-spacing: 0.2px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.game-switch:active { background: #ffffff1a; }
+
+/* A small chevron: there's more than one game. */
+.game-switch-mark {
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-right: 2px solid var(--gold);
+  border-bottom: 2px solid var(--gold);
+  transform: rotate(45deg);
+}
+
+.deal-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #8fa99a;
+  font-size: 12px;
+  letter-spacing: 0.3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .game-switch:hover { background: #ffffff12; }
 }
 
 .eyebrow {
@@ -240,10 +286,11 @@ input:focus-visible,
 }
 
 .table-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.table-label { display: none; } /* named at the top of the table, except on a phone on its side */
 .can-move { flex: none; margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
 .can-move strong { color: var(--cream); font-weight: 700; }
 
-/* The menu: a small panel beside its button (placed by js/app.js). */
+/* The menu: a small panel beside its button (placed by js/app/menu.js). */
 .menu-popover {
   position: fixed;
   inset: auto;
@@ -278,8 +325,10 @@ input:focus-visible,
 .menu-item:active { background: #ffffff1a; }
 .menu-item .icon-bars,
 .menu-item .icon-book,
+.menu-item .icon-cards,
 .menu-item-icon { width: 18px; color: var(--gold); text-align: center; font-size: 17px; }
-.icon-book { display: block; height: 1.05em; }
+.icon-book,
+.icon-cards { display: block; height: 1.05em; }
 
 /* ---------- Board ---------- */
 
@@ -639,6 +688,52 @@ input:focus-visible,
   .lesson-item:hover { background: #ffffff14; }
 }
 
+/* ---------- Games and rules ---------- */
+
+.games-dialog p.games-intro,
+.settings-kept { margin: -6px 0 12px; text-align: center; }
+.settings-kept { margin: 18px 0 0; }
+
+.game-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 10px;
+  width: 100%;
+  min-height: 60px;
+  margin: 4px 0;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--cream);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.game-item.is-current { border-color: #8ba99566; background: #ffffff0a; }
+.game-item:active { background: #ffffff1a; }
+.game-item-name { grid-column: 1; font: 700 18px "Playfair Display", Georgia, serif; }
+.game-item-summary { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.game-item-status {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .game-item:hover { background: #ffffff14; }
+}
+
+.rules-list { margin: 0 0 6px; padding-left: 20px; color: #e6e0d3; font-size: 14px; line-height: 1.45; }
+.rules-list li { margin: 0 0 8px; padding-left: 2px; }
+.rules-list li::marker { color: var(--gold); }
+.rules-list li:first-child { color: var(--cream); font-weight: 600; } /* the goal */
+
 /* ---------- Statistics ---------- */
 
 .icon-bars { display: block; height: 0.9em; }
@@ -657,7 +752,8 @@ input:focus-visible,
 
 .high-contrast { --cream: #fffdf5; --muted: #fff; --gold: #ffe08a; --red: #a90018; --felt: #064332; }
 .high-contrast .game-panel { border: 2px solid #ffe08a; }
-.high-contrast .status-row p { color: #fff; }
+.high-contrast .status-row p,
+.high-contrast .deal-label { color: #fff; }
 .high-contrast .card { border: 2px solid #202020; }
 .high-contrast .card.face-down { border: 3px solid #fff; }
 
@@ -667,8 +763,9 @@ input:focus-visible,
   :root { --bar-h: 0px; }
 
   .app { padding: calc(22px + var(--safe-top)) 28px 18px; }
-  .topbar { margin: 0 2px 14px; }
-  .topbar h1 { font-size: 24px; }
+  .topbar { margin: 0 2px 8px; }
+  .game-switch { min-height: 40px; font-size: 24px; }
+  .deal-label { font-size: 13px; }
 
   .game-panel {
     padding: 14px 20px 12px;
@@ -727,14 +824,10 @@ input:focus-visible,
       calc(8px + var(--safe-left));
   }
 
-  /* No room for a title: the table takes the height. */
-  .topbar {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
+  /* No room at the top: the table takes the height, and the line under it names the game and deal. The Menu
+     has the list of games. */
+  .topbar { display: none; }
+  .table-label { display: block; }
 
   .game-panel { padding: 6px 8px 2px; border-radius: 10px; }
 

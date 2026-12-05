@@ -552,8 +552,18 @@
   // ---------------------------------------------------------------------------
 
   const describe = {
+    // For the list of games, and the Rules dialog (docs/rules.md says the same; a test keeps them in step).
+    summary: "The classic: turn over the hidden cards and draw from the stock as you build down in alternating colors.",
+    rules: [
+      "Goal: move all 52 cards to the four foundations.",
+      "Build each foundation upward by suit, starting with an Ace.",
+      "Build tableau columns downward in alternating colors (for example, a black 8 on a red 9).",
+      "Move a face-up sequence together when its first card fits the destination column.",
+      "Only a King can start an empty tableau column.",
+      "Draw from the stock one card at a time, or three at a time in Draw Three.",
+      "When the stock runs out, turn the waste pile over to go through it again, in the same order.",
+    ],
     mode: (drawCount) => (drawCount === 3 ? { name: "Draw Three" } : { name: "Draw One" }),
-    tableNote: () => "", // nothing to keep in view during play
     autoFinished: "The remaining foundation moves were completed automatically.",
     stuckSummary: "Nothing more can be played, even after going through the stock again.",
     newGame: (drawCount, deal = {}) =>
@@ -565,10 +575,6 @@
     stockHint: (state) => (state.stock.length ? "Try drawing from the stock." : "Try turning the waste pile over and drawing again."),
     emptyFoundation: (i) => `The ace of ${SUIT_NAMES[SUITS[i]]} starts this foundation.`,
     foundationBack: (card) => `Tap a highlighted column to move the ${cardName(card)} back down.`,
-    // Part of every game's wording, though Klondike never needs them: its foundation cards can come back
-    // down, and it has no free cells.
-    foundationFixed: "Cards on the foundations stay there.",
-    cellRejection: () => "Klondike has no free cells.",
     noMove: (state, source) => `No move for the ${cardName(getRun(state, source)[0])} right now.`,
 
     columnRejection(state, source, col) {
@@ -590,14 +596,14 @@
     },
   };
 
-  Solitaire.games = Solitaire.games || {};
-  Solitaire.games.klondike = {
+  Solitaire.registerGame({
     id: "klondike",
     name: "Klondike",
     // The table's shape. sideUnits and sideGaps size the cards for phones on their side: the card widths and
     // gaps across the screen (stock and fanned waste, seven columns, two foundations wide).
     table: { stock: true, cells: 0, columns: 7, hiddenCards: true, sideUnits: 10.44, sideGaps: 13 },
-    drawModes: true,
+    // Draw One and Draw Three (describe.mode names them); a new player starts with the first.
+    drawModes: [1, 3],
     // Each card the automatic finish plays is its own step to undo.
     groupAutoMoves: false,
     // Deal numbers are the seeded shuffle's (numbered, above).
@@ -613,7 +619,6 @@
     validSource,
     canMoveToColumn,
     canMoveToFoundation,
-    canMoveToCell: () => false, // Klondike has no free cells
     moveToColumn,
     moveToFoundation,
     canDraw,
@@ -634,5 +639,5 @@
     decode,
     read,
     describe,
-  };
+  });
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

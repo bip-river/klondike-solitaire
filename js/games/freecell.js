@@ -157,10 +157,6 @@
     return { type: "cell", cards, revealed: [] };
   }
 
-  // FreeCell has no stock and no hidden cards.
-  const canDraw = () => false;
-  const canTurnOver = () => false;
-
   // Where one tap sends a card: its foundation, else the one column with cards that takes it, else a free
   // cell (for a single card), else an empty column. Free cells come before empty columns because an empty
   // column is worth more: it doubles how many cards can move together.
@@ -286,8 +282,6 @@
     return found.sort((a, b) => b.priority - a.priority);
   }
 
-  const reachableWasteCards = () => [];
-  const stockCouldHelp = () => false;
   const isStuck = (state) => !isWon(state) && candidateMoves(state).length === 0;
 
   // ---------------------------------------------------------------------------
@@ -337,7 +331,17 @@
   // ---------------------------------------------------------------------------
 
   const describe = {
-    mode: () => ({ name: "Four free cells" }),
+    // For the list of games, and the Rules dialog (docs/rules.md says the same; a test keeps them in step).
+    summary: "Every card face up from the start, and four free cells to work with. Nearly every deal can be won.",
+    rules: [
+      "Goal: move all 52 cards to the four foundations.",
+      "All 52 cards are dealt face up into eight columns.",
+      "Build each foundation upward by suit, starting with an Ace. Cards on the foundations stay there.",
+      "Build tableau columns downward in alternating colors. Any card can start an empty column.",
+      "Each of the four free cells holds one card.",
+      "A sequence moves together when there is room to move it one card at a time: one more card than the empty free cells, doubled for each empty column that isn't the destination.",
+      "A card goes to its foundation automatically when no card left in play could still need it (an Ace or 2, or any card once both foundations of the other color reach the rank below it). This can be turned off in Settings (Send cards home when there's nothing to decide).",
+    ],
     // Kept in view during play: how many cards can move together right now.
     tableNote: (state) => `Can move ${maxRun(state, false)}`,
     autoFinished: "Cards no other card can need were sent to the foundations.",
@@ -347,11 +351,16 @@
         ? `FreeCell deal ${deal.label}: this one can't be won. Every card is face up, so see how far you get.`
         : `New FreeCell game dealt${deal.label ? `: deal ${deal.label}${deal.level ? `, ${deal.level.name}` : ""}` : ""}. Every card is face up, so plan ahead.`,
     moved: (result) => (result.type === "cell" ? "Card parked in a free cell." : "Card moved."),
-    drawn: () => "",
-    stockHint: () => "",
     emptyFoundation: (i) => `The ace of ${SUIT_NAMES[SUITS[i]]} starts this foundation.`,
     foundationBack: (card) => `The ${cardName(card)} stays on its foundation.`,
     foundationFixed: "In FreeCell, cards on the foundations stay there.",
+    // What a difficulty level deals from (level null for Any), for the New game dialog.
+    levelNote: ({ level, listed, range, impossible }) =>
+      !level
+        ? `Any of Microsoft's ${range.toLocaleString("en-US")} numbered deals${impossible ? `, except the ${impossible} that can't be won` : ""}.`
+        : listed
+          ? `Deals that need ${level.needs} to be won: ${listed.toLocaleString("en-US")} of Microsoft's first 32,000.`
+          : "This level's list is missing, so any deal will be dealt.",
 
     noMove(state, source) {
       const run = getRun(state, source);
@@ -397,14 +406,13 @@
       : "That move isn't allowed.";
   }
 
-  Solitaire.games = Solitaire.games || {};
-  Solitaire.games.freecell = {
+  // FreeCell has no stock and no hidden cards: the registry fills in drawing and turning over as doing nothing.
+  Solitaire.registerGame({
     id: "freecell",
     name: "FreeCell",
     // The table's shape. Phones on their side fit eight columns plus the cells and foundations stacked two
     // wide on either side.
     table: { stock: false, cells: CELLS, columns: COLUMNS, hiddenCards: false, sideUnits: 12, sideGaps: 15 },
-    drawModes: false,
     // Cards sent home automatically are part of the move that freed them, and undo with it.
     groupAutoMoves: true,
     // Every card shows, so Hint may follow a way to win found by the solver (js/solvers/freecell-solver.js).
@@ -435,21 +443,15 @@
     moveToColumn,
     moveToFoundation,
     moveToCell,
-    canDraw,
-    draw: () => ({ type: "draw", drawn: [], revealed: [] }),
-    canTurnOver,
-    turnOver: () => ({ type: "turn", revealed: [] }),
     tapDestination,
     canAutoFinish,
     autoFinishSources,
     isSafeHome,
     candidateMoves,
-    reachableWasteCards,
-    stockCouldHelp,
     isStuck,
     encode,
     decode,
     read,
     describe,
-  };
+  });
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

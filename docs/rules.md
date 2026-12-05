@@ -1,0 +1,24 @@
+# Rules
+
+The same rules are shown in the game (Menu → Rules), from each game's module (`describe.rules` in
+`js/games/klondike.js` and `js/games/freecell.js`). A test checks that this page and the modules agree.
+
+## Klondike
+
+- Goal: move all 52 cards to the four foundations.
+- Build each foundation upward by suit, starting with an Ace.
+- Build tableau columns downward in alternating colors (for example, a black 8 on a red 9).
+- Move a face-up sequence together when its first card fits the destination column.
+- Only a King can start an empty tableau column.
+- Draw from the stock one card at a time, or three at a time in Draw Three.
+- When the stock runs out, turn the waste pile over to go through it again, in the same order.
+
+## FreeCell
+
+- Goal: move all 52 cards to the four foundations.
+- All 52 cards are dealt face up into eight columns.
+- Build each foundation upward by suit, starting with an Ace. Cards on the foundations stay there.
+- Build tableau columns downward in alternating colors. Any card can start an empty column.
+- Each of the four free cells holds one card.
+- A sequence moves together when there is room to move it one card at a time: one more card than the empty free cells, doubled for each empty column that isn't the destination.
+- A card goes to its foundation automatically when no card left in play could still need it (an Ace or 2, or any card once both foundations of the other color reach the rank below it). This can be turned off in Settings (Send cards home when there's nothing to decide).

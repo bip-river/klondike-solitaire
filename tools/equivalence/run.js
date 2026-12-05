@@ -26,6 +26,9 @@ const KEY = "heritage-klondike-save-v1"; // Klondike's saved game
 const APP_KEY = "heritage-solitaire-v1"; // app-wide preferences and current game, in versions that have it
 const FREECELL_KEY = "heritage-freecell-save-v1";
 const FREECELL = "js/games/freecell.js";
+// Kept apart from the games' saves, and recorded in every scenario: statistics, finished lessons, and where each
+// list of deals has got to.
+const OTHER_KEYS = ["heritage-stats-v1", "heritage-lessons-v1", "heritage-klondike-deal-order-v1", "heritage-freecell-deal-order-v1"];
 
 const SUITS = ["♠", "♥", "♦", "♣"];
 const CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -91,6 +94,10 @@ const freecell = (prefs, save) => ({
   storage: { [APP_KEY]: { version: 1, game: "freecell", preferences: prefs }, ...(save ? { [FREECELL_KEY]: save } : {}) },
   saveKeys: [FREECELL_KEY],
 });
+
+// How often an "extras" scenario steps out of plain play, and what it does then (see extraAction).
+const LESSONS = { rate: 0.35, actions: ["lessons", "lessons", "show-me", "show-me", "show-me", "show-me", "lesson-button", "lesson-button", "lesson-button", "stats", "deal"] };
+const DIALOGS = { rate: 0.3, actions: ["stats", "stats", "deal", "deal", "deal", "lesson-button"] };
 
 // Legacy object-format save: foundations in the wrong slots, history as objects, old autoFoundation flag.
 function legacySave() {
@@ -159,11 +166,21 @@ const scenarios = [
   // Starts in Klondike, switches between the games through the New game dialog, and records both saves.
   { name: "switch-games", viewport: { width: 390, height: 844 }, seed: 25, steps: 300, requires: FREECELL, games: true, save: { preferences: quietPrefs(), state: "x" }, saveKeys: [KEY, FREECELL_KEY] },
   { name: "animated-near-win", viewport: { width: 390, height: 844 }, seed: 15, steps: 80, loose: true, save: { version: 2, state: nearWin, initialDeal: nearWin, history: [], moves: 50, score: 300, seconds: 100, drawMode: 1, hintsEnabled: true, autoFinish: true, paused: false, preferences: { ...quietPrefs(), animationSpeed: 1, soundEnabled: true } } },
+  // "extras" scenarios also take lessons, open Statistics, and deal by number and difficulty level (see extraAction).
+  { name: "lessons-phone", viewport: { width: 390, height: 844 }, seed: 31, steps: 400, requires: FREECELL, extras: LESSONS, save: { preferences: quietPrefs(), state: "x" } },
+  { name: "lessons-freecell-desktop", viewport: { width: 1280, height: 800 }, seed: 32, steps: 300, extras: LESSONS, ...freecell(quietPrefs({ tapMode: "select" })) },
+  { name: "lessons-landscape-switch", viewport: { width: 844, height: 390 }, seed: 33, steps: 300, requires: FREECELL, games: true, extras: LESSONS, save: { preferences: quietPrefs(), state: "x" }, saveKeys: [KEY, FREECELL_KEY] },
+  // Nothing saved: the first visit's offer of a lesson. The device asks for less motion, so the table is still.
+  { name: "first-visit", viewport: { width: 390, height: 844 }, seed: 34, steps: 250, requires: FREECELL, reducedMotion: true, extras: LESSONS, save: null },
+  // "opening": follow Hint to a win before the walk starts.
+  { name: "near-win-stats", viewport: { width: 390, height: 844 }, seed: 35, steps: 150, opening: true, extras: DIALOGS, save: { version: 2, state: nearWin, initialDeal: nearWin, history: [], moves: 50, score: 300, seconds: 100, drawMode: 1, preferences: quietPrefs() } },
+  { name: "deals-switch", viewport: { width: 1280, height: 800 }, seed: 36, steps: 250, requires: FREECELL, games: true, extras: DIALOGS, save: { preferences: quietPrefs(), state: "x" }, saveKeys: [KEY, FREECELL_KEY] },
+  { name: "freecell-deals", viewport: { width: 390, height: 844 }, seed: 37, steps: 200, opening: true, extras: DIALOGS, ...freecell(quietPrefs(), { version: 2, state: freecellFinish, initialDeal: freecellFinish, history: [], moves: 60, seconds: 200 }) },
 ];
 
 async function signature(page, loose, saveKeys) {
   return page.evaluate(
-    ({ KEY, APP_KEY, loose, saveKeys }) => {
+    ({ KEY, APP_KEY, OTHER_KEYS, loose, saveKeys }) => {
       const board = document.getElementById("board").cloneNode(true);
       if (loose) {
         board.querySelectorAll("[style]").forEach((el) => {
@@ -173,7 +190,9 @@ async function signature(page, loose, saveKeys) {
         });
         board.querySelectorAll(".shake, .dragging").forEach((el) => el.classList.remove("shake", "dragging"));
       }
-      const a = document.activeElement;
+      // A control disabled while it had focus loses it on the browser's own frame clock, which the faked timers
+      // don't drive, so it is recorded as the body it ends up on.
+      const a = document.activeElement && document.activeElement.disabled ? document.body : document.activeElement;
       const focus = a ? [a.tagName, a.id, a.className, a.dataset && JSON.stringify(a.dataset)].join("/") : "";
       const root = document.documentElement.style;
       const vars = ["--card-w", "--card-h", "--gap", "--row-gap", "--tableau-h", "--index-size", "--motion-scale"].map((v) => root.getPropertyValue(v)).join(",");
@@ -217,10 +236,159 @@ async function signature(page, loose, saveKeys) {
         body: document.body.className,
         focus,
         vars,
+        // Statistics, finished lessons and the deal lists' places, from versions that keep them.
+        stored: JSON.stringify(OTHER_KEYS.map((key) => localStorage.getItem(key))),
+        // A lesson's words and buttons under the table.
+        lesson: ["lesson-panel", "lesson-meta", "lesson-text", "lesson-next", "lesson-again", "lesson-next-lesson", "lesson-leave", "welcome"]
+          .map((id) => {
+            const el = document.getElementById(id);
+            return el ? `${el.hidden ? "-" : "+"}${el.textContent.replace(/\s+/g, " ").trim()}` : "";
+          })
+          .join("|"),
+        // What an open dialog shows: its markup, and the values its fields hold (which the markup doesn't).
+        dialogText: [...document.querySelectorAll("dialog[open]")]
+          .map((d) => d.innerHTML + [...d.querySelectorAll("input, select")].map((e) => `${e.id}=${e.type === "checkbox" ? e.checked : e.value}`).join(","))
+          .join("\n"),
       };
     },
-    { KEY, APP_KEY, loose, saveKeys },
+    { KEY, APP_KEY, OTHER_KEYS, loose, saveKeys },
   );
+}
+
+// Hint's words for a move, and a lesson's Show me's ("Move the 5 of hearts back down onto the 6 of clubs.").
+const HINT_WORDS = "^Try moving the (.+?) (to its foundation|into the empty column|to a free cell|onto the .+)\\.$";
+const SHOW_ME_WORDS = "^Move the (.+?)(?: back down)? (to its foundation|into the empty column|to a free cell|onto the .+)\\.$";
+
+// Play like a person following the hints: ask, then drag the card where the hint points, or tap the stock.
+// Returns what was done, to add to the step's label.
+async function followHint(page, words) {
+  await page.click("#hint");
+  const h = await page.evaluate((words) => {
+    const status = document.getElementById("status").textContent;
+    const m = new RegExp(words).exec(status);
+    const els = [...document.querySelectorAll("#board .hinted")];
+    const box = (el, top) => {
+      const r = el.getBoundingClientRect();
+      return top ? { x: r.left + Math.min(10, r.width / 2), y: r.top + Math.min(7, r.height / 2) } : { x: r.left + r.width / 2, y: r.top + Math.min(20, r.height / 2) };
+    };
+    if (!m) return { stock: els.some((el) => el.id === "stock") };
+    const name = m[1].charAt(0).toUpperCase() + m[1].slice(1);
+    const source = els.find((el) => el.getAttribute("aria-label") === name);
+    const target = els.find((el) => el !== source);
+    return source && target ? { from: box(source, true), to: box(target, false) } : {};
+  }, words);
+  if (h.stock) {
+    const p = await centre(page, "#stock");
+    await page.mouse.click(p.x, p.y);
+    return ":stock";
+  }
+  if (h.from) {
+    await page.mouse.move(h.from.x, h.from.y);
+    await page.mouse.down();
+    await page.mouse.move(h.from.x + 3, h.from.y + 3);
+    await page.mouse.move(h.to.x, h.to.y, { steps: 4 });
+    await page.mouse.up();
+    return ":drag";
+  }
+  return "";
+}
+
+// One step out of plain play, for "extras" scenarios: the lessons, Statistics, and the New game dialog's deal
+// numbers, difficulty levels and options. Dialogs opened here are closed again before the step ends.
+// Put the other game on the table. Older versions choose it in the New game dialog, then deal it or continue its
+// saved game; later ones choose it from the Games list (reached from the same dialog), which continues a game in
+// progress, and "fresh" then deals new cards in it. Expects the New game dialog open; returns the game chosen.
+async function chooseOtherGame(page, fresh) {
+  if (await page.$("#game-choice")) {
+    const other = (await page.$eval("#game-choice", (e) => e.value)) === "klondike" ? "freecell" : "klondike";
+    await page.selectOption("#game-choice", other);
+    const resume = !fresh && (await page.isVisible("#restart-deal"));
+    await page.click(resume ? "#restart-deal" : "#start-new-game");
+    return other + (resume ? ":continue" : ":new");
+  }
+  const other = (await page.evaluate(() => document.documentElement.dataset.game)) === "klondike" ? "freecell" : "klondike";
+  await page.click("#other-game");
+  const resume = !fresh && (await page.isVisible(`.game-item[data-game="${other}"] .game-item-status`));
+  await page.click(`.game-item[data-game="${other}"]`);
+  if (!resume) {
+    await page.click("#new-game");
+    await page.click("#start-new-game");
+  }
+  return other + (resume ? ":continue" : ":new");
+}
+
+async function extraAction(page, sc, rng, pick, record, step) {
+  const pickVisible = async (selectors) => {
+    const shown = [];
+    for (const s of selectors) if (await page.isVisible(s)) shown.push(s);
+    return shown.length ? pick(shown) : null;
+  };
+  const action = pick(sc.extras.actions);
+  if (action === "show-me") {
+    // In a lesson, Hint is Show me: play the move it lights, so lessons get past their first steps.
+    const ready = await page.evaluate(() => document.body.classList.contains("in-lesson") && !document.getElementById("hint").disabled);
+    return ready ? "show-me" + (await followHint(page, SHOW_ME_WORDS)) : "show-me:none";
+  }
+  if (action === "lessons") {
+    await page.click("#open-menu");
+    await page.click("#open-lessons");
+    await record(step + ":lessons:list");
+    const count = await page.$$eval("#lessons-list .lesson-item", (items) => items.length);
+    if (!count || rng() < 0.15) {
+      await page.click("#close-lessons");
+      return "lessons:close";
+    }
+    const i = Math.floor(rng() * count);
+    await page.click(`#lessons-list .lesson-item >> nth=${i}`);
+    return "lessons:start:" + i;
+  }
+  if (action === "lesson-button") {
+    const button = await pickVisible(["#lesson-next", "#lesson-again", "#lesson-next-lesson", "#lesson-leave", "#welcome-lesson", "#loss-back"]);
+    if (!button) return "lesson-button:none";
+    await page.click(button);
+    return "lesson-button:" + button.slice(1);
+  }
+  if (action === "stats") {
+    await page.click("#open-menu");
+    await page.click("#open-stats");
+    await record(step + ":stats:open");
+    const erase = Math.floor(rng() * 3); // close, arm erasing and close, or erase
+    for (let i = 0; i < erase; i++) await page.click("#erase-stats");
+    if (erase) await record(step + ":stats:erase" + erase);
+    await page.click("#close-stats");
+    return "stats:" + erase;
+  }
+  // "deal": the New game dialog, its options and a typed deal number. In a lesson, New game is Leave.
+  await page.click("#new-game");
+  if (!(await page.isVisible("#new-game-dialog"))) return "deal:leave-lesson";
+  if (sc.games && rng() < 0.4) {
+    if (await page.$("#game-choice")) {
+      const other = (await page.$eval("#game-choice", (e) => e.value)) === "klondike" ? "freecell" : "klondike";
+      await page.selectOption("#game-choice", other);
+    } else {
+      // Later versions: the other game from the Games list, then its New game dialog.
+      const other = (await page.evaluate(() => document.documentElement.dataset.game)) === "klondike" ? "freecell" : "klondike";
+      await page.click("#other-game");
+      await page.click(`.game-item[data-game="${other}"]`);
+      await page.clock.runFor(2500);
+      await page.click("#new-game");
+    }
+  }
+  if ((await page.isVisible("#deal-level")) && rng() < 0.6) await page.selectOption("#deal-level", pick(["any", "easy", "medium", "hard", "expert"]));
+  if ((await page.isVisible("#draw-mode")) && rng() < 0.4) await page.selectOption("#draw-mode", pick(["1", "3"]));
+  if ((await page.isVisible("#winnable-only")) && rng() < 0.3) await page.click("#winnable-only");
+  const typed = pick(["", "", "617", "11982", "1", "5171", "6.5", "abc", "1000001", "1,000,000", " 42 ", "0", String(1 + Math.floor(rng() * 1000000))]);
+  await page.fill("#deal-number", typed);
+  await record(step + ":deal:dialog:" + JSON.stringify(typed));
+  const finish = pick(["enter", "start", "start", "restart", "cancel"]);
+  if (finish === "enter") await page.press("#deal-number", "Enter");
+  else if (finish === "start" && !(await page.$eval("#start-new-game", (e) => e.disabled))) await page.click("#start-new-game");
+  else if (finish === "restart" && (await page.isVisible("#restart-deal"))) await page.click("#restart-deal");
+  if (await page.isVisible("#new-game-dialog")) {
+    await page.click("#cancel-new-game");
+    return "deal:" + finish + ":cancelled";
+  }
+  return "deal:" + finish;
 }
 
 async function centre(page, selector, index = 0, offset) {
@@ -246,6 +414,7 @@ async function runScenario(browser, sc) {
   const entries = [...(value == null ? [] : [{ name: KEY, value }]), ...Object.entries(sc.storage || {}).map(([name, v]) => ({ name, value: JSON.stringify(v) }))];
   const context = await browser.newContext({
     viewport: sc.viewport,
+    ...(sc.reducedMotion ? { reducedMotion: "reduce" } : {}),
     storageState: { cookies: [], origins: entries.length ? [{ origin, localStorage: entries }] : [] },
   });
   const page = await context.newPage();
@@ -292,6 +461,14 @@ async function runScenario(browser, sc) {
     await record("draw3");
   }
 
+  // Follow Hint until the game is won (a few moves at most from these positions), so the walk starts with a win.
+  for (let i = 0; sc.opening && i < 8 && !(await page.isVisible("#win-dialog")); i++) {
+    const how = await followHint(page, HINT_WORDS);
+    await page.clock.runFor(2500);
+    if (sc.loose) await settle(page);
+    await record("opening:" + i + ":follow-hint" + how);
+  }
+
   const sizes = [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }, { width: 360, height: 640 }, { width: 768, height: 1024 }];
 
   for (let step = 0; step < sc.steps; step++) {
@@ -306,46 +483,25 @@ async function runScenario(browser, sc) {
     }));
     let label;
     if (info.dialogs.includes("stuck-dialog")) {
-      const b = pick(["stuck-undo", "stuck-restart", "stuck-new", "stuck-close", "stuck-undo"]);
+      const b = pick(["stuck-undo", "stuck-restart", "stuck-new", "stuck-close", "stuck-undo", ...(sc.extras ? ["stuck-lesson"] : [])]);
       label = "stuck:" + b;
-      if (await page.$eval("#" + b, (el) => el.disabled)) await page.click("#stuck-close");
+      if ((await page.$eval("#" + b, (el) => el.disabled)) || !(await page.isVisible("#" + b))) await page.click("#stuck-close");
       else await page.click("#" + b);
     } else if (info.dialogs.includes("win-dialog")) {
       label = "win:play-again";
       await page.click("#play-again");
+    } else if (info.dialogs.length) {
+      // Another dialog left open, say the menu opened by Enter on its button after focus couldn't move to a
+      // lesson's faded (inert) column. Plain play never leaves one open.
+      label = "escape:" + info.dialogs.join(",");
+      await page.keyboard.press("Escape");
+    } else if (sc.extras && rng() < sc.extras.rate) {
+      label = await extraAction(page, sc, rng, pick, record, step);
     } else {
       const r = rng() * 100;
       const hintsOn = await page.$eval("#hint", (el) => !el.disabled && !el.hidden); // disabled in older versions, hidden since
       if (r < 30 && hintsOn) {
-        // Play like a person following the hints: ask, then drag the card where the hint points.
-        await page.click("#hint");
-        const h = await page.evaluate(() => {
-          const status = document.getElementById("status").textContent;
-          const m = /^Try moving the (.+?) (to its foundation|into the empty column|to a free cell|onto the .+)\.$/.exec(status);
-          const els = [...document.querySelectorAll("#board .hinted")];
-          const box = (el, top) => {
-            const r = el.getBoundingClientRect();
-            return top ? { x: r.left + Math.min(10, r.width / 2), y: r.top + Math.min(7, r.height / 2) } : { x: r.left + r.width / 2, y: r.top + Math.min(20, r.height / 2) };
-          };
-          if (!m) return { stock: els.some((el) => el.id === "stock") };
-          const name = m[1].charAt(0).toUpperCase() + m[1].slice(1);
-          const source = els.find((el) => el.getAttribute("aria-label") === name);
-          const target = els.find((el) => el !== source);
-          return source && target ? { from: box(source, true), to: box(target, false) } : {};
-        });
-        label = "follow-hint";
-        if (h.stock) {
-          label += ":stock";
-          const p = await centre(page, "#stock");
-          await page.mouse.click(p.x, p.y);
-        } else if (h.from) {
-          label += ":drag";
-          await page.mouse.move(h.from.x, h.from.y);
-          await page.mouse.down();
-          await page.mouse.move(h.from.x + 3, h.from.y + 3);
-          await page.mouse.move(h.to.x, h.to.y, { steps: 4 });
-          await page.mouse.up();
-        }
+        label = "follow-hint" + (await followHint(page, HINT_WORDS));
       } else if (r < 52 && info.cards) {
         const i = Math.floor(rng() * info.cards);
         const p = await centre(page, "#board .card[data-card]:not(.inert)", i, { x: 10, y: 7 });
@@ -421,18 +577,19 @@ async function runScenario(browser, sc) {
           await page.click("#open-menu");
           await page.keyboard.press("Escape");
         }
+      } else if (r < 92 && (await page.evaluate(() => document.body.classList.contains("in-lesson")))) {
+        // During a lesson the same button leaves it (only "extras" scenarios take lessons).
+        label = "newgame:leave-lesson";
+        await page.click("#new-game");
       } else if (r < 92) {
         const choice = pick(["start", "restart", "cancel", "start3", "start-nohints", "start-noauto", ...(sc.games ? ["switch", "switch", "switch-continue"] : [])]);
         label = "newgame:" + choice;
         await page.click("#new-game");
         if (choice.startsWith("switch")) {
-          const other = (await page.$eval("#game-choice", (e) => e.value)) === "klondike" ? "freecell" : "klondike";
-          await page.selectOption("#game-choice", other);
-          const resume = choice === "switch-continue" && (await page.isVisible("#restart-deal"));
-          await page.click(resume ? "#restart-deal" : "#start-new-game");
+          const chosen = await chooseOtherGame(page, choice !== "switch-continue");
           await page.clock.runFor(2500);
           if (sc.loose) await settle(page);
-          await record(step + ":" + label + ":" + other + (resume ? ":continue" : ":new"));
+          await record(step + ":" + label + ":" + chosen);
           continue;
         }
         // Draw mode is only offered for games that have it.
@@ -453,7 +610,11 @@ async function runScenario(browser, sc) {
         if (choice === "text") await page.selectOption("#text-size", (await page.$eval("#text-size", (e) => e.value)) === "normal" ? "large" : "normal");
         if (choice === "contrast") await page.click("#high-contrast");
         if (choice === "anim" && sc.loose) await page.selectOption("#animation-speed", pick(["0", "1", "1.5"]));
-        await page.click(choice === "cancel" ? "#cancel-settings" : "#save-settings");
+        // Later versions apply each change as it's made, and close with Done (or Escape, which keeps them too).
+        if (await page.$("#close-settings")) {
+          if (choice === "cancel") await page.keyboard.press("Escape");
+          else await page.click("#close-settings");
+        } else await page.click(choice === "cancel" ? "#cancel-settings" : "#save-settings");
       } else if (r < 96.5) {
         const size = pick(sizes);
         label = `resize:${size.width}x${size.height}`;
@@ -480,6 +641,7 @@ async function runScenario(browser, sc) {
     // Long enough for the "no moves left" check, short enough that a hint is still showing next step.
     await page.clock.runFor(1200);
     if (sc.loose) await settle(page);
+    if (process.env.TRACE) console.log(sc.name, step, label);
     await record(step + ":" + label);
   }
   await context.close();

@@ -1,0 +1,41 @@
+# Manual release checklist
+
+- [ ] Run `node --test` and verify every test passes.
+- [ ] Open the game on a phone (portrait and landscape) and in a desktop browser; the whole table should fit without scrolling.
+- [ ] Start a Draw One game and verify stock, waste, tableau, and foundations.
+- [ ] Start a Draw Three game and verify three-card dealing, and that recycling the waste keeps the draw order.
+- [ ] In FreeCell's New game dialog, type 617 and verify it says Expert and deals 7♦ A♦ 5♣ 3♠ 5♠ 8♣ 2♦ A♥ across the top row; choose Difficulty Expert and verify the top of the table names the level; type 6.5 and verify it's refused.
+- [ ] Tap a card that has one destination and verify it moves there; tap one with two possible columns and verify both are highlighted.
+- [ ] Drag a single card and a multi-card sequence with a finger and with a mouse; drop on an illegal pile and verify it springs back with a reason.
+- [ ] Tap a foundation card, then a highlighted column, and verify it moves back down. Tap a foundation card, then another foundation, and verify that one's card is chosen instead.
+- [ ] Verify undo restores the previous board.
+- [ ] Use New game → Restart this deal and verify the same cards are dealt.
+- [ ] Verify the game, draw mode and deal number show at the top of the table (on a phone on its side, on the line under the table), the deal in the New game dialog ("checked winnable" for Klondike with Winnable deals only on), and in the win message with the time and moves.
+- [ ] Turn Winnable deals only off, deal, and verify the dialog no longer says "checked winnable"; reload and verify the setting is kept.
+- [ ] Play a few moves and verify the line under the table stays quiet; verify it explains a refused move.
+- [ ] Reload the page and verify the current game is restored; reload a won game and verify the win message shows the same time.
+- [ ] Open Menu → Settings and verify each change shows on the table straight away; close with Done, reload, and verify preferences persist. Turn off the Hint button and verify it leaves the bar.
+- [ ] Test hints, the tap-to-select setting, and automatic endgame completion: the cards should go home one after another, each chiming as it lands, and the celebration start once the last has landed.
+- [ ] With sound on, tap a card to a column and to a foundation and verify the tap and chime come as the card lands, and the flick as the card under it turns over (both sides show). Draw, undo the draw, and turn the waste over: the cards turn as they travel, and the waste and foundations never show a gap under a moving card. Tap an empty stock with an empty waste and verify the bump and the reason. Move the volume slider and hear a tap at each level.
+- [ ] Choose Settings → Table feel → Lively: verify sounds for picking up and choosing a card and for Hint, that dealing new cards (same game) sweeps the table up first, and that windows ease in. Back on Calm, none of these play, and the table deals as before.
+- [ ] Open Menu → Lessons and take one of each kind: in a walkthrough, verify only the glowing move is allowed; in a puzzle, verify Show me lights the answer, then make the tempting wrong move and verify it plays out with the stuck card outlined, then Try again.
+- [ ] Leave a lesson part-way (New game becomes Leave in the bar) and verify your game, its time and Statistics are untouched; reload during a lesson and verify your game comes back. Verify finished lessons are ticked in the list.
+- [ ] Finish "Dig where it's deepest" and "Keep a column empty" and verify the By the numbers screen comes before the end, then Finish. Finish "Hold a card back" and verify it ends without one.
+- [ ] Take "Every cell needs a way out": tap the 9♦ so it goes to the free cell, and verify that once it lands the lesson says "Locked: …" with the 3♥ and 8♣ outlined. Undo, and verify the question comes back and play goes on. Follow Show me to the goal and verify the free cell is used only by the last move but one, for the J♦.
+- [ ] In Klondike, put a king from the waste into the only empty column while another king is still hidden, or make another move that can lose a deal: verify that when the deal can no longer be won the line under the table says "That move lost this deal. Undo", that Undo takes the move back, and that turning off Settings → Say when a move loses the deal stops it.
+- [ ] On a phone, play a hard FreeCell deal quickly, a move every second or so: verify the cards drag and land as smoothly as with Settings → Say when a move loses the deal turned off, and that a warning or Hint answer still comes once you pause.
+- [ ] In FreeCell, press Hint and make the move it shows, again and again, and verify it wins the deal. On a deal the solver needs a moment for, the first press says "Looking for a way to win…" and the move appears by itself.
+- [ ] In Klondike, reach a point where nothing on the table or in the stock helps but a foundation card could come back down onto a column and free a hidden card, or make room for a stock card: verify there's no "No moves left", and that pressing Hint again and again plays that way out through (the card back down, then the card it lets in).
+- [ ] Clear the site's data and reload: verify the one-line lesson offer under the table, that a move ends it, and that it doesn't come back after a reload. Play until no moves are left and verify the dialog suggests a lesson you haven't finished.
+- [ ] Take a lesson on a small phone (320 px wide) and in landscape: the table and the lesson's words should fit without scrolling, and the cards keep one size from step to step.
+- [ ] Test keyboard play and the high-contrast/larger-text settings.
+- [ ] Tap "Klondike" at the top of the table and choose FreeCell from the list; verify eight columns, four free cells, no stock, "Can move" on the line under the table, and that Aces and 2s go home on their own.
+- [ ] In FreeCell, move a card to a free cell by tap and by drag; try a sequence longer than the "Can move" number and verify the reason given.
+- [ ] Undo in FreeCell after a move that sent cards home automatically; verify they come back with it.
+- [ ] Open the list of games again and verify Klondike says "Game in progress"; choose it and verify it is exactly where you left it; reload and verify the last game played opens.
+- [ ] On a phone on its side, open Menu → Games and switch games; from New game → Play another game, do the same.
+- [ ] Start a lesson, then choose another game from the list: verify the lesson ends and that game comes up as you left it.
+- [ ] Open Menu → Rules in each game and verify it shows that game's rules, and that "Learn by playing: Lessons" opens the lessons.
+- [ ] Make a move, deal new cards, and verify Statistics shows one game played and not won; win a game and verify the win message gives the record and the Statistics dialog shows the time and moves.
+- [ ] Verify Undo and Restart this deal don't add a game, and that switching to FreeCell and back doesn't either.
+- [ ] Run `tools/equivalence/check.sh` after any change meant to leave behavior alone (see `tools/equivalence/README.md`).

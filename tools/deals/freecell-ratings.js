@@ -15,7 +15,7 @@ const path = require("path");
 
 const ROOT = path.resolve(__dirname, "../..");
 globalThis.window = globalThis;
-for (const file of ["js/core/cards.js", "js/games/freecell.js", "js/solvers/freecell-solver.js"]) require(path.join(ROOT, file));
+for (const file of ["js/core/cards.js", "js/games/registry.js", "js/games/freecell.js", "js/solvers/freecell-solver.js"]) require(path.join(ROOT, file));
 const { games, solvers } = globalThis.Solitaire;
 const F = games.freecell;
 const S = solvers.freecell;
