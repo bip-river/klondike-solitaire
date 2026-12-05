@@ -295,6 +295,28 @@ async function followHint(page, words) {
 
 // One step out of plain play, for "extras" scenarios: the lessons, Statistics, and the New game dialog's deal
 // numbers, difficulty levels and options. Dialogs opened here are closed again before the step ends.
+// Put the other game on the table. Older versions choose it in the New game dialog, then deal it or continue its
+// saved game; later ones choose it from the Games list (reached from the same dialog), which continues a game in
+// progress, and "fresh" then deals new cards in it. Expects the New game dialog open; returns the game chosen.
+async function chooseOtherGame(page, fresh) {
+  if (await page.$("#game-choice")) {
+    const other = (await page.$eval("#game-choice", (e) => e.value)) === "klondike" ? "freecell" : "klondike";
+    await page.selectOption("#game-choice", other);
+    const resume = !fresh && (await page.isVisible("#restart-deal"));
+    await page.click(resume ? "#restart-deal" : "#start-new-game");
+    return other + (resume ? ":continue" : ":new");
+  }
+  const other = (await page.evaluate(() => document.documentElement.dataset.game)) === "klondike" ? "freecell" : "klondike";
+  await page.click("#other-game");
+  const resume = !fresh && (await page.isVisible(`.game-item[data-game="${other}"] .game-item-status`));
+  await page.click(`.game-item[data-game="${other}"]`);
+  if (!resume) {
+    await page.click("#new-game");
+    await page.click("#start-new-game");
+  }
+  return other + (resume ? ":continue" : ":new");
+}
+
 async function extraAction(page, sc, rng, pick, record, step) {
   const pickVisible = async (selectors) => {
     const shown = [];
@@ -340,8 +362,17 @@ async function extraAction(page, sc, rng, pick, record, step) {
   await page.click("#new-game");
   if (!(await page.isVisible("#new-game-dialog"))) return "deal:leave-lesson";
   if (sc.games && rng() < 0.4) {
-    const other = (await page.$eval("#game-choice", (e) => e.value)) === "klondike" ? "freecell" : "klondike";
-    await page.selectOption("#game-choice", other);
+    if (await page.$("#game-choice")) {
+      const other = (await page.$eval("#game-choice", (e) => e.value)) === "klondike" ? "freecell" : "klondike";
+      await page.selectOption("#game-choice", other);
+    } else {
+      // Later versions: the other game from the Games list, then its New game dialog.
+      const other = (await page.evaluate(() => document.documentElement.dataset.game)) === "klondike" ? "freecell" : "klondike";
+      await page.click("#other-game");
+      await page.click(`.game-item[data-game="${other}"]`);
+      await page.clock.runFor(2500);
+      await page.click("#new-game");
+    }
   }
   if ((await page.isVisible("#deal-level")) && rng() < 0.6) await page.selectOption("#deal-level", pick(["any", "easy", "medium", "hard", "expert"]));
   if ((await page.isVisible("#draw-mode")) && rng() < 0.4) await page.selectOption("#draw-mode", pick(["1", "3"]));
@@ -555,13 +586,10 @@ async function runScenario(browser, sc) {
         label = "newgame:" + choice;
         await page.click("#new-game");
         if (choice.startsWith("switch")) {
-          const other = (await page.$eval("#game-choice", (e) => e.value)) === "klondike" ? "freecell" : "klondike";
-          await page.selectOption("#game-choice", other);
-          const resume = choice === "switch-continue" && (await page.isVisible("#restart-deal"));
-          await page.click(resume ? "#restart-deal" : "#start-new-game");
+          const chosen = await chooseOtherGame(page, choice !== "switch-continue");
           await page.clock.runFor(2500);
           if (sc.loose) await settle(page);
-          await record(step + ":" + label + ":" + other + (resume ? ":continue" : ":new"));
+          await record(step + ":" + label + ":" + chosen);
           continue;
         }
         // Draw mode is only offered for games that have it.
@@ -582,7 +610,11 @@ async function runScenario(browser, sc) {
         if (choice === "text") await page.selectOption("#text-size", (await page.$eval("#text-size", (e) => e.value)) === "normal" ? "large" : "normal");
         if (choice === "contrast") await page.click("#high-contrast");
         if (choice === "anim" && sc.loose) await page.selectOption("#animation-speed", pick(["0", "1", "1.5"]));
-        await page.click(choice === "cancel" ? "#cancel-settings" : "#save-settings");
+        // Later versions apply each change as it's made, and close with Done (or Escape, which keeps them too).
+        if (await page.$("#close-settings")) {
+          if (choice === "cancel") await page.keyboard.press("Escape");
+          else await page.click("#close-settings");
+        } else await page.click(choice === "cancel" ? "#cancel-settings" : "#save-settings");
       } else if (r < 96.5) {
         const size = pick(sizes);
         label = `resize:${size.width}x${size.height}`;
