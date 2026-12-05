@@ -72,7 +72,8 @@
   App.stuckDismissed = false; // "Close" silences the dialog until an undo or a new deal
   App.lesson = null; // a lesson on the table, with the game it stepped in for (see lesson-mode.js)
 
-  const playSound = Sound.create(() => App.preferences);
+  App.sound = Sound.create(() => App.preferences); // main.js tells it when the page is touched and hidden
+  const playSound = App.sound.play;
 
   // Rule questions about the current table.
   const getPile = (location) => App.game.getPile(App.state, location);
