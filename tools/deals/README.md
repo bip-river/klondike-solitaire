@@ -131,3 +131,10 @@ node tools/deals/bakers-check.js --workers 4
 | `--workers` | one per CPU | parallel threads |
 
 It should find no win in any position reachable from a deal on the impossible list, and no sampled winnable deal with every position looked at and no win. It isn't built to find wins quickly, so "not settled" on a winnable deal says nothing either way. Any disagreement is an error.
+
+The last run, on 4 cores, took 6 minutes and found no disagreement:
+
+| Listed | Checked | Result |
+|---|---|---|
+| impossible | all 7,960 | no win in any position that can be reached; the largest took 166,776 positions to exhaust |
+| winnable | 2,004, evenly spread | 2,002 won; 2 not settled within 300,000 positions; none proved impossible |
