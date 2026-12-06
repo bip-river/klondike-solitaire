@@ -1,5 +1,5 @@
 /*
-  Lifetime statistics, kept on this device: for each game and draw mode, games finished and won, win streaks,
+  Lifetime statistics, kept on this device: for each game and each of its modes, games finished and won, win streaks,
   and personal bests (fastest win, fewest moves, longest streak). No page code: the table
   (js/app/statistics.js) decides when a game counts and how it ends, and stores this.
 
@@ -13,9 +13,18 @@
   const VERSION = 1;
   const isCount = (value) => Number.isInteger(value) && value >= 0;
 
-  // The record a game is filed under: one per draw mode for games that have draw modes.
-  const bucket = (gameId, drawMode = null) => (drawMode === 1 || drawMode === 3 ? `${gameId}-draw${drawMode}` : gameId);
-  const isBucket = (value) => typeof value === "string" && /^[a-z]+(-draw[13])?$/.test(value);
+  // The modes a record can be for, by what the mode counts: Klondike's cards to a draw, Spider's suits.
+  const MODES = { draw: [1, 3], suits: [1, 2, 4] };
+  const BUCKET = new RegExp(`^[a-z]+(${Object.entries(MODES).map(([key, values]) => `-${key}[${values.join("")}]`).join("|")})?$`);
+
+  // The record a game is filed under: one per mode for games that have modes ("klondike-draw3", "spider-suits2").
+  const bucket = (gameId, mode = null, key = "draw") => (Object.prototype.hasOwnProperty.call(MODES, key) && MODES[key].includes(mode) ? `${gameId}-${key}${mode}` : gameId);
+  const isBucket = (value) => typeof value === "string" && BUCKET.test(value);
+  // A record's name taken apart: { gameId, key, mode }, key and mode null for a game without modes.
+  function parts(id) {
+    const match = /^([a-z]+)(?:-([a-z]+)(\d))?$/.exec(isBucket(id) ? id : "") || [];
+    return { gameId: match[1] || "", key: match[2] || null, mode: match[3] ? Number(match[3]) : null };
+  }
 
   const emptyRecord = () => ({ played: 0, won: 0, streak: 0, bestStreak: 0, fastest: null, fewestMoves: null });
 
@@ -73,5 +82,5 @@
 
   const winRate = (record) => (record.played ? Math.round((100 * record.won) / record.played) : null);
 
-  Solitaire.stats = { VERSION, bucket, isBucket, read, recordFor, won, notWon, winRate, empty: () => read(null) };
+  Solitaire.stats = { VERSION, bucket, isBucket, parts, read, recordFor, won, notWon, winRate, empty: () => read(null) };
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

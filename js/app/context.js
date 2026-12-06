@@ -60,7 +60,7 @@
   App.hintMemory = {}; // Hint's memory for this game: the positions it has had, and a line of moves Hint has started (js/core/hints.js)
   App.lastTouch = -Infinity; // when a finger or key last came down, anywhere on the page (see untilStill in advice.js)
   const STILL = 600; // milliseconds after it before the loss watch thinks
-  App.drawMode = 1;
+  App.mode = 1; // the mode the game is played in, for a game with modes: Klondike's draw count, Spider's suits
   App.preferences = Preferences.defaults();
   App.drag = null;
   App.layout = { cardW: 44, cardH: 63, indexSize: 13, stackRoom: Infinity };

@@ -44,7 +44,7 @@
           history: App.history.map((entry) => [entry.state, entry.moves]),
           moves: App.moves,
           seconds: App.seconds,
-          ...(App.game.drawModes ? { drawMode: App.drawMode } : {}),
+          ...(App.game.modes ? { drawMode: App.mode } : {}), // kept under its first name, from when Klondike's draw count was the only mode
           winnableOnly: App.winnableOnly,
           ...(App.game.levels ? { level: App.level } : {}),
           dealNumber: App.dealNumber,
@@ -95,7 +95,7 @@
     App.initialDeal = deal ? App.game.encode(deal) : App.history.length ? App.history[0].state : App.game.encode(App.state);
     App.moves = isCount(saved.moves) ? Number(saved.moves) : 0;
     App.seconds = isCount(saved.seconds) ? Math.floor(Number(saved.seconds)) : 0;
-    App.drawMode = App.game.modeOf(saved.drawMode);
+    App.mode = App.game.modeOf(saved.drawMode);
     App.winnableOnly = saved.winnableOnly !== false;
     if (App.game.levels) App.level = App.isLevel(App.game, saved.level) ? saved.level : "any";
     // A deal number means the cards it was dealt by. FreeCell's numbers were the seeded shuffle's before they

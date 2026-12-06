@@ -29,7 +29,7 @@ cache, below). `node --test` fails until it has been run.
 - `deal-numbers.js`: deal numbers. It reads a game's named lists of checked-winnable deals (Klondike's per draw
   mode, FreeCell's per difficulty level, Baker's Game's one list), chooses the next deal, skips deals known to
   be impossible, and reads a typed number.
-- `stats.js`: lifetime statistics. It keeps the record for each game and draw mode (wins, games not won,
+- `stats.js`: lifetime statistics. It keeps the record for each game and each of its modes (wins, games not won,
   streaks, personal bests) and checks stored figures.
 - `preferences.js`: the device preferences every game shares, and checking saved ones.
 - `sound.js`: the synthesized card sounds, and which of them the Calm and Lively feels play.
@@ -91,7 +91,7 @@ The page code, one file per part of the table, in the order `index.html` loads t
 | `statistics.js` | The Statistics dialog, and recording each game's result |
 | `lesson-mode.js` | Lessons: the list, a lesson's panel, its steps, and Show me |
 | `dealing.js` | Dealing a new game, by number or from a list, and switching games (a game in progress is picked up again) |
-| `new-game-dialog.js` | The New game dialog for the game on the table: its draw modes or levels, winnable deals, a deal by number |
+| `new-game-dialog.js` | The New game dialog for the game on the table: its modes or levels, winnable deals, a deal by number |
 | `games-dialog.js` | The list of games, built from the registry, and choosing one |
 | `rules-dialog.js` | The Rules dialog: the game's own `describe.rules` |
 | `settings-dialog.js` | The Settings dialog, and applying preferences to the page |
@@ -155,7 +155,7 @@ Every file is wrapped the same way, so nothing leaks into the page's global scop
 live on it:
 
 1. **The table's state**, set up in `context.js`: the game on the table (`App.game`), its position
-   (`App.state`), the history, the draw mode, the deal number, the lesson in progress, and so on. Each part
+   (`App.state`), the history, the mode, the deal number, the lesson in progress, and so on. Each part
    reads and writes it as `App.state`, never as a copy, so every part always sees the current value.
 2. **Fixed things and helpers** from `context.js`: storage keys, the page's fixed elements (`$`, `board`), and
    small helpers that ask the game on the table (`getPile`, `canMoveTo`, `isWon`). A part copies the ones it
@@ -193,7 +193,9 @@ order `index.html` loads them.
 | `table.cells` | How many free cells (default `0`) |
 | `table.emptyColumn` | The mark an empty column shows, where not every card may start one: Klondike's `"K"` (default `""`) |
 | `numbering` | How a deal number becomes cards: `"shuffle"` (the default, the seeded shuffle) or a game's own, such as FreeCell's `"microsoft"` |
-| `drawModes` | A list of draw counts, the first the default (Klondike's `[1, 3]`), or `null` |
+| `modes` | The modes the game is played in: a list of whole numbers, the first the default, or `null`. Klondike's are draw counts (`[1, 3]`), Spider's are suits (`[1, 2, 4]`) |
+| `modeKey` | What the modes count, in a word (`"draw"`, `"suits"`). It names each mode's statistics record and deal list (`klondike-draw3`) |
+| `modeDeals` | `true` if the mode changes the cards a deal number deals (Spider's suits). The game's `deal` and `numbered` then take the mode |
 | `levels` | Difficulty levels for new deals, each `{ id, name, needs }`, or `null` |
 | `groupAutoMoves` | Do the cards it plays out undo together with the move that freed them? (default `false`) |
 | `hintFollowsSolver` | May Hint follow the solver's way to win? Only right where every card shows (default `false`) |
@@ -228,9 +230,9 @@ table never looks inside it beyond the piles named here.
 | `table.hiddenCards` | `canTurnOver`, `turnOver` | Never turns a card |
 | `table.cells` | `canMoveToCell`, `moveToCell` | No cell takes a card |
 
-The registry also adds `modeOf(value)`. It returns the draw mode given if the game has it, and the game's
-first otherwise (`1` for games without draw modes). Saved settings and dialog values pass through it, so a
-game never gets a draw mode it doesn't have. And it adds `asGame`, the game named as a game of it ("Klondike
+The registry also adds `modeOf(value)`. It returns the mode given if the game has it, and the game's
+first otherwise (`1` for games without modes). Saved settings and dialog values pass through it, so a
+game never gets a mode it doesn't have. And it adds `asGame`, the game named as a game of it ("Klondike
 game", "FreeCell game"), which leaves a name that already ends in "game" as it is.
 
 A game may also offer `escapeLine(state, drawCount, seen)`, a way out through the foundations, which Hint
@@ -241,7 +243,7 @@ tries when nothing else helps. Only Klondike has one.
 Everything the table says about the game comes from the game, as strings or functions returning strings:
 `summary` (its line in the list of games), `newGame`, `moved`, `autoFinished`, `stuckSummary`, `emptyFoundation`, `foundationBack`, `noMove`,
 `columnRejection`, `foundationRejection`. Games with a stock add `drawn` and `stockHint`; with cells,
-`cellRejection`; with draw modes, `mode(n)`; with levels, `levelNote({ level, listed, range, impossible })`.
+`cellRejection`; with modes, `mode(n)` and `modeLabel`; with levels, `levelNote({ level, listed, range, impossible })`.
 `tableNote` (something kept in view during play), `foundationFixed`, and `winnableNote` (what "Winnable deals
 only" promises, under that option in the New game dialog) have quiet defaults. `rules` is a list of
 sentences, the first the goal, shown in Menu → Rules; `docs/rules.md` repeats them, and a test keeps the two
@@ -255,7 +257,7 @@ These are optional. A game without them still plays; it just goes without what t
   that lost the deal, and lets the deal tools check a deal is winnable. Set `complete: true` only if a search
   that finds nothing proves the deal can't be won. With `hintFollowsSolver`, Hint follows the solver's way to
   win.
-- **Deal lists**, `Solitaire.deals[id]`, are generated by a tool. They're named per draw mode (`"draw1"`),
+- **Deal lists**, `Solitaire.deals[id]`, are generated by a tool. They're named per mode (`"draw1"`),
   per level (`"easy"`), or `"winnable"` for a game with neither, and may include the `impossible` deals, as a
   few numbers or as a list like the others. They power "Winnable deals only" and levels.
 - **Lessons** in `js/data/lessons.js` name their game. They need the game's `candidateMoves` and the table
@@ -271,7 +273,7 @@ game is covered by registering it.
    `Solitaire.registerGame({ ... })`. A game played with free cells is a few lines: `freecell.js` passes
    `Solitaire.cellGame` its build rule and wording.
 2. Load it in `index.html` after the other games (the order games are offered), and in
-   `tests/helpers.js`. It then appears in the list of games, and its New game dialog offers its own draw modes
+   `tests/helpers.js`. It then appears in the list of games, and its New game dialog offers its own modes
    or levels: both are built from the registry.
 3. Add its rules to `docs/rules.md`, under a heading with its name.
 4. The stylesheet names no game. It lays the table out from the shape the game describes (`table.columns`,

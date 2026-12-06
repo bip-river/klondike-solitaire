@@ -54,7 +54,7 @@
     stock.setAttribute(
       "aria-label",
       App.state.stock.length
-        ? `Stock, ${App.state.stock.length} cards left. Draw ${App.drawMode === 3 ? "three cards" : "a card"}`
+        ? `Stock, ${App.state.stock.length} cards left. Draw ${App.mode === 3 ? "three cards" : "a card"}`
         : canRecycle
           ? "Recycle the waste pile into the stock"
           : "Stock is empty",
@@ -66,7 +66,7 @@
   function renderWaste() {
     const waste = $("waste");
     waste.replaceChildren();
-    const first = Math.max(0, App.state.waste.length - App.drawMode);
+    const first = Math.max(0, App.state.waste.length - App.mode);
     App.state.waste.forEach((card, i) => {
       const el = createCardElement(card, "waste", i);
       el.style.left = `calc(var(--card-w) * ${(Math.max(0, i - first) * 0.22).toFixed(2)})`;

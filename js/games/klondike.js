@@ -606,7 +606,8 @@
     // Only a king may start an empty column, and the column says so.
     table: { stock: true, cells: 0, columns: 7, hiddenCards: true, emptyColumn: "K", sideUnits: 10.44, sideGaps: 13 },
     // Draw One and Draw Three (describe.mode names them); a new player starts with the first.
-    drawModes: [1, 3],
+    modes: [1, 3],
+    modeKey: "draw",
     // Each card the automatic finish plays is its own step to undo.
     groupAutoMoves: false,
     // Deal numbers are the seeded shuffle's (numbered, above).

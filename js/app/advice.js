@@ -24,7 +24,7 @@
     if (App.lesson) return;
     App.stuckTimer = setTimeout(() => {
       App.stuckTimer = null;
-      if (!App.game.isStuck(App.state, App.drawMode)) return;
+      if (!App.game.isStuck(App.state, App.mode)) return;
       const key = App.game.encode(App.state);
       App.setStatus("No moves left. Undo, restart this deal, or start a new game.");
       if (App.stuckDismissed || key === App.stuckShownFor || document.querySelector("dialog[open]")) return;
@@ -94,7 +94,7 @@
       lossTimer = setTimeout(thinkAboutLoss, 0); // asked for, so no waiting for the table to be still
       return;
     }
-    const move = solved.lost ? null : Hints.next(App.game, App.state, App.drawMode, App.hintMemory, { plan: solved.plan });
+    const move = solved.lost ? null : Hints.next(App.game, App.state, App.mode, App.hintMemory, { plan: solved.plan });
     if (solved.lost && solved.lostAt >= 0) {
       lossWatch.told = line[solved.lostAt + 1];
       tellLoss(solved.lostAt, line.length - 1 - solved.lostAt);
@@ -108,7 +108,7 @@
       glow(move);
       App.setStatus(`Try ${moveName(move).replace(/^Move/, "moving")}.`);
       playSound("hint");
-    } else if (App.game.isStuck(App.state, App.drawMode)) {
+    } else if (App.game.isStuck(App.state, App.mode)) {
       App.setStatus("No moves left. Undo, restart this deal, or start a new game.");
     } else {
       App.setStatus("Every move left goes back to a position you've already had. Undo, restart this deal, or start a new game.");
@@ -154,9 +154,9 @@
     lossTimer = null;
     const solver = window.Solitaire.solvers && window.Solitaire.solvers[App.game.id];
     if (App.lesson || !(App.preferences.warnLost || solverHints()) || !solver || !window.Solitaire.lostMove || isWon()) return;
-    const owner = `${App.game.id}|${App.drawMode}|${App.initialDeal}`;
+    const owner = `${App.game.id}|${App.mode}|${App.initialDeal}`;
     if (!lossWatch || lossWatch.owner !== owner) {
-      lossWatch = { owner, watcher: window.Solitaire.lostMove.watch(App.game, solver, App.drawMode, { wantPlans: !!App.game.hintFollowsSolver }), told: null };
+      lossWatch = { owner, watcher: window.Solitaire.lostMove.watch(App.game, solver, App.mode, { wantPlans: !!App.game.hintFollowsSolver }), told: null };
       // Checked when the list was made. Where Hint follows the solver, the watch then finds the way to win
       // itself (wantPlans), so that Hint's first move is one that keeps the deal winnable.
       if (App.dealInfo().winnable) lossWatch.watcher.mark(App.initialDeal, "win");
@@ -183,7 +183,7 @@
 
   function thinkAboutLoss() {
     lossTimer = null;
-    if (App.lesson || !(App.preferences.warnLost || solverHints()) || !lossWatch || lossWatch.owner !== `${App.game.id}|${App.drawMode}|${App.initialDeal}`) return;
+    if (App.lesson || !(App.preferences.warnLost || solverHints()) || !lossWatch || lossWatch.owner !== `${App.game.id}|${App.mode}|${App.initialDeal}`) return;
     if (document.hidden) {
       lossTimer = setTimeout(thinkAboutLoss, 1000);
       return;

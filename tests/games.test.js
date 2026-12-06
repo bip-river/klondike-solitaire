@@ -79,7 +79,7 @@ for (const game of Object.values(games)) {
       game.describe.tableNote(state),
     ];
     for (const words of said) assert.equal(typeof words, "string");
-    for (const mode of game.drawModes || []) assert.match(game.describe.mode(mode).name, /\S/);
+    for (const mode of game.modes || []) assert.match(game.describe.mode(mode).name, /\S/);
     for (const level of game.levels || []) assert.match(game.describe.levelNote({ level, listed: 10, range: 1000000, impossible: 0 }), /\S/);
     if (game.levels) assert.match(game.describe.levelNote({ level: null, listed: 0, range: 1000000, impossible: 8 }), /\S/);
   });
@@ -92,9 +92,9 @@ for (const game of Object.values(games)) {
     assert.deepEqual(listed, game.describe.rules);
   });
 
-  test(`${game.name}: a draw mode it has, or its first`, () => {
-    const modes = game.drawModes || [1];
-    for (const mode of modes) assert.equal(game.modeOf(mode), game.drawModes ? mode : 1);
+  test(`${game.name}: a mode it has, or its first`, () => {
+    const modes = game.modes || [1];
+    for (const mode of modes) assert.equal(game.modeOf(mode), game.modes ? mode : 1);
     assert.equal(game.modeOf(99), modes[0]);
     assert.equal(game.modeOf(undefined), modes[0]);
     assert.equal(game.modeOf("3"), modes[0]); // saved values are taken as they are, not converted
@@ -120,8 +120,8 @@ test("the table's shape comes from the game, and the stylesheet names no game", 
 });
 
 test("Klondike's draw modes are Draw One and Draw Three", () => {
-  assert.deepEqual(games.klondike.drawModes, [1, 3]);
-  assert.deepEqual(games.klondike.drawModes.map((n) => games.klondike.describe.mode(n).name), ["Draw One", "Draw Three"]);
+  assert.deepEqual(games.klondike.modes, [1, 3]);
+  assert.deepEqual(games.klondike.modes.map((n) => games.klondike.describe.mode(n).name), ["Draw One", "Draw Three"]);
 });
 
 test("a game without a stock, hidden cards or free cells gets them filled in as doing nothing", () => {
@@ -134,7 +134,7 @@ test("a game without a stock, hidden cards or free cells gets them filled in as 
   assert.deepEqual(F.reachableWasteCards(state), []);
   assert.equal(F.stockCouldHelp(state, 1), false);
   assert.equal(F.describe.drawn({}), "");
-  assert.equal(F.drawModes, null);
+  assert.equal(F.modes, null);
   const K = games.klondike;
   assert.equal(K.canMoveToCell(K.numbered(1), { location: "waste", index: 0 }, 0), false);
   assert.equal(K.describe.tableNote(K.numbered(1)), "");
@@ -155,7 +155,8 @@ test("a game missing part of the contract is refused, naming what's missing", ()
   assert.throws(() => registerGame(copyOf(K, { describe: { ...K.describe, summary: undefined } })), /needs describe\.summary/);
   const noCellWords = copyOf(F, { describe: { ...F.describe, cellRejection: undefined } });
   assert.throws(() => registerGame(noCellWords), /needs describe\.cellRejection/);
-  assert.throws(() => registerGame(copyOf(K, { drawModes: [1, "three"] })), /needs drawModes/);
+  assert.throws(() => registerGame(copyOf(K, { modes: [1, "three"] })), /needs modes/);
+  assert.throws(() => registerGame(copyOf(K, { modeKey: "Draw count" })), /needs modeKey/);
   assert.throws(() => registerGame(copyOf(F, { levels: [{ id: "easy" }] })), /needs levels/);
   assert.throws(() => registerGame(copyOf(F, { table: { columns: 8 } })), /needs table\.sideUnits/);
   assert.throws(() => registerGame({ ...copyOf(F), id: "freecell" }), /already registered/);

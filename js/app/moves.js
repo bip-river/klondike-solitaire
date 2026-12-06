@@ -102,7 +102,7 @@
     }
     if (App.lessonStops({ draw: true })) return;
     App.snapshot();
-    const result = App.game.draw(App.state, App.drawMode);
+    const result = App.game.draw(App.state, App.mode);
     record(result);
     const timing = App.render();
     playSound(result.type === "draw" ? "draw" : "recycle", { land: timing.land });

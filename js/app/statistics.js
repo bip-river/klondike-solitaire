@@ -10,7 +10,7 @@
   const { stats: Stats, games } = Solitaire;
   const { STATS_KEY, $, isWon } = App;
 
-  const statsBucket = () => Stats.bucket(App.game.id, App.game.drawModes ? App.drawMode : null);
+  const statsBucket = () => Stats.bucket(App.game.id, App.game.modes ? App.mode : null, App.game.modeKey);
   const freshTally = () => ({ bucket: null, finished: false });
   const unfinished = (t) => !!t.bucket && !t.finished;
   function readTally(saved) {
@@ -49,10 +49,10 @@
 
   // "Klondike Draw One", "FreeCell".
   function bucketLabel(id) {
-    const [gameId, mode] = id.split("-draw");
+    const { gameId, mode } = Stats.parts(id);
     const g = games[gameId];
-    if (!g) return gameId;
-    return mode ? `${g.name} ${g.describe.mode(Number(mode)).name}` : g.name;
+    if (!g) return gameId || id;
+    return mode && g.modes ? `${g.name} ${g.describe.mode(mode).name}` : g.name;
   }
 
   const BEST_NAMES = { fastest: "fastest win", fewestMoves: "fewest moves", bestStreak: "longest winning streak" };
@@ -69,8 +69,8 @@
     return parts.join(" ");
   }
 
-  // Every record there can be, in a fixed order: each game, and each draw mode of games that have them.
-  const allBuckets = () => Object.values(games).flatMap((g) => (g.drawModes ? g.drawModes.map((m) => Stats.bucket(g.id, m)) : [Stats.bucket(g.id)]));
+  // Every record there can be, in a fixed order: each game, and each mode of games that have them.
+  const allBuckets = () => Object.values(games).flatMap((g) => (g.modes ? g.modes.map((m) => Stats.bucket(g.id, m, g.modeKey)) : [Stats.bucket(g.id)]));
 
   function renderStats() {
     const all = readStats();
