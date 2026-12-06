@@ -94,7 +94,9 @@
       lossTimer = setTimeout(thinkAboutLoss, 0); // asked for, so no waiting for the table to be still
       return;
     }
-    const move = solved.lost ? null : Hints.next(App.game, App.state, App.mode, App.hintMemory, { plan: solved.plan });
+    // A game can be stuck with moves still to make that lead nowhere (Spider): Hint says so, and suggests none.
+    const stuck = !solved.lost && !solved.plan && App.game.isStuck(App.state, App.mode);
+    const move = solved.lost || stuck ? null : Hints.next(App.game, App.state, App.mode, App.hintMemory, { plan: solved.plan });
     if (solved.lost && solved.lostAt >= 0) {
       lossWatch.told = line[solved.lostAt + 1];
       tellLoss(solved.lostAt, line.length - 1 - solved.lostAt);

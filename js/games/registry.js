@@ -22,7 +22,7 @@
   const REQUIRED = [
     "deal", // (random?, mode?) -> state: a fresh shuffle
     "numbered", // (number, mode?) -> state: deal number N, always the same cards (in that mode, where modeDeals)
-    "foundationIndex", // (card) -> which foundation the card goes to
+    "foundationIndex", // (card, state) -> which foundation the card goes to
     "canPlaceOnFoundation", // (state, card)
     "isWon", // (state)
     "getPile", // (state, location) -> the cards there
@@ -42,16 +42,17 @@
     "decode", // (string) -> state, or null
     "read", // (string or old object) -> a sound state, or null
   ];
-  // Games with a stock and waste (table.stock), with face-down cards (table.hiddenCards), with free cells
-  // (table.cells).
-  const WITH_STOCK = ["canDraw", "draw", "reachableWasteCards", "stockCouldHelp"];
+  // Games with a stock (table.stock), with a waste beside it (table.waste), with face-down cards
+  // (table.hiddenCards), with free cells (table.cells).
+  const WITH_STOCK = ["canDraw", "draw", "stockCouldHelp"];
+  const WITH_WASTE = ["reachableWasteCards"];
   const WITH_HIDDEN = ["canTurnOver", "turnOver"];
   const WITH_CELLS = ["canMoveToCell", "moveToCell"];
 
   // The words for what happens at the table (describe). Strings, or functions that return them. Besides these,
   // describe.rules: the game's rules, a list of sentences, for the Rules dialog.
   const WORDING = ["summary", "newGame", "moved", "autoFinished", "stuckSummary", "emptyFoundation", "foundationBack", "noMove", "columnRejection", "foundationRejection"];
-  const WORDING_WITH_STOCK = ["drawn", "stockHint"];
+  const WORDING_WITH_STOCK = ["drawn", "stockHint", "stockLabel", "stockEmpty"];
   const WORDING_WITH_CELLS = ["cellRejection"];
 
   // What a game without a stock, face-down cards or free cells does instead: nothing.
@@ -71,6 +72,7 @@
     foundationFixed: "Cards on the foundations stay there.", // for games whose foundation cards can't come back
     winnableNote: "Each deal can be won.", // under "Winnable deals only", for a game with a checked-winnable list
     modeLabel: "Draw mode", // what the New game dialog calls the choice of mode, for a game with modes
+    sentHome: "Card moved to its foundation.",
   };
 
   // What's wrong with a game module, as a list of short reasons; empty when it can be registered.
@@ -85,8 +87,11 @@
     if (!(Number.isInteger(table.columns) && table.columns > 0)) found.push("table.columns");
     if (!(table.sideUnits > 0 && table.sideGaps >= 0)) found.push("table.sideUnits and table.sideGaps (card sizes for phones on their side)");
     if (table.cells !== undefined && !(Number.isInteger(table.cells) && table.cells >= 0)) found.push("table.cells, a whole number");
+    if (table.foundations !== undefined && !(Number.isInteger(table.foundations) && table.foundations > 0)) found.push("table.foundations, how many there are");
+    if (table.decks !== undefined && !(Number.isInteger(table.decks) && table.decks > 0)) found.push("table.decks, how many packs it is played with");
     if (table.emptyColumn !== undefined && typeof table.emptyColumn !== "string") found.push("table.emptyColumn, the mark an empty column shows");
-    const needed = [...REQUIRED, ...(table.stock ? WITH_STOCK : []), ...(table.hiddenCards ? WITH_HIDDEN : []), ...(table.cells ? WITH_CELLS : [])];
+    const waste = table.waste === undefined ? table.stock : table.waste;
+    const needed = [...REQUIRED, ...(table.stock ? WITH_STOCK : []), ...(waste ? WITH_WASTE : []), ...(table.hiddenCards ? WITH_HIDDEN : []), ...(table.cells ? WITH_CELLS : [])];
     for (const name of needed) if (!has(name)) found.push(name);
     const words = [...WORDING, ...(table.stock ? WORDING_WITH_STOCK : []), ...(table.cells ? WORDING_WITH_CELLS : [])];
     if (game.modes) words.push("mode");
@@ -121,10 +126,14 @@
       levels: null, // or difficulty levels for new deals, each with an id, a name and what it needs
       groupAutoMoves: false, // do the cards it plays out undo together with the move that freed them?
       hintFollowsSolver: false, // may Hint follow the solver's way to win? Only where every card shows
+      linesFirst: false, // does Hint try a line of moves (escapeLine) before it turns to the stock? (Spider)
       ...NOTHING,
       ...def,
       // emptyColumn: the mark an empty column shows, for a game where not every card may start one ("K").
-      table: { stock: false, cells: 0, hiddenCards: false, emptyColumn: "", ...def.table },
+      // waste: is there a waste beside the stock? Without one, the stock deals a card to each column, and
+      // shows a back for each deal left. suitFoundations: is each foundation one suit's, in SUITS order, and
+      // marked with it? Otherwise finished runs go to them in turn (Spider). decks: packs of 52 in play.
+      table: { stock: false, waste: !!(def.table && def.table.stock), cells: 0, hiddenCards: false, emptyColumn: "", foundations: 4, suitFoundations: true, decks: 1, ...def.table },
       describe: { ...QUIET, ...def.describe },
     };
     // The game named as a game of it: "Klondike game", "FreeCell game", and "Baker's Game" as it is.
@@ -137,5 +146,5 @@
 
   Solitaire.games = Solitaire.games || {};
   Solitaire.registerGame = registerGame;
-  Solitaire.gameContract = { REQUIRED, WITH_STOCK, WITH_HIDDEN, WITH_CELLS, WORDING, problems };
+  Solitaire.gameContract = { REQUIRED, WITH_STOCK, WITH_WASTE, WITH_HIDDEN, WITH_CELLS, WORDING, problems };
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

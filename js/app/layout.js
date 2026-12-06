@@ -34,8 +34,10 @@
     const gap = side || width < 500 ? 4 : Math.round(clamp(width * 0.014, 6, 14));
     const table = App.game.table;
 
+    // On its side, the foundations stand two wide beside the columns: two rows of them, or four for eight.
+    const rows = Math.ceil(table.foundations / 2);
     let cardW = side
-      ? Math.min((width - table.sideGaps * gap) / table.sideUnits, (height - gap) / 2.86, height / 3.9)
+      ? Math.min((width - table.sideGaps * gap) / table.sideUnits, (height - (rows - 1) * gap) / (rows * 1.43), height / 3.9)
       : Math.min((width - (table.columns - 1) * gap) / table.columns, height / 6.3);
     cardW = Math.floor(clamp(cardW, 28, 92));
     const cardH = Math.round(cardW * 1.43);

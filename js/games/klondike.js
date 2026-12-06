@@ -575,6 +575,14 @@
     moved: (result) => (result.fromFoundation ? "Card moved back to the tableau." : "Card moved."),
     drawn: (result) => (result.type === "recycle" ? "Stock recycled. Draw again when ready." : result.drawn.length === 1 ? "One card drawn. Play it to a column or foundation." : `${result.drawn.length} cards drawn. Play the top waste card.`),
     stockHint: (state) => (state.stock.length ? "Try drawing from the stock." : "Try turning the waste pile over and drawing again."),
+    // The stock's spoken name, and what a tap on it says when there is nothing left to draw or turn over.
+    stockLabel: (state, drawCount) =>
+      state.stock.length
+        ? `Stock, ${state.stock.length} cards left. Draw ${drawCount === 3 ? "three cards" : "a card"}`
+        : state.waste.length
+          ? "Recycle the waste pile into the stock"
+          : "Stock is empty",
+    stockEmpty: "The stock and the waste are empty. Every card left is on the table.",
     emptyFoundation: (i) => `The ace of ${SUIT_NAMES[SUITS[i]]} starts this foundation.`,
     foundationBack: (card) => `Tap a highlighted column to move the ${cardName(card)} back down.`,
     noMove: (state, source) => `No move for the ${cardName(getRun(state, source)[0])} right now.`,

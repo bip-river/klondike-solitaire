@@ -21,12 +21,13 @@
     result.revealed.forEach((id) => revealed.add(id));
   }
 
-  // The move's sound comes as the card lands, and the flick as a card it uncovered turns over.
-  function finishMove(sound, message, rank) {
+  // The move's sound comes as the card lands, and the flick as a card it uncovered turns over. shape: how the
+  // cards move, when it isn't all together (see animateFrom).
+  function finishMove(sound, message, rank, shape = {}) {
     const flipped = revealed.size > 0;
     App.clearSelection();
     App.clearHint();
-    const timing = App.render();
+    const timing = App.render(shape);
     playSound(sound, { rank, delay: timing.land });
     if (flipped) playSound("flip", { delay: timing.flip === null ? 0.12 : timing.flip });
     App.announce(message);
@@ -53,7 +54,8 @@
     App.snapshot();
     const result = App.game.moveToFoundation(App.state, source);
     record(result);
-    finishMove("foundation", "Card moved to its foundation.", result.rank);
+    // A run sent home (Spider) goes one card after another.
+    finishMove("foundation", App.game.describe.sentHome, result.rank, result.cards.length > 1 ? { order: result.cards.map((card) => card.id), stagger: 60 } : {});
     App.lessonMoved();
     return true;
   }
@@ -94,7 +96,7 @@
     if (!App.game.canDraw(App.state)) {
       // Nothing left to draw or turn over: say so, rather than a tap that seems to do nothing.
       if (App.game.table.stock && !App.lesson) {
-        App.setStatus("The stock and the waste are empty. Every card left is on the table.");
+        App.setStatus(App.game.describe.stockEmpty);
         playSound("invalid");
         App.shake([$("stock")]);
       }
@@ -104,10 +106,17 @@
     App.snapshot();
     const result = App.game.draw(App.state, App.mode);
     record(result);
-    const timing = App.render();
+    // A stock without a waste deals its cards to the columns: they fly there one after another.
+    const toColumns = !App.game.table.waste && result.type === "draw";
+    const timing = App.render(toColumns ? { dealt: result.drawn } : {});
     playSound(result.type === "draw" ? "draw" : "recycle", { land: timing.land });
+    if (toColumns) {
+      // Each card taps down as it lands; the draw's own sound has the last.
+      for (const id of result.drawn.slice(0, -1)) if (timing.lands.has(id)) playSound("deal", { delay: timing.lands.get(id) });
+    }
     App.announce(App.game.describe.drawn(result));
     App.startClock();
+    if (toColumns) autoCompleteIfReady({ after: timing.land }); // a dealt card can finish a run
     App.checkStuck();
     App.lessonMoved();
   }
@@ -189,7 +198,7 @@
       if (!App.game.groupAutoMoves) App.snapshot();
       const result = App.game.moveToFoundation(App.state, source);
       record(result, !App.game.groupAutoMoves);
-      sent.push(result.cards[0]);
+      sent.push(...result.cards); // one card, or a finished run in the order it lands
     }
     autoCompleting = false;
     if (sent.length) {

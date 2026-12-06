@@ -67,7 +67,11 @@
   function celebrate() {
     const speed = motion();
     if (!speed) return 0;
-    const slots = [...board.querySelectorAll(".foundation")].map((slot) => slot.getBoundingClientRect());
+    // Each foundation sends out the suit it holds.
+    const slots = [...board.querySelectorAll(".foundation")].map((slot, i) => {
+      const pile = App.state.foundations[i];
+      return { rect: slot.getBoundingClientRect(), suit: pile.length ? pile[0].suit : Cards.SUITS[i % 4] };
+    });
     return Motion.celebrate(slots, speed, (suit, rank) => {
       const el = App.createCardElement(Cards.makeCard(suit, rank, true), "celebration", 0);
       el.removeAttribute("role");
