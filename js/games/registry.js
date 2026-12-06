@@ -129,7 +129,6 @@
       levels: null, // or difficulty levels for new deals, each with an id, a name and what it needs
       groupAutoMoves: false, // do the cards it plays out undo together with the move that freed them?
       hintFollowsSolver: false, // may Hint follow the solver's way to win? Only where every card shows
-      linesFirst: false, // does Hint try a line of moves (escapeLine) before it turns to the stock? (Spider)
       ...NOTHING,
       ...def,
       // emptyColumn: the mark an empty column shows, for a game where not every card may start one ("K").

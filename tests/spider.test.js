@@ -1,6 +1,6 @@
 // Spider's rules (js/games/spider.js): two packs in one, two or four suits; columns built down in any suit,
-// moved in one; finished runs sent home; a stock that deals a row whenever asked; Hint's ranking and its look
-// ahead; "no moves left"; and saves that tell twins apart.
+// moved in one; finished runs sent home; a stock that deals a row whenever asked; Hint's ranking and the lines
+// it follows; "no moves left"; and saves that tell twins apart.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Cards, Spider: S, spiderPosition, names } = require("./helpers");
@@ -231,15 +231,16 @@ test("a tap uses an empty column only when no card takes it, and never for a col
 // ---------------------------------------------------------------------------
 
 const ideas = (state) => S.candidateMoves(state).map((move) => `${move.reason.idea} ${move.source.location}>${move.target.type === "foundation" ? "home" : move.target.col}`);
+const steps = (line) => line.map((move) => `${move.source.location}[${move.source.index}]>${move.target.col}`);
 
-test("Hint ranks what opens the game: finishing a run, a hidden card, an empty column, then cards joined in suit", () => {
+test("Hint ranks moves by where they lead: a finished run, then a hidden card turned over, then cards in better order", () => {
   const state = spiderPosition({
     tableau: [RUN.replace(/ A♠$/, ""), "5♥ A♠", [1, "2♦ 7♥"], "8♥", "8♦ 4♣", "4♠", "5♠", "K♦ 3♥", "9♣ 4♥"],
   });
-  assert.deepEqual(ideas(state).slice(0, 2), ["finish tableau1>0", "reveal tableau2>3"]);
-  const order = S.candidateMoves(state).map((move) => move.reason.idea);
-  assert.deepEqual([...new Set(order)], ["finish", "reveal", "empty-column", "join"]);
-  for (let i = 1; i < order.length; i++) assert.ok(S.candidateMoves(state)[i - 1].priority >= S.candidateMoves(state)[i].priority);
+  assert.equal(ideas(state)[0], "finish tableau1>0");
+  const moves = S.candidateMoves(state);
+  assert.deepEqual([...new Set(moves.map((move) => move.reason.idea))], ["finish", "reveal", "tidy"]);
+  for (let i = 1; i < moves.length; i++) assert.ok(moves[i - 1].priority >= moves[i].priority);
 });
 
 test("Hint turns over a hidden card where the fewest are left, and onto its own suit before another", () => {
@@ -253,54 +254,83 @@ test("Hint suggests no move that only shuffles: a card to another suit, or a col
   const state = spiderPosition({ tableau: ["9♠ 8♠", "9♥", "K♦", ""] });
   assert.deepEqual(ideas(state), [], "the 8 of spades is on its own suit already; the king is alone");
   const twins = spiderPosition({ tableau: ["9♠ 8♠", "10♠ 9♠"] });
-  assert.deepEqual(ideas(twins), ["longer-run tableau0>1"], "from one 9 of spades to the one with its 10");
+  assert.deepEqual(ideas(twins), ["tidy tableau0>1"], "from one 9 of spades to the one with its 10: a longer run");
   assert.deepEqual(ideas(spiderPosition({ tableau: ["10♠ 9♠ 8♠", "9♠"] })), [], "but not to a shorter run");
 });
 
-test("Hint offers only the first of the empty columns, and sends a waiting finished run home", () => {
+test("Hint offers only the first of the empty columns, and a waiting finished run before anything else", () => {
   const state = spiderPosition({ tableau: [[1, "2♦ 7♥"], "", ""] });
   assert.deepEqual(ideas(state), ["reveal tableau0>1"]);
   assert.deepEqual(ideas(spiderPosition({ tableau: ["9♥ " + RUN] })), ["run-home tableau0>home"]);
+  assert.deepEqual(ideas(spiderPosition({ tableau: ["9♥ " + RUN, [1, "2♦ 7♥"], "8♥"] })), ["run-home tableau0>home"], "the run goes first");
 });
 
-test("every move Hint ranks can be made", () => {
+test("every move Hint ranks can be made, and so can each move of the line it starts", () => {
   for (const suits of [1, 2, 4]) {
     const state = S.numbered(8, suits);
     for (let turn = 0; turn < 3; turn++) {
-      for (const move of S.candidateMoves(state)) {
-        assert.ok(S.validSource(state, move.source));
-        assert.ok(move.target.type === "foundation" ? S.canMoveToFoundation(state, move.source) : S.canMoveToColumn(state, move.source, move.target.col));
+      const moves = S.candidateMoves(state);
+      assert.ok(moves.length > 0);
+      for (const move of moves) {
         assert.ok(move.priority > 0 && move.reason.idea);
+        assert.deepEqual([move.line[0].source, move.line[0].target], [move.source, move.target], "the line starts with the move");
+        assert.equal(move.reason.ahead, move.line.length);
+        const after = JSON.parse(JSON.stringify(state));
+        for (const step of move.line) {
+          assert.ok(S.validSource(after, step.source) && S.canMoveToColumn(after, step.source, step.target.col));
+          S.moveToColumn(after, step.source, step.target.col);
+        }
       }
       S.draw(state, suits);
     }
   }
 });
 
-test("looking ahead finds a few moves that together turn over a hidden card", () => {
+test("Hint sees a few moves that together turn over a hidden card", () => {
   // The 7 of hearts can't move while the 6 of spades lies on it; the 6 has a 7 of diamonds to go to.
   const state = spiderPosition({ tableau: full([[1, "2♦ 7♥ 6♠"], "8♥", "K♣ 7♦"]) });
-  assert.deepEqual(ideas(state), [], "no single move helps");
-  const line = S.escapeLine(state, 2);
-  assert.deepEqual(line.map((move) => `${move.source.location}[${move.source.index}]>${move.target.col}`), ["tableau0[2]>2", "tableau0[1]>1"]);
-  assert.equal(line[1].reason.idea, "reveal");
-  for (const move of line) {
-    assert.ok(S.canMoveToColumn(state, move.source, move.target.col));
-    S.moveToColumn(state, move.source, move.target.col);
-  }
+  const best = S.candidateMoves(state)[0];
+  assert.deepEqual(steps(best.line), ["tableau0[2]>2", "tableau0[1]>1"]);
+  assert.deepEqual(best.reason, { idea: "reveal", ahead: 2 });
+  assert.deepEqual(best.line.map((move) => move.reason.idea), ["make-way", "reveal"]);
+  for (const move of best.line) S.moveToColumn(state, move.source, move.target.col);
   assert.equal(state.tableau[0][0].faceUp, true);
 });
 
-test("looking ahead settles for cards joined in suit, and never passes through a position to avoid", () => {
+test("Hint sees a few moves that together join cards in suit", () => {
   // The 6 of hearts moves off the 7 of spades, and the 6 of spades can then join it.
   const state = spiderPosition({ tableau: full(["7♠ 6♥", "7♦", "9♦ 6♠"]) });
-  assert.deepEqual(ideas(state), []);
+  const best = S.candidateMoves(state)[0];
+  assert.deepEqual(steps(best.line), ["tableau0[1]>1", "tableau2[1]>0"]);
+  assert.deepEqual(best.reason, { idea: "tidy", ahead: 2 });
+});
+
+test("a line of Hint's stops at a finished run, and counts a column emptied", () => {
+  // The 2 of spades goes on its 3, then the ace on the 2: the run is finished, and leaves the table.
+  const state = spiderPosition({ tableau: full([RUN.replace(/ 2♠ A♠$/, ""), "5♥ 2♠", "6♦ A♠", [1, "2♦ 9♥"]]) });
+  const best = S.candidateMoves(state)[0];
+  assert.deepEqual(steps(best.line), ["tableau1[1]>0", "tableau2[1]>0"]);
+  assert.deepEqual(best.reason, { idea: "finish", ahead: 2 });
+  for (const move of best.line) S.moveToColumn(state, move.source, move.target.col);
+  assert.ok(S.canAutoFinish(state));
+  // The 8 of hearts joins its 9 and leaves its column empty.
+  assert.deepEqual(ideas(spiderPosition({ tableau: full(["8♥", "9♥"]) })), ["empty-column tableau0>1"]);
+});
+
+test("looking for anything at all: moves that turn over a card or finish a run, however many, and never through a position to avoid", () => {
+  const state = spiderPosition({ tableau: full([[1, "2♦ 7♥ 6♠"], "8♥", "K♣ 7♦"]) });
   const line = S.lookAhead(state).line;
-  assert.deepEqual(line.map((move) => `${move.source.location}[${move.source.index}]>${move.target.col}`), ["tableau0[1]>1", "tableau2[1]>0"]);
-  assert.equal(S.lookAhead(state, { gains: false }).line, null, "that turns nothing over and finishes nothing");
+  assert.deepEqual(steps(line), ["tableau0[2]>2", "tableau0[1]>1"]);
+  assert.equal(line[1].reason.idea, "reveal");
   const after = JSON.parse(JSON.stringify(state));
   S.moveToColumn(after, line[0].source, line[0].target.col);
   assert.equal(S.lookAhead(state, { avoid: new Set([S.encode(after)]) }).line, null, "the only way there is barred");
+  // Cards joined in suit aren't what it looks for.
+  assert.equal(S.lookAhead(spiderPosition({ tableau: full(["7♠ 6♥", "7♦", "9♦ 6♠"]) })).line, null);
+  // Hint turns to it only once the stock is empty: while there are cards to deal, the stock comes first.
+  assert.deepEqual(steps(S.escapeLine(state, 2)), steps(line));
+  assert.equal(S.escapeLine(after, 2, new Set([S.encode(state)])).length, 1);
+  assert.equal(S.escapeLine({ ...state, stock: spiderPosition({ stock: "A♥ A♥ A♥ A♥ A♥ A♥ A♥ A♥ A♥ A♥" }).stock }, 2), null);
 });
 
 test("Hint tries a few moves together before the stock, then the stock, and follows a line through", () => {
@@ -357,10 +387,10 @@ test("the game is stuck when the stock is empty and no moves turn over a hidden 
 test("stuck is said only when every position was looked at", () => {
   // Plenty of moves and nothing to gain: looked through to the end, it's stuck; cut short, the game goes on.
   const state = spiderPosition({ tableau: full(["K♥ 5♠", "Q♣ 6♥", "Q♣ 6♦", "K♦ 4♥", "J♣ 5♦", "J♣ 5♥", [1, "2♦ K♠"]]) });
-  const whole = S.lookAhead(state, { gains: false });
+  const whole = S.lookAhead(state);
   assert.deepEqual([whole.line, whole.complete], [null, true]);
   assert.equal(S.isStuck(state, 2), true);
-  const cut = S.lookAhead(state, { gains: false, most: 5 });
+  const cut = S.lookAhead(state, { most: 5 });
   assert.deepEqual([cut.line, cut.complete], [null, false]);
 });
 

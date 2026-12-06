@@ -234,7 +234,6 @@ test("a game that has everything is registered, with the defaults filled in", ()
     assert.equal(games[def.id], registered);
     assert.equal(registered.groupAutoMoves, false);
     assert.equal(registered.hintFollowsSolver, false);
-    assert.equal(registered.linesFirst, false);
     assert.equal(registered.modeDeals, false);
     assert.equal(registered.numbering, "shuffle");
     assert.equal(registered.levels, null);

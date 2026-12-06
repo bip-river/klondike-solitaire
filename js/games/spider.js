@@ -227,66 +227,260 @@
   const isSafeHome = () => true;
 
   // ---------------------------------------------------------------------------
-  // Hints and "no moves left"
+  // A position in small
+  //
+  // For looking many moves ahead: Hint, below, and the solver that checks deals before they are offered as
+  // winnable (js/solvers/spider-solver.js). They share all of this, so both judge a position alike.
+  //
+  // A card is suit × 16 + rank: the card that takes another in suit is that card + 1, and twins are one card.
+  // A column is a list of cards with .h, how many of its first cards are face down. Columns are never changed
+  // once made: positions share them, and each keeps what it is worth (.e) and two marks of its contents (.a
+  // and .b). A finished run leaves the table as soon as it is made.
   // ---------------------------------------------------------------------------
+
+  // What a position is worth, in points.
+  const RUN_HOME = 1000; // a finished run
+  const FACE_DOWN = 20; // against each card still face down
+  const EMPTY = 30; // an empty column
+  const IN_SUIT = 10; // a card on the next card up of its own suit
+  const OFF_SUIT = 2; // against a card on the next card up of another suit: in order, but in the way
+  const ADRIFT = 6; // against a card on any other card
+  // And a run of n cards in one suit earns (n - 1)² more: long runs are what finishes.
 
   const hiddenIn = (pile) => pile.filter((card) => !card.faceUp).length;
 
-  // How much a move to a column helps, and why: { priority, reason }. What opens the game comes first:
-  // finishing a run, turning over a hidden card (first where the fewest are left, so a column empties sooner),
-  // emptying a column, and joining cards of one suit. Priority 0 is a move that does none of these. It isn't
-  // suggested for itself, only as part of a few moves that together do (lookAhead).
-  function columnMove(state, source, col) {
-    const pile = getPile(state, source.location);
-    const card = pile[source.index];
-    const below = pile[source.index - 1];
-    const destination = state.tableau[col];
-    const moving = pile.length - source.index;
-    if (!below && !destination.length) return { priority: 0 }; // a whole column into an empty one
-    const gains = destination.length > 0 && topOf(destination).suit === card.suit;
-    const length = gains ? joined(destination) + moving : moving;
-    if (gains && length === RUN) return { priority: 100, reason: { idea: "finish", card } };
-    const joining = gains ? 8 : 0;
-    if (below && !below.faceUp) {
-      const hidden = hiddenIn(pile);
-      return { priority: 80 + joining - (destination.length ? 0 : 12) + Math.max(0, 5 - hidden), reason: { idea: "reveal", hidden, joins: gains } };
+  function column(cards, hidden) {
+    cards.h = hidden;
+    return cards;
+  }
+
+  // A game's state in small: { cols, stock, done }, done being the finished runs. The stock is in the game's
+  // order: a row is dealt from its end.
+  function small(state) {
+    const card = (c) => (SUITS.indexOf(c.suit) << 4) | c.rank;
+    return {
+      cols: state.tableau.map((pile) => column(pile.map(card), hiddenIn(pile))),
+      stock: state.stock.map(card),
+      done: state.foundations.filter((pile) => pile.length).length,
+    };
+  }
+
+  function worth(col) {
+    if (col.e !== undefined) return col.e;
+    const n = col.length;
+    let e = EMPTY;
+    if (n) {
+      e = -FACE_DOWN * col.h;
+      let run = 1;
+      for (let i = col.h + 1; i < n; i++) {
+        const under = col[i - 1];
+        const over = col[i];
+        if (under === over + 1) {
+          e += IN_SUIT;
+          run++;
+          continue;
+        }
+        e += (run - 1) * (run - 1);
+        run = 1;
+        e -= (under & 15) === (over & 15) + 1 ? OFF_SUIT : ADRIFT;
+      }
+      e += (run - 1) * (run - 1);
     }
-    if (!below) return { priority: 70 + joining, reason: { idea: "empty-column", joins: gains } };
-    const leaves = joins(card, below); // cards it is joined to here
-    if (gains && !leaves) return { priority: 50 + Math.min(length, 12), reason: { idea: "join", card, length } };
-    // From one card of its suit to another: worth it when the run there is longer.
-    if (gains && joined(destination) > joined(pile) - moving) return { priority: 30, reason: { idea: "longer-run", card, length } };
-    return { priority: 0 };
+    col.e = e;
+    return e;
+  }
+
+  // Two 32-bit marks of a column's contents, from which a position's key is made. Two positions that share a
+  // key by chance cost a search one position.
+  function mark(col) {
+    let a = 0x811c9dc5 ^ col.h;
+    let b = 0x9e3779b9 + col.h;
+    for (let i = 0; i < col.length; i++) {
+      a = Math.imul(a ^ col[i], 16777619);
+      b = Math.imul(b + col[i], 0x5bd1e995);
+      b ^= b >>> 15;
+    }
+    col.a = a;
+    col.b = b;
+  }
+
+  // Take a finished run off the end of a column just made, and turn over the card left on top.
+  // Returns how many runs that finished (0 or 1).
+  function settle(col) {
+    let n = col.length;
+    let done = 0;
+    if (n - col.h >= RUN && (col[n - 1] & 15) === 1) {
+      let length = 1;
+      while (length < RUN && col[n - length - 1] === col[n - length] + 1) length++;
+      if (length === RUN) {
+        col.length = n -= RUN;
+        done = 1;
+      }
+    }
+    if (n && col.h === n) col.h = n - 1;
+    return done;
+  }
+
+  // Every move from a position but dealing: each run of one suit at a column's end, whole or in part, onto a
+  // card one higher or into the first empty column (one empty column stands for them all; a column's only
+  // cards gain nothing by moving to another). For each: visit(the columns after it, the runs it finished
+  // (0 or 1), from which column, how many cards, to which column).
+  function eachMove(cols, visit) {
+    const firstEmpty = cols.findIndex((col) => !col.length);
+    for (let from = 0; from < cols.length; from++) {
+      const col = cols[from];
+      const n = col.length;
+      if (!n) continue;
+      const faceUp = n - col.h;
+      let length = 1;
+      while (length < faceUp && col[n - length - 1] === col[n - length] + 1) length++;
+      for (let k = 1; k <= length; k++) {
+        const rank = col[n - k] & 15;
+        for (let to = 0; to < cols.length; to++) {
+          if (to === from) continue;
+          const onto = cols[to];
+          if (onto.length ? (onto[onto.length - 1] & 15) !== rank + 1 : to !== firstEmpty || k === n) continue;
+          const next = cols.slice();
+          const left = column(col.slice(0, n - k), col.h);
+          const made = column(onto.concat(col.slice(n - k)), onto.h);
+          settle(left);
+          next[from] = left;
+          next[to] = made;
+          visit(next, settle(made), from, k, to);
+        }
+      }
+    }
+  }
+
+  // A waiting list of positions, the one with the most .h at the front.
+  function push(heap, node) {
+    let i = heap.length;
+    heap.push(node);
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (heap[up].h >= node.h) break;
+      heap[i] = heap[up];
+      i = up;
+    }
+    heap[i] = node;
+  }
+
+  function pop(heap) {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length) {
+      let i = 0;
+      for (;;) {
+        let child = 2 * i + 1;
+        if (child >= heap.length) break;
+        if (child + 1 < heap.length && heap[child + 1].h > heap[child].h) child++;
+        if (heap[child].h <= last.h) break;
+        heap[i] = heap[child];
+        i = child;
+      }
+      heap[i] = last;
+    }
+    return top;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hints and "no moves left"
+  // ---------------------------------------------------------------------------
+
+  const NEWS = 40; // what a card turned over is taken to be worth, beyond one fewer face down: it is news
+  const NEAR = 4; // and more where few are left face down in its column (four or fewer): that column empties sooner
+  const EACH = 0.01; // against each move on the way: of two ways to the same gain, the shorter
+  const LOOK = 1000; // positions looked at for one hint
+
+  // Where each move could lead. Hint sees what the player sees, so it follows moves only as far as they show
+  // nothing new: a move that turns a card over ends its line, and is judged by what it leaves plus NEWS (and
+  // NEAR) for the card. From the table as it stands it takes the most promising position first (worth), LOOK
+  // of them at most, and for each move that can be made now it keeps the best place found through it. It
+  // never deals: the stock is for when nothing here is better than staying.
+  // The same piles in other columns are one position to it: a row dealt later is as unknown on one as on
+  // another.
+  // Returns the moves that lead somewhere better, best first: positions { from, count, to, parent, done,
+  // turns, best, value }, where best is the position to make for and value what it is judged at.
+  function lookAround(state) {
+    const start = small(state);
+    const judge = (node) => {
+      let h = node.done * RUN_HOME;
+      let hidden = 0;
+      let x = 0;
+      let y = 0;
+      for (const col of node.cols) {
+        h += worth(col);
+        hidden += col.h;
+        if (col.a === undefined) mark(col);
+        x = (x + col.a) | 0;
+        y = (y + col.b) | 0;
+      }
+      node.h = h;
+      node.hidden = hidden;
+      node.key = (x >>> 0) * 2097152 + (y >>> 11);
+      return node;
+    };
+    const root = judge({ cols: start.cols, done: start.done, parent: null, depth: 0, first: null });
+    const seen = new Set([root.key]);
+    const heap = [root];
+    const firsts = [];
+    for (let looked = 0; heap.length && looked < LOOK; looked++) {
+      const node = pop(heap);
+      eachMove(node.cols, (cols, done, from, count, to) => {
+        const child = judge({ cols, done: node.done + done, parent: node, depth: node.depth + 1, from, count, to });
+        if (seen.has(child.key)) return;
+        seen.add(child.key);
+        child.turns = child.hidden < node.hidden;
+        child.first = node.first || child;
+        if (!node.first) firsts.push(child);
+        const turned = cols[from].h < node.cols[from].h ? cols[from] : cols[to]; // the column a card turned over in
+        const value = child.h + (child.turns ? NEWS + NEAR * Math.max(0, 5 - turned.h) : 0) - child.depth * EACH;
+        if (!child.first.best || value > child.first.value) {
+          child.first.best = child;
+          child.first.value = value;
+        }
+        if (!child.turns) push(heap, child);
+      });
+    }
+    return firsts.filter((first) => first.value > root.h).sort((a, b) => b.value - a.value || a.best.depth - b.best.depth);
   }
 
   // The moves that help on the table as it stands (not counting the stock), best first, each with the reason:
-  // [{ source, target: { type: "foundation" } | { type: "tableau", col }, priority, reason: { idea, ... } }]
-  // Of the empty columns only the first is offered: they are all alike.
+  // [{ source, target: { type: "foundation" } | { type: "tableau", col }, priority, reason: { idea, ... }, line }]
+  // A finished run waiting to go home comes before everything. Otherwise each move is the first of a few
+  // that together lead somewhere better (lookAround), and `line` is all of them, for Hint to follow through:
+  // what they turn over (idea "reveal"), a run they finish ("finish"), a column they empty ("empty-column"),
+  // or cards left in better order ("tidy"). The moves before a line's last make way for it ("make-way").
+  // A line stops at a finished run: the run leaves the table then, and Hint looks again from there.
   function candidateMoves(state) {
-    const found = [];
-    const firstEmpty = state.tableau.findIndex((pile) => !pile.length);
+    const home = [];
     state.tableau.forEach((pile, from) => {
       const finished = finishedAt(pile);
-      if (finished >= 0) found.push({ source: { location: "tableau" + from, index: finished }, target: { type: "foundation" }, priority: 100, reason: { idea: "run-home", card: pile[finished] } });
-      for (let index = pile.length - joined(pile); index < pile.length; index++) {
-        const source = { location: "tableau" + from, index };
-        for (let col = 0; col < state.tableau.length; col++) {
-          if (col === from || !canPlaceOnTableau(pile[index], state.tableau[col])) continue;
-          if (!state.tableau[col].length && col !== firstEmpty) continue;
-          const move = columnMove(state, source, col);
-          if (move.priority > 0) found.push({ source, target: { type: "tableau", col }, ...move });
-        }
-      }
+      if (finished >= 0) home.push({ source: { location: "tableau" + from, index: finished }, target: { type: "foundation" }, priority: RUN_HOME, reason: { idea: "run-home", card: pile[finished] } });
     });
-    return found.sort((a, b) => b.priority - a.priority);
+    if (home.length) return home;
+    const empties = state.tableau.filter((pile) => !pile.length).length;
+    return lookAround(state).map((first) => {
+      let steps = [];
+      for (let at = first.best; at.parent; at = at.parent) steps.unshift(at);
+      const finishing = steps.findIndex((step) => step.done > step.parent.done);
+      if (finishing >= 0) steps = steps.slice(0, finishing + 1);
+      const last = steps[steps.length - 1];
+      const idea = finishing >= 0 ? "finish" : last.turns ? "reveal" : last.cols.filter((col) => !col.length).length > empties ? "empty-column" : "tidy";
+      const lengths = state.tableau.map((pile) => pile.length);
+      const line = steps.map((step, i) => {
+        const source = { location: "tableau" + step.from, index: lengths[step.from] - step.count };
+        lengths[step.from] -= step.count;
+        lengths[step.to] += step.count;
+        return { source, target: { type: "tableau", col: step.to }, reason: { idea: step === last ? idea : "make-way", ahead: steps.length - i } };
+      });
+      return { ...line[0], priority: first.value - first.parent.h, reason: { idea, ahead: line.length }, line };
+    });
   }
 
-  // Looking ahead. When no single move opens the game, a few moves together may: one card moved aside so that
-  // another can join its suit, turn over a hidden card or finish a run. The search goes through the positions
-  // moves can reach from here, nearest first, without dealing from the stock, and stops at the first that is
-  // better than this one:
-  //   - a hidden card turned over or a run finished; or,
-  //   - when `gains` is asked for, more cards joined in suit (an empty column counts as one).
+  // Looking for anything at all. With the stock empty and nothing better in sight, the question left is
+  // whether any moves, however many, turn over a hidden card or finish a run. The search goes through the
+  // positions moves can reach from here, nearest first, and stops at the first that does either.
   // Twins are the same card to it, and so are the same piles in other columns. `avoid` is a Set of encoded
   // positions a line must not pass through. It gives up after `most` moves tried.
   // Returns { line, complete }: the moves, or null; and whether every position was looked at, so that no line
@@ -295,8 +489,8 @@
   const slim = (card) => SUITS.indexOf(card.suit) * 16 + card.rank + (card.faceUp ? 0 : HIDDEN_BIT);
   const text = (pile) => String.fromCharCode(...pile);
 
-  function lookAhead(state, { gains = true, most = 6000, deepest = Infinity, avoid = null } = {}) {
-    const start = { piles: state.tableau.map((pile) => pile.map(slim)), from: null, move: null, worth: 0 };
+  function lookAhead(state, { most = 6000, avoid = null } = {}) {
+    const start = { piles: state.tableau.map((pile) => pile.map(slim)), from: null, move: null };
     start.keys = start.piles.map(text);
     const sameSuit = (a, b) => a >> 4 === b >> 4;
     const rankOf = (code) => code & 15;
@@ -323,9 +517,8 @@
     const seen = new Set([start.keys.slice().sort().join("|")]);
     let level = [start];
     let tried = 0;
-    for (let depth = 1; depth <= deepest && level.length; depth++) {
+    for (let depth = 1; level.length; depth++) {
       const next = [];
-      let better = null; // a line that joins more cards, kept in case none at this depth does more
       for (const node of level) {
         const firstEmpty = node.piles.findIndex((pile) => !pile.length);
         for (let from = 0; from < node.piles.length; from++) {
@@ -338,7 +531,7 @@
                 ? topOf(destination) < HIDDEN_BIT && rankOf(topOf(destination)) === rankOf(pile[index]) + 1
                 : col === firstEmpty && index > 0;
               if (col === from || !fitsThere) continue;
-              if (++tried > most) return { line: better ? lineTo(better) : null, complete: false };
+              if (++tried > most) return { line: null, complete: false };
               const piles = node.piles.slice();
               piles[from] = pile.slice(0, index);
               piles[col] = destination.concat(pile.slice(index));
@@ -348,12 +541,10 @@
               const key = keys.slice().sort().join("|");
               if (seen.has(key)) continue;
               seen.add(key);
-              const joinsThere = destination.length > 0 && sameSuit(topOf(destination), pile[index]);
-              const worth = node.worth + (joinsThere ? 1 : 0) - (linked(pile, index) ? 1 : 0) + (index === 0 ? 1 : 0) - (destination.length ? 0 : 1);
               const move = { source: { location: "tableau" + from, index }, target: { type: "tableau", col }, priority: 10 };
-              const child = { piles, keys, from: node, move, worth };
+              const child = { piles, keys, from: node, move };
               const turns = index > 0 && pile[index - 1] >= HIDDEN_BIT;
-              const finishes = joinsThere && rankOf(topOf(piles[col])) === 1 && run(piles[col]) >= RUN;
+              const finishes = rankOf(topOf(piles[col])) === 1 && run(piles[col]) >= RUN;
               if (turns || finishes) {
                 move.reason = { idea: turns ? "reveal" : "finish", ahead: depth };
                 const line = lineTo(child);
@@ -361,26 +552,23 @@
                 continue;
               }
               move.reason = { idea: "make-way", ahead: depth };
-              if (gains && !better && worth > 0 && allowed(lineTo(child))) better = child;
               next.push(child);
             }
           }
         }
       }
-      if (better) return { line: lineTo(better), complete: false };
       level = next;
     }
     return { line: null, complete: !level.length };
   }
 
-  // The stock is always worth a try while it has cards: Hint turns to it once no move on the table, and no
-  // few moves together (escapeLine, which Hint asks first: linesFirst), open the game.
+  // The stock is always worth a try while it has cards: Hint turns to it once nothing on the table is better
+  // than staying (candidateMoves).
   const stockCouldHelp = (state) => state.stock.length > 0;
 
-  // A few moves that together open the game, when no single one does (lookAhead): up to three while the stock
-  // has cards to deal instead, and as many as it takes once it is empty.
+  // With the stock empty and nothing better in sight: any moves at all that turn over a card or finish a run.
   function escapeLine(state, mode, seen = null) {
-    return lookAhead(state, state.stock.length ? { deepest: 3, most: 3000, avoid: seen } : { avoid: seen }).line;
+    return state.stock.length ? null : lookAhead(state, { avoid: seen }).line;
   }
 
   // Nothing left: the stock is empty, no finished run waits to go home, and no moves, however many, turn over
@@ -391,7 +579,7 @@
     if (isWon(state) || state.stock.length || canAutoFinish(state)) return false;
     const key = encode(state);
     if (lastStuck.key !== key) {
-      const ahead = lookAhead(state, { gains: false });
+      const ahead = lookAhead(state);
       lastStuck = { key, stuck: !ahead.line && ahead.complete };
     }
     return lastStuck.stuck;
@@ -484,7 +672,11 @@
     ],
     mode: (suits) => ({ name: SUIT_WORDS[suitsOf(suits)].replace(/^./, (letter) => letter.toUpperCase()) }),
     modeLabel: "Suits",
-    newGame: (suits, deal = {}) => `New game dealt in ${SUIT_WORDS[suitsOf(suits)]}${deal.label ? `: deal ${deal.label}` : ""}. Tap the stock for a new row of cards.`,
+    winnableNote: "Each deal can be won, though a wrong guess can still lose it. In four suits about one deal in six is left out: no way to win it was found.",
+    newGame: (suits, deal = {}) =>
+      deal.winnable
+        ? `Deal ${deal.label} in ${SUIT_WORDS[suitsOf(suits)]}: checked winnable. Tap the stock for a new row of cards.`
+        : `New game dealt in ${SUIT_WORDS[suitsOf(suits)]}${deal.label ? `: deal ${deal.label}` : ""}. Tap the stock for a new row of cards.`,
     moved: (result) => (result.cards && result.cards.length > 1 ? `${result.cards.length} cards moved.` : "Card moved."),
     autoFinished: "A finished run has gone to its foundation.",
     sentHome: "The finished run has gone to its foundation.",
@@ -531,8 +723,6 @@
     modeDeals: true,
     // A finished run goes home with the move that finished it, and comes back with it on Undo.
     groupAutoMoves: true,
-    // Hint looks a few moves ahead (escapeLine) before it suggests dealing from the stock.
-    linesFirst: true,
     numbering: "shuffle",
     deal,
     numbered,
@@ -560,6 +750,8 @@
     stockCouldHelp,
     escapeLine,
     lookAhead,
+    // For the solver that checks deals (js/solvers/spider-solver.js): a position in small, and what it is worth.
+    small: { from: small, column, worth, mark, settle, eachMove, push, pop, RUN_HOME },
     isStuck,
     encode,
     decode,
