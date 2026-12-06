@@ -22,33 +22,79 @@
 
   // getPreferences() returns the current { soundEnabled, soundVolume, feel }; it is read on every sound,
   // so changes in Settings apply at once.
+  //
+  // Returns { play, wake, away }. The page calls away() when it is hidden, and wake() on every touch, click and
+  // key press: a browser lets a page start its sound only from one of those. On an iPhone, a page brought
+  // back from the background can find its sound stuck: "interrupted" (Safari's own state), or claiming to run
+  // while it stays silent, and resuming doesn't always bring it back. So the first touch after the page has
+  // been away makes a new audio context, and closes the old one. A reload had been the only way back.
   function create(getPreferences) {
     let audioContext = null;
     let audioOutput = null;
     let noiseBuffer = null;
+    let wasAway = false; // the page has been hidden since this context was made
 
-    function getAudio(volume) {
+    function build(AudioCtor) {
+      audioContext = new AudioCtor();
+      const compressor = audioContext.createDynamicsCompressor();
+      compressor.threshold.value = -18;
+      compressor.ratio.value = 4;
+      const warmth = audioContext.createBiquadFilter();
+      warmth.type = "lowpass";
+      warmth.frequency.value = 6500;
+      audioOutput = audioContext.createGain();
+      audioOutput.connect(warmth);
+      warmth.connect(compressor);
+      compressor.connect(audioContext.destination);
+      noiseBuffer = audioContext.createBuffer(1, audioContext.sampleRate, audioContext.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+
+    function retire() {
+      const old = audioContext;
+      audioContext = audioOutput = noiseBuffer = null;
+      wasAway = false;
+      try {
+        if (old.state !== "closed") old.close().catch(() => {});
+      } catch (error) {
+        // An old context that can't be closed is simply dropped.
+      }
+    }
+
+    // The context to play on, asked to start if it isn't running ("suspended", or Safari's "interrupted").
+    function getAudio() {
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtor) return null;
-      if (!audioContext) {
-        audioContext = new AudioCtor();
-        const compressor = audioContext.createDynamicsCompressor();
-        compressor.threshold.value = -18;
-        compressor.ratio.value = 4;
-        const warmth = audioContext.createBiquadFilter();
-        warmth.type = "lowpass";
-        warmth.frequency.value = 6500;
-        audioOutput = audioContext.createGain();
-        audioOutput.connect(warmth);
-        warmth.connect(compressor);
-        compressor.connect(audioContext.destination);
-        noiseBuffer = audioContext.createBuffer(1, audioContext.sampleRate, audioContext.sampleRate);
-        const data = noiseBuffer.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-      }
-      if (audioContext.state === "suspended") audioContext.resume().catch(() => {});
-      audioOutput.gain.value = volume / 100;
+      if (audioContext && (wasAway || audioContext.state === "closed")) retire();
+      if (!audioContext) build(AudioCtor);
+      if (audioContext.state !== "running") audioContext.resume().catch(() => {});
       return audioContext;
+    }
+
+    function away() {
+      if (audioContext) wasAway = true;
+    }
+
+    // A touch or key press: get sound that isn't running going again now, while the browser allows it, so the
+    // next sound plays even when it comes a moment later (a card landing after its glide). Sound is first made
+    // by the first sound, as it always was, never by a touch alone: making it draws on Math.random for the
+    // noise, and drawing earlier would shift what the seeded behaviour check (tools/equivalence) deals.
+    function wake() {
+      const preferences = getPreferences();
+      if (!audioContext || !preferences.soundEnabled || preferences.soundVolume <= 0) return;
+      if (!wasAway && audioContext.state === "running") return;
+      try {
+        const ctx = getAudio();
+        if (!ctx) return;
+        // A silent sample started inside the touch is what lets sound start on older iPhones.
+        const blip = ctx.createBufferSource();
+        blip.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+        blip.connect(ctx.destination);
+        blip.start(0);
+      } catch (error) {
+        // Sound is optional; ignore devices that refuse audio.
+      }
     }
 
     function envelope(ctx, start, peak, attack, duration) {
@@ -103,14 +149,15 @@
     // when a card lands at the end of its glide. land: for sounds that start as a card sets off (a draw, an
     // undo), seconds until it lands. volume: play at this volume whatever the settings (the volume slider's
     // own sample). best: a win that set a personal best.
-    return function play(kind = "move", { rank = 1, delay = 0, land = 0, volume = null, best = false } = {}) {
+    function play(kind = "move", { rank = 1, delay = 0, land = 0, volume = null, best = false } = {}) {
       const preferences = getPreferences();
       const level = volume === null ? (preferences.soundEnabled ? preferences.soundVolume : 0) : volume;
       const sound = voice(kind, preferences.feel);
       if (level <= 0 || !sound) return;
       try {
-        const ctx = getAudio(level);
+        const ctx = getAudio();
         if (!ctx) return;
+        audioOutput.gain.value = level / 100;
         const t = ctx.currentTime + 0.01 + Math.max(0, delay);
         switch (sound) {
           case "move":
@@ -202,7 +249,9 @@
       } catch (error) {
         // Sound is optional; ignore devices that refuse audio.
       }
-    };
+    }
+
+    return { play, wake, away };
   }
 
   Solitaire.sound = { create, voice };

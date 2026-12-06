@@ -1,7 +1,7 @@
 /*
   Start-up: the preferences and the game last played come back (or a game is dealt), the table is shown, and
-  a first visit is offered a lesson. Then the layout follows the screen, and the game is saved when the page
-  is hidden.
+  a first visit is offered a lesson. Then the layout follows the screen, the game is saved when the page is
+  hidden, and sound is kept ready to play.
 
   If any of this fails, for instance because the browser has kept an older copy of one file beside newer
   copies of the rest, App.started stays false: the page then says the game didn't load, rather than showing an
@@ -29,14 +29,21 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(App.scheduleLayout);
 
   // Phones may close a backgrounded page without warning, so save and stop the clock when it is hidden.
+  // A phone can also leave the page's sound stuck when it comes back, so sound starts afresh (js/core/sound.js).
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       App.stopClock();
       App.saveGame();
+      App.sound.away();
     } else {
       App.startClock();
     }
   });
   window.addEventListener("pagehide", App.saveGame);
+
+  // A browser lets a page start its sound only from a touch or key press, so each one gets sound ready.
+  for (const type of ["touchend", "pointerup", "click", "keydown"]) {
+    window.addEventListener(type, App.sound.wake, { capture: true, passive: true });
+  }
   App.started = true;
 })((globalThis.Solitaire = globalThis.Solitaire || {}));
