@@ -158,14 +158,14 @@
       column.tabIndex = 0;
       column.setAttribute("role", "button");
       column.setAttribute("aria-label", columnLabel(pile, col));
-      const { up, down } = App.stackSteps(pile);
+      const { up, down, tight, inner } = App.stackSteps(pile);
       let offset = 0;
       pile.forEach((card, index) => {
         const el = createCardElement(card, "tableau" + col, index);
         el.style.top = offset.toFixed(1) + "px";
         el.style.zIndex = String(index + 1);
         column.append(el);
-        if (index < pile.length - 1) offset += card.faceUp ? up : down;
+        if (index < pile.length - 1) offset += !card.faceUp ? down : inner.has(index) ? tight : up;
       });
       column.style.minHeight = (App.layout.cardH + offset).toFixed(1) + "px";
       wrap.append(column);

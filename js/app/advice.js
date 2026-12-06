@@ -113,7 +113,7 @@
     } else if (App.game.isStuck(App.state, App.mode)) {
       App.setStatus("No moves left. Undo, restart this deal, or start a new game.");
     } else {
-      App.setStatus("Every move left goes back to a position you've already had. Undo, restart this deal, or start a new game.");
+      App.setStatus(App.game.describe.noHint);
     }
     hintTimer = setTimeout(clearHint, 2200 + 800 * App.preferences.animationSpeed);
   }

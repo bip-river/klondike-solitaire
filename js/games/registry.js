@@ -73,6 +73,8 @@
     winnableNote: "Each deal can be won.", // under "Winnable deals only", for a game with a checked-winnable list
     modeLabel: "Draw mode", // what the New game dialog calls the choice of mode, for a game with modes
     sentHome: "Card moved to its foundation.",
+    // What Hint says when it has nothing to suggest and the game isn't stuck.
+    noHint: "Every move left goes back to a position you've already had. Undo, restart this deal, or start a new game.",
   };
 
   // What's wrong with a game module, as a list of short reasons; empty when it can be registered.
@@ -89,6 +91,7 @@
     if (table.cells !== undefined && !(Number.isInteger(table.cells) && table.cells >= 0)) found.push("table.cells, a whole number");
     if (table.foundations !== undefined && !(Number.isInteger(table.foundations) && table.foundations > 0)) found.push("table.foundations, how many there are");
     if (table.decks !== undefined && !(Number.isInteger(table.decks) && table.decks > 0)) found.push("table.decks, how many packs it is played with");
+    if (table.depth !== undefined && !(Number.isInteger(table.depth) && table.depth >= 0)) found.push("table.depth, how many cards a long column holds");
     if (table.emptyColumn !== undefined && typeof table.emptyColumn !== "string") found.push("table.emptyColumn, the mark an empty column shows");
     const waste = table.waste === undefined ? table.stock : table.waste;
     const needed = [...REQUIRED, ...(table.stock ? WITH_STOCK : []), ...(waste ? WITH_WASTE : []), ...(table.hiddenCards ? WITH_HIDDEN : []), ...(table.cells ? WITH_CELLS : [])];
@@ -133,7 +136,9 @@
       // waste: is there a waste beside the stock? Without one, the stock deals a card to each column, and
       // shows a back for each deal left. suitFoundations: is each foundation one suit's, in SUITS order, and
       // marked with it? Otherwise finished runs go to them in turn (Spider). decks: packs of 52 in play.
-      table: { stock: false, waste: !!(def.table && def.table.stock), cells: 0, hiddenCards: false, emptyColumn: "", foundations: 4, suitFoundations: true, decks: 1, ...def.table },
+      // depth: for a game whose columns grow long, how many overlapped cards one should hold: the cards are
+      // sized so that many fit (0: about ten, as suits Klondike and FreeCell).
+      table: { stock: false, waste: !!(def.table && def.table.stock), cells: 0, hiddenCards: false, emptyColumn: "", foundations: 4, suitFoundations: true, decks: 1, depth: 0, ...def.table },
       describe: { ...QUIET, ...def.describe },
     };
     // The game named as a game of it: "Klondike game", "FreeCell game", and "Baker's Game" as it is.

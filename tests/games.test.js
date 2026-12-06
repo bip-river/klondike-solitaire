@@ -5,6 +5,8 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 require("./helpers");
+require("../js/core/stats.js");
+require("../js/core/deal-numbers.js");
 
 const Solitaire = globalThis.Solitaire;
 const { games, registerGame, gameContract } = Solitaire;
@@ -17,8 +19,8 @@ function copyOf(game, changes = {}) {
   return Object.assign(def, changes);
 }
 
-test("the games are offered in the order they were registered: Klondike, FreeCell, then Baker's Game", () => {
-  assert.deepEqual(Object.keys(games), ["klondike", "freecell", "bakers"]);
+test("the games are offered in the order they were registered: Klondike, FreeCell, Baker's Game, then Spider", () => {
+  assert.deepEqual(Object.keys(games), ["klondike", "freecell", "bakers", "spider"]);
 });
 
 for (const game of Object.values(games)) {
@@ -29,11 +31,13 @@ for (const game of Object.values(games)) {
   test(`${game.name}: a deal fills the table it describes`, () => {
     const state = game.numbered(1);
     assert.equal(state.tableau.length, game.table.columns);
-    assert.equal(state.foundations.length, 4);
+    assert.equal(state.foundations.length, game.table.foundations);
     assert.equal(!!state.stock, game.table.stock);
+    assert.equal(!!state.waste, game.table.waste);
     assert.equal(state.cells ? state.cells.length : 0, game.table.cells);
     const cards = [...state.tableau.flat(), ...(state.stock || []), ...(state.waste || []), ...(state.cells || []).flat()];
-    assert.equal(new Set(cards.map((card) => card.id)).size, 52);
+    assert.equal(cards.length, 52 * game.table.decks);
+    assert.equal(new Set(cards.map((card) => card.id)).size, cards.length, "every card has an id of its own, twins included");
     assert.equal(cards.some((card) => !card.faceUp), game.table.hiddenCards);
     assert.equal(game.isWon(state), false);
   });
@@ -77,8 +81,13 @@ for (const game of Object.values(games)) {
       game.describe.columnRejection(state, source, 1),
       game.describe.foundationRejection(state, source),
       game.describe.tableNote(state),
+      game.describe.sentHome,
+      game.describe.noHint,
+      ...(game.table.stock ? [game.describe.stockLabel(state, 1), game.describe.stockEmpty, game.describe.stockHint(state), game.describe.drawn(game.draw(state, 1))] : []),
+      ...(game.modes ? [game.describe.modeLabel] : []),
     ];
     for (const words of said) assert.equal(typeof words, "string");
+    if (game.table.stock) for (const words of said.slice(-4 - (game.modes ? 1 : 0))) assert.match(words, /\S/);
     for (const mode of game.modes || []) assert.match(game.describe.mode(mode).name, /\S/);
     for (const level of game.levels || []) assert.match(game.describe.levelNote({ level, listed: 10, range: 1000000, impossible: 0 }), /\S/);
     if (game.levels) assert.match(game.describe.levelNote({ level: null, listed: 0, range: 1000000, impossible: 8 }), /\S/);
@@ -99,18 +108,49 @@ for (const game of Object.values(games)) {
     assert.equal(game.modeOf(undefined), modes[0]);
     assert.equal(game.modeOf("3"), modes[0]); // saved values are taken as they are, not converted
   });
+
+  test(`${game.name}: each mode has a statistics record and a deal list of its own`, () => {
+    const { stats: Stats, dealNumbers: DealNumbers } = Solitaire;
+    const records = (game.modes || [null]).map((mode) => Stats.bucket(game.id, mode, game.modeKey));
+    for (const record of records) assert.ok(Stats.isBucket(record), record);
+    assert.equal(new Set(records).size, records.length);
+    if (game.modes) {
+      for (const mode of game.modes) assert.deepEqual(Stats.parts(Stats.bucket(game.id, mode, game.modeKey)), { gameId: game.id, key: game.modeKey, mode });
+      assert.equal(new Set(game.modes.map((mode) => DealNumbers.winnableList(game, mode))).size, game.modes.length);
+    }
+  });
+
+  test(`${game.name}: a deal by number depends on the mode only where the game says so`, () => {
+    for (const mode of game.modes || []) {
+      const same = game.encode(game.numbered(617, mode)) === game.encode(game.numbered(617, game.modes[0]));
+      assert.equal(same, mode === game.modes[0] || !game.modeDeals);
+    }
+  });
 }
 
 test("a game is named as a game of it, without saying game twice", () => {
   assert.equal(games.klondike.asGame, "Klondike game");
   assert.equal(games.freecell.asGame, "FreeCell game");
   assert.equal(games.bakers.asGame, "Baker's Game");
+  assert.equal(games.spider.asGame, "Spider game");
 });
 
 test("the table's shape comes from the game, and the stylesheet names no game", () => {
   assert.equal(games.klondike.table.emptyColumn, "K", "only a king starts a Klondike column, and the column says so");
   assert.equal(games.freecell.table.emptyColumn, "", "any card starts a FreeCell column");
   assert.equal(games.bakers.table.emptyColumn, "", "and a Baker's Game column");
+  // What a game doesn't say is the usual: four foundations, one per suit; one pack; a waste beside a stock.
+  const usual = { foundations: 4, suitFoundations: true, decks: 1, depth: 0 };
+  for (const id of ["klondike", "freecell", "bakers"]) assert.deepEqual({ ...games[id].table, ...usual }, games[id].table, id);
+  assert.equal(games.klondike.table.waste, true);
+  assert.equal(games.freecell.table.waste, false);
+  assert.deepEqual(
+    { ...games.spider.table, stock: true, waste: false, columns: 10, foundations: 8, suitFoundations: false, decks: 2, depth: 18 },
+    games.spider.table,
+    "Spider: a stock that deals to ten columns, and eight foundations for its finished runs",
+  );
+  assert.throws(() => registerGame(copyOf(games.spider, { table: { ...games.spider.table, foundations: "eight" } })), /needs table\.foundations/);
+  assert.throws(() => registerGame(copyOf(games.spider, { table: { ...games.spider.table, decks: 0 } })), /needs table\.decks/);
   assert.throws(() => registerGame(copyOf(games.klondike, { table: { ...games.klondike.table, emptyColumn: 13 } })), /needs table\.emptyColumn/);
   const css = fs.readFileSync(path.join(__dirname, "../style.css"), "utf8");
   assert.doesNotMatch(css, /data-game/, "style.css lays the table out by its shape: --columns, --empty-column, data-cells");
@@ -122,6 +162,17 @@ test("the table's shape comes from the game, and the stylesheet names no game", 
 test("Klondike's draw modes are Draw One and Draw Three", () => {
   assert.deepEqual(games.klondike.modes, [1, 3]);
   assert.deepEqual(games.klondike.modes.map((n) => games.klondike.describe.mode(n).name), ["Draw One", "Draw Three"]);
+  assert.equal(games.klondike.modeKey, "draw");
+  assert.equal(games.klondike.describe.modeLabel, "Draw mode");
+});
+
+test("Spider's modes are its suits: one, two or four", () => {
+  assert.deepEqual(games.spider.modes, [1, 2, 4]);
+  assert.deepEqual(games.spider.modes.map((n) => games.spider.describe.mode(n).name), ["One suit", "Two suits", "Four suits"]);
+  assert.equal(games.spider.modeKey, "suits");
+  assert.equal(games.spider.describe.modeLabel, "Suits");
+  assert.equal(games.spider.modeDeals, true, "the suits change the cards a deal number deals");
+  assert.equal(games.klondike.modeDeals, false, "a Klondike deal is the same cards in either draw mode");
 });
 
 test("a game without a stock, hidden cards or free cells gets them filled in as doing nothing", () => {
@@ -135,6 +186,7 @@ test("a game without a stock, hidden cards or free cells gets them filled in as 
   assert.equal(F.stockCouldHelp(state, 1), false);
   assert.equal(F.describe.drawn({}), "");
   assert.equal(F.modes, null);
+  assert.deepEqual(games.spider.reachableWasteCards(games.spider.numbered(1)), [], "a stock without a waste has no waste cards to reach");
   const K = games.klondike;
   assert.equal(K.canMoveToCell(K.numbered(1), { location: "waste", index: 0 }, 0), false);
   assert.equal(K.describe.tableNote(K.numbered(1)), "");
@@ -151,6 +203,10 @@ test("a game missing part of the contract is refused, naming what's missing", ()
   const noDraw = copyOf(K);
   delete noDraw.canDraw;
   assert.throws(() => registerGame(noDraw), /needs canDraw/);
+  const noWasteCards = copyOf(K);
+  delete noWasteCards.reachableWasteCards;
+  assert.throws(() => registerGame(noWasteCards), /needs reachableWasteCards/);
+  assert.throws(() => registerGame(copyOf(games.spider, { describe: { ...games.spider.describe, stockLabel: undefined } })), /needs describe\.stockLabel/);
   assert.throws(() => registerGame(copyOf(F, { describe: { ...F.describe, rules: [] } })), /needs describe\.rules, a list of sentences/);
   assert.throws(() => registerGame(copyOf(K, { describe: { ...K.describe, summary: undefined } })), /needs describe\.summary/);
   const noCellWords = copyOf(F, { describe: { ...F.describe, cellRejection: undefined } });
@@ -162,7 +218,7 @@ test("a game missing part of the contract is refused, naming what's missing", ()
   assert.throws(() => registerGame({ ...copyOf(F), id: "freecell" }), /already registered/);
   // Statistics keep records only for ids of letters, so "eight-off" would lose its record.
   assert.throws(() => registerGame(copyOf(F, { id: "eight-off" })), /needs an id of lower-case letters only/);
-  assert.deepEqual(Object.keys(games), ["klondike", "freecell", "bakers"]);
+  assert.deepEqual(Object.keys(games), ["klondike", "freecell", "bakers", "spider"]);
 });
 
 test("a game that has everything is registered, with the defaults filled in", () => {
@@ -178,6 +234,8 @@ test("a game that has everything is registered, with the defaults filled in", ()
     assert.equal(games[def.id], registered);
     assert.equal(registered.groupAutoMoves, false);
     assert.equal(registered.hintFollowsSolver, false);
+    assert.equal(registered.linesFirst, false);
+    assert.equal(registered.modeDeals, false);
     assert.equal(registered.numbering, "shuffle");
     assert.equal(registered.levels, null);
     assert.deepEqual(registered.table, F.table);

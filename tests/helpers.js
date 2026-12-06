@@ -8,6 +8,7 @@ require("../js/games/klondike.js");
 require("../js/games/cell-games.js");
 require("../js/games/freecell.js");
 require("../js/games/bakers.js");
+require("../js/games/spider.js");
 require("../js/core/hints.js");
 require("../js/core/lessons.js");
 require("../js/data/lessons.js");
@@ -16,6 +17,7 @@ const { cards: Cards, preferences: Preferences, lessons: Lessons, games } = glob
 const Klondike = games.klondike;
 const FreeCell = games.freecell;
 const Bakers = games.bakers;
+const Spider = games.spider;
 
 const RANK_LETTERS = { A: 1, J: 11, Q: 12, K: 13 };
 
@@ -57,6 +59,30 @@ function freecellPosition({ cells = [], foundations = {}, tableau = [] } = {}) {
   return state;
 }
 
+// A Spider position from readable lists, bottom card first. Twins are told apart in the order they appear.
+//   spiderPosition({ stock: "A♠ 2♠", foundations: ["♠"], tableau: ["K♠ Q♥", [2, "5♣ 9♦ 8♠"]] })
+// A foundation is the suit of the finished run it holds. A tableau entry is a list of face-up cards, or
+// [number face down, list] for a pile with hidden cards. Positions need not hold all 104 cards; that is only
+// checked when a save is read.
+function spiderPosition({ stock = "", foundations = [], tableau = [] } = {}) {
+  const copies = {};
+  const card = (text, faceUp) => {
+    const { suit, rank } = Cards.decodeCard(code(text), faceUp);
+    const copy = (copies[suit + rank] = (copies[suit + rank] || 0) + 1) - 1;
+    return { suit, rank, faceUp, copy, id: `${suit}${rank}.${copy}` };
+  };
+  const list = (text, faceUp) => (text.trim() ? text.trim().split(/\s+/).map((each, i) => card(each, typeof faceUp === "function" ? faceUp(i) : faceUp)) : []);
+  const ranks = ["A", 2, 3, 4, 5, 6, 7, 8, 9, 10, "J", "Q", "K"];
+  return {
+    stock: list(stock, false),
+    foundations: Array.from({ length: 8 }, (_, i) => (foundations[i] ? list(ranks.map((rank) => rank + foundations[i]).join(" "), true) : [])),
+    tableau: Array.from({ length: 10 }, (_, i) => {
+      const [hidden, cards] = Array.isArray(tableau[i]) ? tableau[i] : [0, tableau[i] || ""];
+      return list(cards, (at) => at >= hidden);
+    }),
+  };
+}
+
 // The same small seeded random source the tests use for repeatable deals.
 function seeded(seed) {
   let a = seed >>> 0;
@@ -71,4 +97,4 @@ function seeded(seed) {
 
 const names = (pile) => pile.map((card) => Cards.RANKS[card.rank] + card.suit).join(" ");
 
-module.exports = { Cards, Preferences, Lessons, Klondike, FreeCell, Bakers, position, freecellPosition, seeded, names, code };
+module.exports = { Cards, Preferences, Lessons, Klondike, FreeCell, Bakers, Spider, position, freecellPosition, spiderPosition, seeded, names, code };
