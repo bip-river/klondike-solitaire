@@ -14,7 +14,7 @@ A safety net for refactoring: it proves a change leaves the game behaving exactl
 - keyboard focus
 - the card sizes
 
-Timers and `Math.random` are faked and seeded, so the same version always produces the same trace (about 8,700 steps). Two versions that behave identically produce byte-identical traces.
+Timers and `Math.random` are faked and seeded, so the same version always produces the same trace (about 10,200 steps over 40 scenarios). Two versions that behave identically produce byte-identical traces.
 
 ## Use
 
@@ -25,7 +25,7 @@ tools/equivalence/check.sh origin/main near    # only scenarios whose name conta
 AFTER=HEAD tools/equivalence/check.sh origin/main   # compare two revisions
 ```
 
-It plays every scenario twice, 15 to 20 minutes each time. It ends with "All scenarios identical", or names the first step where each scenario differs, shows both versions of what changed, and counts the steps that differ.
+It plays every scenario twice, from 4 to 20 minutes each time, by the machine. It ends with "All scenarios identical", or names the first step where each scenario differs, shows both versions of what changed, and counts the steps that differ.
 
 To run the pieces yourself:
 
@@ -55,6 +55,13 @@ npx playwright install chromium
   node tools/equivalence/compare.js before.json after.json \
     --ignore '<section class="stats-group"><h3>Baker.s Game</h3>.*?</section>' \
     --ignore '<p class="menu-note">[^<]*</p>'
+  ```
+
+  Adding Spider put three more sections there, one for each number of suits, and nothing else differed:
+
+  ```sh
+  node tools/equivalence/compare.js before.json after.json \
+    --ignore '<section class="stats-group"><h3>Spider [^<]*</h3>.*?</section>'
   ```
 
   Ignore as little as will do, and say what was ignored.
