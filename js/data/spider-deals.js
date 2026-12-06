@@ -67,6 +67,34 @@
         "medianMoves": 202,
         "seconds": 700
       }
+    },
+    "suits4": {
+      "first": 1,
+      "count": 5000,
+      "tries": 12,
+      "winnable": "1/3++9/e//3/R///f/K1//35D//920++/f7//t9+/+7/tvf3vvf9+++/+33/+//1//o57+9vx//2////X9vf+u73//98/7/53/6//tv79f3f/1v/+/9///f/e3/v/r3f3+z//7/1///7799b/v/X/v8t+/7/1nu36/7/ff6v/3v//3fPP//+Xr/T/T/f//f/35n99/7/f/v2ef/np7/7+/vd/v++77///31/+fb797u9z/////vvfvb/c//X7eb9v///b99/2/rr/77O+dzv/sn/97b81/7f+/7/7Ze3++//v/f/f/9f39//+/139/bnX//b95rfrr/5P3t/3V7X///vtf/P//f/7//7/r/7/fm/+cf/feZ/2/9///+/v3su/+P3u++t+3f7/+vzf/z/r7vx//P/3/7//v/3fP/r3/W/X39v/+2/7///2//3b+fdb/e+/93//X//d999bv2r/q/9/+/9/v/67//fvdfvX+/fm/dW///e/e3bvf//u/f73//9v//v39ve+/////P57/P/f/d////p+//6++////n9773/7v+9//H/9+/6zN/fuX7//fmXv+/73/t7/f/2//v/9vV/71///937nv7e/+97tf/9/7/+9+v/X+/5b/1f1f9z/f3/9f9/3/+6///7/8v+f3921f6/f//+9/v+2///ZNrr39//3+P/bvf4++/+33v/+/u99/9//////v86vufv//9/+e+77//e794//zZ8/9fy3/t2P/d/9u/3d/7/3/v8/v9t/93++v+uXv+6dx/vn8f3/fy65//3d/v8e/+f+v/+//7/v77///+n77///g==",
+      "stats": {
+        "checked": 5000,
+        "winnable": 4207,
+        "unknown": 793,
+        "replayFailed": 0,
+        "byTry": [
+          560,
+          529,
+          819,
+          484,
+          330,
+          238,
+          460,
+          283,
+          199,
+          138,
+          98,
+          69
+        ],
+        "medianMoves": 332,
+        "seconds": 6736
+      }
     }
   };
 })((globalThis.Solitaire = globalThis.Solitaire || {}));

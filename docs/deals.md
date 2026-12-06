@@ -1,6 +1,6 @@
 # Deals
 
-How deals are numbered and chosen: Klondike's checked-winnable lists, FreeCell's numbering and difficulty levels, Baker's Game's winnable and impossible deals, and Spider's deals in three versions.
+How deals are numbered and chosen: Klondike's checked-winnable lists, FreeCell's numbering and difficulty levels, Baker's Game's winnable and impossible deals, and Spider's checked-winnable lists in three versions.
 
 ## Winnable deals
 
@@ -63,7 +63,16 @@ The lists are written by `tools/deals/bakers.js` (see `tools/deals/README.md`) a
 
 A Spider deal number shuffles two packs, 104 cards, with the same seeded generator Klondike uses. The shuffle is of the four-suit game; the two-suit game reads every black card as a spade and every red card as a heart, and the one-suit game reads every card as a spade. So **deal N has the same ranks in the same places in all three versions**, and only the suits differ: a deal can be learned in one suit and tried again in two or four. New game → Restart this deal with another number of suits chosen does exactly that (and ends the game in progress, not won, since it belongs to the other version's record).
 
-- **No list of winnable deals.** Spider has no solver here yet, so nothing is known about a deal before it's played: New game deals any of a million numbers, the dialog says nothing about a typed number, and Winnable deals only isn't offered.
-- **How often a deal can be won isn't measured.** The only figures are for play that follows Hint and nothing else, which says more about Hint than about the deals: 74 of 100 one-suit deals won, 2 of 100 two-suit, 0 of 100 four-suit (deals 1 to 100; see [Hint in Spider](hint-and-lost-deals.md#hint-in-spider)).
+- **A list of checked-winnable deals for each number of suits,** over deals 1 to 5,000. Each listed deal was won by a solver that sees every card (`js/solvers/spider-solver.js`), and its way to win was replayed through the game's own rules. With Winnable deals only on, as it is to begin with, New game deals from the list for the suits chosen, and a typed number says whether it's on that list.
+
+  | Version | Listed, of 5,000 | Won at the solver's first try |
+  |---|---|---|
+  | One suit | 5,000 (100%) | 4,964 |
+  | Two suits | 4,974 (99.5%) | 3,775 |
+  | Four suits | 4,207 (84.1%) | 560 |
+
+- **Off the list means "not won by the solver", never "can't be won".** Spider's positions are far too many to try them all, so its solver wins a deal or gives up; it proves nothing lost. It tries each deal up to twelve times, and in four suits that still leaves about one deal in six unwon. Some of those can surely be won, and nothing here says which. A deal's three versions are judged apart: the same number can be on the one-suit list and off the four-suit one.
+- **Checked winnable isn't the same as easy.** The solver saw the face-down cards and the stock; a player doesn't, and can lose a winnable deal by a reasonable guess. Following Hint and nothing else wins about 87 one-suit deals in 100, 42 two-suit and 6 four-suit (see [Hint in Spider](hint-and-lost-deals.md#hint-in-spider)).
 - **The stock deals whenever you ask.** Many versions of Spider refuse to deal a row while a column is empty. This one doesn't, which is the easier rule: an empty column can be kept through a deal (it gets a card like the others).
 
+The lists are written by `tools/deals/spider.js` (see `tools/deals/README.md`) and checked by `tests/spider-deals.test.js`.

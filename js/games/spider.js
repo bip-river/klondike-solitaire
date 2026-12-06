@@ -391,12 +391,15 @@
   const NEAR = 4; // and more where few are left face down in its column (four or fewer): that column empties sooner
   const EACH = 0.01; // against each move on the way: of two ways to the same gain, the shorter
   const LOOK = 1000; // positions looked at for one hint
+  const MADE = 20000; // and positions made on the way: a crowded table makes fifty for each one it looks at
 
   // Where each move could lead. Hint sees what the player sees, so it follows moves only as far as they show
   // nothing new: a move that turns a card over ends its line, and is judged by what it leaves plus NEWS (and
   // NEAR) for the card. From the table as it stands it takes the most promising position first (worth), LOOK
   // of them at most, and for each move that can be made now it keeps the best place found through it. It
-  // never deals: the stock is for when nothing here is better than staying.
+  // stops sooner once MADE positions have been made, which keeps the slowest hint short and loses no deals
+  // (see tools/deals/spider-hint.js). It never deals: the stock is for when nothing here is better than
+  // staying.
   // The same piles in other columns are one position to it: a row dealt later is as unknown on one as on
   // another.
   // Returns the moves that lead somewhere better, best first: positions { from, count, to, parent, done,
@@ -424,9 +427,11 @@
     const seen = new Set([root.key]);
     const heap = [root];
     const firsts = [];
-    for (let looked = 0; heap.length && looked < LOOK; looked++) {
+    let made = 0;
+    for (let looked = 0; heap.length && looked < LOOK && made < MADE; looked++) {
       const node = pop(heap);
       eachMove(node.cols, (cols, done, from, count, to) => {
+        made++;
         const child = judge({ cols, done: node.done + done, parent: node, depth: node.depth + 1, from, count, to });
         if (seen.has(child.key)) return;
         seen.add(child.key);
