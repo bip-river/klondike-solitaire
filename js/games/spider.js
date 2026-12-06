@@ -129,9 +129,11 @@
     return canPlaceOnTableau(getRun(state, source)[0], state.tableau[col]);
   }
 
+  // A finished run goes whole, whichever of its cards is taken: nobody means to send home half of one.
   function canMoveToFoundation(state, source) {
     if (!validSource(state, source)) return false;
-    return finishedAt(getPile(state, source.location)) === source.index && foundationIndex(null, state) >= 0;
+    const start = finishedAt(getPile(state, source.location));
+    return start >= 0 && source.index >= start && foundationIndex(null, state) >= 0;
   }
 
   const columnsFor = (state, source) => state.tableau.map((_, col) => col).filter((col) => canMoveToColumn(state, source, col));
@@ -161,7 +163,7 @@
   // A finished run leaves for a foundation, ace first, so the king ends on top. `cards` lists them in the
   // order they land.
   function moveToFoundation(state, source) {
-    const { cards, revealed } = removeSource(state, source);
+    const { cards, revealed } = removeSource(state, { ...source, index: finishedAt(getPile(state, source.location)) });
     cards.reverse();
     state.foundations[foundationIndex(cards[0], state)].push(...cards);
     return { type: "foundation", cards, revealed, rank: RUN };
@@ -477,7 +479,7 @@
       "Only cards in one suit and in order move together (for example, the 8, 7 and 6 of spades).",
       "Any card, or any such run, can start an empty column.",
       "Tap the stock to deal one more card to every column. You can deal at any time, even with an empty column.",
-      "A finished run goes to its foundation automatically. This can be turned off in Settings (Send cards home when there's nothing to decide); then tap the run's King to send it.",
+      "A finished run goes to its foundation automatically. This can be turned off in Settings (Send cards home when there's nothing to decide); then tap the finished run to send it.",
       "Play with one suit, two suits or four: the more suits, the harder the game.",
     ],
     mode: (suits) => ({ name: SUIT_WORDS[suitsOf(suits)].replace(/^./, (letter) => letter.toUpperCase()) }),

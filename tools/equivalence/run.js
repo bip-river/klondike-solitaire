@@ -28,6 +28,8 @@ const FREECELL_KEY = "heritage-freecell-save-v1";
 const FREECELL = "js/games/freecell.js";
 const BAKERS_KEY = "heritage-bakers-save-v1";
 const BAKERS = "js/games/bakers.js";
+const SPIDER_KEY = "heritage-spider-save-v1";
+const SPIDER = "js/games/spider.js";
 // Kept apart from the games' saves, and recorded in every scenario: statistics, finished lessons, and where each
 // list of deals has got to.
 const OTHER_KEYS = ["heritage-stats-v1", "heritage-lessons-v1", "heritage-klondike-deal-order-v1", "heritage-freecell-deal-order-v1", "heritage-bakers-deal-order-v1"];
@@ -103,6 +105,33 @@ const bakers = (prefs, save) => ({
   save: null,
   storage: { [APP_KEY]: { version: 1, game: "bakers", preferences: prefs }, ...(save ? { [BAKERS_KEY]: save } : {}) },
   saveKeys: [BAKERS_KEY],
+});
+// Spider in two suits, two moves from the end: six runs home, the spades' low half to join its high half (which
+// finishes that run), then the heart ace. A card is its letter and which of its twins it is; a foundation holds a
+// run from its ace up; a column starts with how many of its cards are face down.
+const spiderFinish = (() => {
+  const twins = {};
+  const cards = (list) =>
+    list
+      .map((card) => {
+        const letter = code(parse(card));
+        twins[letter] = (twins[letter] || 0) + 1;
+        return letter + (twins[letter] - 1);
+      })
+      .join("");
+  const ranks = ["A", 2, 3, 4, 5, 6, 7, 8, 9, 10, "J", "Q", "K"];
+  const run = (suit, from = 13, to = 1) => ranks.slice(to - 1, from).reverse().map((rank) => rank + suit);
+  const home = ["♠", "♠", "♠", "♥", "♥", "♥"].map((suit) => cards(ranks.map((rank) => rank + suit)));
+  const columns = [run("♠", 13, 7), run("♠", 6, 1), run("♥", 13, 2), ["A♥"], [], [], [], [], [], []].map((column) => "0" + cards(column));
+  return ["", ...home, "", "", ...columns].join("|");
+})();
+
+// The same for Spider, which has a table of its own: ten columns, eight foundations, a stock that deals rows.
+const spider = (prefs, save) => ({
+  requires: SPIDER,
+  save: null,
+  storage: { [APP_KEY]: { version: 1, game: "spider", preferences: prefs }, ...(save ? { [SPIDER_KEY]: save } : {}) },
+  saveKeys: [SPIDER_KEY],
 });
 // The games a switching scenario goes round, in order: the two older ones unless the scenario names more.
 const RING = ["klondike", "freecell"];
@@ -196,6 +225,14 @@ const scenarios = [
   { name: "bakers-finish", viewport: { width: 390, height: 844 }, seed: 44, steps: 40, ...bakers(quietPrefs(), { version: 2, state: freecellFinish, initialDeal: freecellFinish, history: [], moves: 90, seconds: 600 }) },
   { name: "bakers-deals", viewport: { width: 390, height: 844 }, seed: 45, steps: 200, opening: true, extras: DIALOGS, ...bakers(quietPrefs(), { version: 2, state: freecellFinish, initialDeal: freecellFinish, history: [], moves: 60, seconds: 200 }) },
   { name: "switch-three-games", viewport: { width: 1280, height: 800 }, seed: 46, steps: 300, requires: BAKERS, games: true, ring: ["klondike", "freecell", "bakers"], extras: DIALOGS, save: { preferences: quietPrefs(), state: "x" }, saveKeys: [KEY, FREECELL_KEY, BAKERS_KEY] },
+  // Spider: plain play at three sizes, the end of a game, its New game dialog (the suits, deal numbers), and all
+  // four games in turn.
+  { name: "spider-phone", viewport: { width: 390, height: 844 }, seed: 51, steps: 300, ...spider(quietPrefs()) },
+  { name: "spider-desktop-select", viewport: { width: 1280, height: 800 }, seed: 52, steps: 250, ...spider(quietPrefs({ tapMode: "select" })) },
+  { name: "spider-landscape", viewport: { width: 844, height: 390 }, seed: 53, steps: 200, ...spider(quietPrefs()) },
+  { name: "spider-finish", viewport: { width: 390, height: 844 }, seed: 54, steps: 40, ...spider(quietPrefs(), { version: 2, state: spiderFinish, initialDeal: spiderFinish, history: [], moves: 90, seconds: 600, drawMode: 2 }) },
+  { name: "spider-deals", viewport: { width: 390, height: 844 }, seed: 55, steps: 200, opening: true, extras: DIALOGS, ...spider(quietPrefs(), { version: 2, state: spiderFinish, initialDeal: spiderFinish, history: [], moves: 60, seconds: 200, drawMode: 2 }) },
+  { name: "switch-four-games", viewport: { width: 1280, height: 800 }, seed: 56, steps: 300, requires: SPIDER, games: true, ring: ["klondike", "freecell", "bakers", "spider"], extras: DIALOGS, save: { preferences: quietPrefs(), state: "x" }, saveKeys: [KEY, FREECELL_KEY, BAKERS_KEY, SPIDER_KEY] },
 ];
 
 async function signature(page, loose, saveKeys) {
@@ -395,7 +432,8 @@ async function extraAction(page, sc, rng, pick, record, step) {
     }
   }
   if ((await page.isVisible("#deal-level")) && rng() < 0.6) await page.selectOption("#deal-level", pick(["any", "easy", "medium", "hard", "expert"]));
-  if ((await page.isVisible("#draw-mode")) && rng() < 0.4) await page.selectOption("#draw-mode", pick(["1", "3"]));
+  // The game's own modes: Draw One or Three in Klondike, the suits in Spider.
+  if ((await page.isVisible("#draw-mode")) && rng() < 0.4) await page.selectOption("#draw-mode", pick(await modeOptions(page)));
   if ((await page.isVisible("#winnable-only")) && rng() < 0.3) await page.click("#winnable-only");
   const typed = pick(["", "", "617", "11982", "1", "5171", "6.5", "abc", "1000001", "1,000,000", " 42 ", "0", String(1 + Math.floor(rng() * 1000000))]);
   await page.fill("#deal-number", typed);
@@ -410,6 +448,9 @@ async function extraAction(page, sc, rng, pick, record, step) {
   }
   return "deal:" + finish;
 }
+
+// The modes the New game dialog offers for the game on the table ("1" and "3" in Klondike).
+const modeOptions = (page) => page.$$eval("#draw-mode option", (options) => options.map((option) => option.value));
 
 async function centre(page, selector, index = 0, offset) {
   return page.evaluate(
@@ -612,8 +653,11 @@ async function runScenario(browser, sc) {
           await record(step + ":" + label + ":" + chosen);
           continue;
         }
-        // Draw mode is only offered for games that have it.
-        if (choice === "start3" && (await page.isVisible("#draw-mode"))) await page.selectOption("#draw-mode", rng() < 0.5 ? "3" : "1");
+        // A mode is only offered for games that have them: the last of them (Draw Three) or the first.
+        if (choice === "start3" && (await page.isVisible("#draw-mode"))) {
+          const modes = await modeOptions(page);
+          await page.selectOption("#draw-mode", rng() < 0.5 ? modes[modes.length - 1] : modes[0]);
+        }
         // Older versions set hints and automatic moves per game here; since, they are in Settings.
         if (choice === "start-nohints" && (await page.isVisible("#hints-enabled"))) await page.uncheck("#hints-enabled");
         if (choice === "start-noauto" && (await page.isVisible("#auto-finish"))) await page.uncheck("#auto-finish");

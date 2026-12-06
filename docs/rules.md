@@ -42,5 +42,5 @@ The same rules are shown in the game (Menu → Rules), from each game's module (
 - Only cards in one suit and in order move together (for example, the 8, 7 and 6 of spades).
 - Any card, or any such run, can start an empty column.
 - Tap the stock to deal one more card to every column. You can deal at any time, even with an empty column.
-- A finished run goes to its foundation automatically. This can be turned off in Settings (Send cards home when there's nothing to decide); then tap the run's King to send it.
+- A finished run goes to its foundation automatically. This can be turned off in Settings (Send cards home when there's nothing to decide); then tap the finished run to send it.
 - Play with one suit, two suits or four: the more suits, the harder the game.

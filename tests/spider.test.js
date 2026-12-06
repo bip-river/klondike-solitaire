@@ -132,6 +132,18 @@ test("the table sends each finished run home, one after another", () => {
   assert.ok(state.tableau.every((pile) => !pile.length));
 });
 
+test("taking any card of a finished run sends the whole run home", () => {
+  const state = spiderPosition({ tableau: [[1, "3♥ 9♥ " + RUN], "5♥"] });
+  assert.ok(S.canMoveToFoundation(state, from(0, 8)), "the 7 in the middle of it");
+  assert.ok(S.canMoveToFoundation(state, from(0, 14)), "its ace");
+  assert.deepEqual(S.tapDestination(state, from(0, 8)), { type: "foundation" }, "a tap sends it home; it doesn't break the run");
+  const result = S.moveToFoundation(state, from(0, 8));
+  assert.equal(names(result.cards), "A♠ 2♠ 3♠ 4♠ 5♠ 6♠ 7♠ 8♠ 9♠ 10♠ J♠ Q♠ K♠");
+  assert.equal(names(state.foundations[0]), names(result.cards));
+  assert.equal(names(state.tableau[0]), "3♥ 9♥");
+  assert.deepEqual(result.revealed, []);
+});
+
 test("nothing but a finished run goes to a foundation, and it stays there", () => {
   const short = spiderPosition({ tableau: [RUN.replace(/ A♠$/, ""), "A♠", RUN.replace("7♠", "7♥")] });
   assert.ok(!S.canAutoFinish(short));
@@ -141,7 +153,6 @@ test("nothing but a finished run goes to a foundation, and it stays there", () =
   assert.equal(S.canPlaceOnFoundation(short, short.tableau[1][0]), false);
   const built = spiderPosition({ tableau: ["9♥ " + RUN] });
   assert.ok(!S.canMoveToFoundation(built, from(0, 0)), "only the run itself, not what it lies on");
-  assert.ok(!S.canMoveToFoundation(built, from(0, 2)), "nor part of it");
   assert.ok(S.canMoveToFoundation(built, from(0, 1)));
   const home = spiderPosition({ foundations: ["♠"], tableau: ["", "A♥"] });
   assert.ok(!S.validSource(home, { location: "foundation0", index: 12 }));

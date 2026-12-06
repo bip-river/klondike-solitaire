@@ -1,6 +1,6 @@
-# Solitaire: Klondike, FreeCell and Baker's Game
+# Solitaire: Klondike, FreeCell, Baker's Game and Spider
 
-Classic, mobile-friendly solitaire with a heritage parlor look: Klondike, FreeCell and Baker's Game, chosen by tapping the game's name at the top of the table, with short hands-on lessons for Klondike and FreeCell. It is meant to be calm: nothing on the table ticks or counts while you play, the line under the table stays quiet until something needs saying, and every control sits in one bar. Built with plain HTML, CSS, and JavaScript. No build tools, package manager, account, installation, or server are required.
+Classic, mobile-friendly solitaire with a heritage parlor look: Klondike, FreeCell, Baker's Game and Spider, chosen by tapping the game's name at the top of the table, with short hands-on lessons for Klondike and FreeCell. It is meant to be calm: nothing on the table ticks or counts while you play, the line under the table stays quiet until something needs saying, and every control sits in one bar. Built with plain HTML, CSS, and JavaScript. No build tools, package manager, account, installation, or server are required.
 
 ## Play
 
@@ -9,16 +9,17 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 ## Features
 
 - Lessons (in the Menu): eleven short, hands-on lessons on a small table, from how to play, to playing better, to thinking ahead. Wrong answers play out, so you see what the move cost, and a Play better lesson ends with what its rule is worth over 10,000 deals when that's clearly something (see [Lessons](docs/lessons.md)). A Think ahead lesson sets a goal several moves away, and the move that puts it out of reach is answered with what it broke. A first visit offers one, once, and "No moves left" suggests one
-- Three games, each with its own saved game in progress: tap the game's name at the top of the table (or Menu → Games) to switch, and pick up another game where you left it. The list is built from the games the code registers, so a new game appears in it on its own
+- Four games, each with its own saved game in progress: tap the game's name at the top of the table (or Menu → Games) to switch, and pick up another game where you left it. The list is built from the games the code registers, so a new game appears in it on its own
 - Rules for the game on the table in Menu → Rules, from the game's own module
 - FreeCell: four free cells, eight columns, sequences that move together when the free cells and empty columns allow it (the table shows how many cards can move right now), and cards that go home on their own once no other card could need them, undone together with the move that freed them
 - Baker's Game: FreeCell's older relative, on the same table, with columns built down by suit. It shares FreeCell's free cells, sequence moves, Hint that follows a way to win, and numbered deals. Every card its foundation is ready for goes home on its own, since no other card can need it
+- Spider: two packs in ten columns, in one, two or four suits. Build down on any suit, move only cards in one suit and in order, and a finished run from King to Ace leaves the table. The stock deals a card to every column, whenever you like. Each version keeps its own statistics, and a deal number gives the same ranks in all three, so the same deal can be tried at each difficulty. Hint judges by what's in front of it; there's no solver for Spider yet, so no winnable-deals list and no word when a move loses the deal (see [Hint in Spider](docs/hint-and-lost-deals.md#hint-in-spider))
 - Klondike: Draw One and Draw Three game modes, with a three-card waste fan in Draw Three
 - Winnable deals only (on by default for Klondike and Baker's Game): every deal offered has been solved ahead of time by a solver that could see every card, and the solution replayed through the game's own rules. About one Baker's Game deal in four can't be won, and its list leaves exactly those out (see [Deals](docs/deals.md))
 - Numbered deals: every deal has a number, shown at the top of the table beside the game's name, in the New game dialog and when you win. Type a number into the New game dialog to play that deal. FreeCell's and Baker's Game's numbers are Microsoft's, so FreeCell deal #617 here is deal #617 in Windows FreeCell and in published solutions (see [FreeCell deals and difficulty](docs/deals.md#freecell-deals-and-difficulty))
 - FreeCell difficulty levels: Easy, Medium, Hard and Expert, from Microsoft's first 32,000 deals rated by the fewest free cells each needs to be won, or Any of a million deals, leaving out the 8 that can't be won
 - No clock, score or move counter on the table while you play: the time and moves are kept and shown when you win, and in Statistics
-- Lifetime statistics for each game and draw mode: games played and won, win rate, current and best winning streak, fastest win and fewest moves. The win message says how your run is going and names any personal best just set
+- Lifetime statistics for each game and each version of it (Klondike's draw modes, Spider's suits): games played and won, win rate, current and best winning streak, fastest win and fewest moves. The win message says how your run is going and names any personal best just set
 - Standard 52-card Klondike deal with seven tableau columns
 - Four suit foundations, built from Ace through King
 - Alternating-color tableau sequences, built in descending order
@@ -42,9 +43,9 @@ Open [the game](https://bip-river.github.io/klondike-solitaire/) after GitHub Pa
 
 ## Documentation
 
-- [Rules](docs/rules.md): Klondike, FreeCell and Baker's Game, as this game plays them
+- [Rules](docs/rules.md): Klondike, FreeCell, Baker's Game and Spider, as this game plays them
 - [Lessons](docs/lessons.md): the three kinds of step, the Think ahead lessons, and the odds a Play better lesson ends with
-- [Deals](docs/deals.md): numbered deals, Klondike's checked-winnable lists, FreeCell's numbering and difficulty levels, and Baker's Game's winnable and impossible deals
+- [Deals](docs/deals.md): numbered deals, Klondike's checked-winnable lists, FreeCell's numbering and difficulty levels, Baker's Game's winnable and impossible deals, and Spider's deals in three versions
 - [Hint, and the move that lost the deal](docs/hint-and-lost-deals.md): what the solvers do while you play, and what it costs
 - [Statistics and saved games](docs/statistics-and-saves.md): what counts as a game, and what's kept on the device
 - [Architecture](docs/architecture.md): how the code is split, the contract every game meets, and what adding a game takes

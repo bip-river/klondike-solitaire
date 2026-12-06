@@ -1,6 +1,6 @@
 # Hint, and the move that lost the deal
 
-What the solvers do while you play: the way to win that Hint follows in FreeCell and Baker's Game, and noticing the move that turned a deal that could be won into one that can't.
+What the solvers do while you play: the way to win that Hint follows in FreeCell and Baker's Game, and noticing the move that turned a deal that could be won into one that can't. And what Hint does in Spider, which has no solver.
 
 ## Hint in FreeCell
 
@@ -14,6 +14,18 @@ Every card shows in FreeCell, so Hint can follow a way to win without giving awa
 - Turning Hint off in Settings stops the solver too, unless the warning is on.
 - **Baker's Game works the same way,** with the same solver playing by its rule. There a deal may have no way to win from the start (about one in four, though new deals come from the winnable ones unless you turn that off): Hint then says "There's no way to win from here."
 - **A deal from Baker's Game's winnable list** is known to be winnable, but the list keeps no way to win it, so the solver finds one as the cards are dealt, and Hint follows it from the first move. It matters there: a natural first move can lose the deal. On deal #1, putting the 9 of clubs on the 10 of clubs does, and that's the move Hint's own ranking would have suggested (`tests/bakers.test.js`). Finding the way costs little: on 1,002 deals spread across the list, half took 14 ms or less, 9 in 10 under 0.12 s, and the longest 1.1 s, on a desktop computer; a phone is slower. It happens in the pauses of play, like the rest of the solver's thinking, or at once when you press Hint.
+
+## Hint in Spider
+
+Spider has no solver here, and half its cards start face down, so Hint judges by what's in front of it, as it does in Klondike.
+
+- **What it prefers,** in order: sending a finished run home; a move that turns over a hidden card (the shortest pile of hidden cards first, since that's the nearest empty column); emptying a column; joining cards of one suit; a longer run of one suit. A move that does none of these isn't suggested.
+- **A few moves ahead.** When nothing in front of it does any of that, Hint looks for a short line of moves that ends with a card turned over or a run finished, and plays it through over the next presses: up to three moves ahead while the stock has cards, and as far as it takes once the stock is empty, within a limit on effort. It tries this before suggesting the stock, because a row dealt on top of ten columns buries whatever was nearly free.
+- **Then the stock,** while it has cards.
+- **When it finds nothing,** it says so: "Hint can't see a move that helps from here. Keep looking, undo, or restart this deal." That isn't "No moves left": moves may remain that Hint doesn't value.
+- **"No moves left"** is said only when it's certain: the stock is empty, no finished run is waiting, and a search of every line of play from the position finds no card to turn over and no run to finish. A search that runs out of effort before it runs out of positions says nothing.
+- **How good is it?** Following Hint and nothing else, on deals 1 to 100 of each version: **74 won in one suit, 2 in two suits, none in four.** One-suit Spider is generally held to be winnable nearly every time with careful play (that isn't measured here), so even there Hint is a guide and not a way to win; in two and four suits it shows a sensible next move and little more. The slowest Hint took 34 ms on a desktop computer.
+- **No word when a move loses the deal.** That needs a solver that can prove a position lost, and Spider's positions are too many for the kind of search the other games use. Settings → Say when a move loses the deal does nothing in Spider.
 
 ## The move that lost the deal
 

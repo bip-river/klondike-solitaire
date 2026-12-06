@@ -38,9 +38,10 @@ cache, below). `node --test` fails until it has been run.
 - `lost-move.js`: noticing the move that lost a deal. Working from the game's positions so far, a little at a
   time, it finds the move that turned a winnable position into one that can't be won, if there was one.
 - `hints.js`: what Hint suggests next, for any game. In FreeCell and Baker's Game, the next move of a way to
-  win found by the solver. Otherwise: the best move by the game's ranking, then the stock, then (in Klondike) a way out through
-  the foundations, never returning to a position the game has already had. The table and the odds player both
-  use it.
+  win found by the solver. Otherwise: the best move by the game's ranking, then the stock, then a line of
+  moves the game offers when nothing else helps (in Klondike, a way out through the foundations), never
+  returning to a position the game has already had. Spider asks for its line before the stock (`linesFirst`).
+  The table and the odds player both use it.
 
 ### The games (`js/games/`)
 
@@ -54,6 +55,10 @@ cache, below). `node --test` fails until it has been run.
   moves.
 - `freecell.js`: FreeCell, built that way: alternating colours, and its difficulty levels.
 - `bakers.js`: Baker's Game, built that way: by suit, so every card its foundation is ready for goes home.
+- `spider.js`: Spider's rules. Two packs, with twins told apart; one, two or four suits as its modes; runs
+  in one suit that move together; finished runs that leave for a foundation; a stock that deals a row; Hint's
+  ranking and its short look ahead; "no moves left" when a full search finds nothing; and a save code with
+  room for twins.
 
 ### Solvers and generated data
 
@@ -185,10 +190,15 @@ order `index.html` loads them.
 | Member | Meaning |
 | --- | --- |
 | `id` | Lower-case letters only. It names the game's saves and its statistics records, and `Stats.isBucket` takes only letters |
-| `name` | As players see it: "Klondike", "FreeCell", "Baker's Game" |
+| `name` | As players see it: "Klondike", "FreeCell", "Baker's Game", "Spider" |
 | `table.columns` | How many columns |
 | `table.sideUnits`, `table.sideGaps` | Card widths and gaps across a phone on its side, where the piles sit beside the columns |
-| `table.stock` | Has a stock and waste (default `false`) |
+| `table.stock` | Has a stock (default `false`) |
+| `table.waste` | The stock draws to a waste beside it (default: as `table.stock`). Without one, the stock deals a card to each column (Spider), and the table shows one back for each deal left |
+| `table.foundations` | How many foundations (default `4`) |
+| `table.suitFoundations` | Is each foundation one suit's, marked with it, in the order of `SUITS`? (default `true`). Otherwise they fill in turn with whatever is sent, as Spider's do with finished runs |
+| `table.decks` | Packs of 52 in play (default `1`) |
+| `table.depth` | For a game whose columns grow long: how many overlapped cards a column should hold without squeezing. The cards are sized so that many fit (default `0`: about ten, as suits Klondike and FreeCell; Spider asks for `18`) |
 | `table.hiddenCards` | Deals cards face down (default `false`) |
 | `table.cells` | How many free cells (default `0`) |
 | `table.emptyColumn` | The mark an empty column shows, where not every card may start one: Klondike's `"K"` (default `""`) |
@@ -199,6 +209,7 @@ order `index.html` loads them.
 | `levels` | Difficulty levels for new deals, each `{ id, name, needs }`, or `null` |
 | `groupAutoMoves` | Do the cards it plays out undo together with the move that freed them? (default `false`) |
 | `hintFollowsSolver` | May Hint follow the solver's way to win? Only right where every card shows (default `false`) |
+| `linesFirst` | Should Hint try the game's `escapeLine` before suggesting the stock? Right where drawing costs something: Spider's row buries ten cards (default `false`) |
 
 ### What every game does
 
@@ -207,10 +218,11 @@ Places on the table are named `"tableau0"`.., `"foundation0"`.., `"cell0"`.., `"
 happened, with `revealed` listing the ids of cards it turned face up. The game's state is plain data. The
 table never looks inside it beyond the piles named here.
 
-- **Dealing:** `deal(random?)`, `numbered(n)`.
+- **Dealing:** `deal(random?, mode?)`, `numbered(n, mode?)`. The mode matters only to a game with `modeDeals`.
 - **Rules:** `getPile`, `getRun`, `validSource`, `canMoveToColumn`, `canMoveToFoundation`,
   `canPlaceOnFoundation`, `foundationIndex`, `isWon`.
-- **Moves:** `moveToColumn`, `moveToFoundation`, each returning a result.
+- **Moves:** `moveToColumn`, `moveToFoundation`, each returning a result. A result's `cards` are the cards that
+  moved, in the order they land: one, or many when a run moves or a finished run goes home.
 - **A tap:** `tapDestination(state, source)` gives the best spot for a card:
   `{ type: "foundation" }`, `{ type: "tableau", col }`, `{ type: "cell", index }`, `{ type: "choose", columns }`
   when several columns fit equally well, `{ type: "none" }` when nothing takes it, or `null` when there is
@@ -226,7 +238,8 @@ table never looks inside it beyond the piles named here.
 
 | A game with | Must also provide | Gets by default otherwise |
 | --- | --- | --- |
-| `table.stock` | `canDraw`, `draw`, `reachableWasteCards`, `stockCouldHelp` | Never draws; draw returns nothing drawn |
+| `table.stock` | `canDraw`, `draw`, `stockCouldHelp` | Never draws; draw returns nothing drawn |
+| `table.waste` | `reachableWasteCards` | No waste cards to reach |
 | `table.hiddenCards` | `canTurnOver`, `turnOver` | Never turns a card |
 | `table.cells` | `canMoveToCell`, `moveToCell` | No cell takes a card |
 
@@ -235,17 +248,26 @@ first otherwise (`1` for games without modes). Saved settings and dialog values 
 game never gets a mode it doesn't have. And it adds `asGame`, the game named as a game of it ("Klondike
 game", "FreeCell game"), which leaves a name that already ends in "game" as it is.
 
-A game may also offer `escapeLine(state, drawCount, seen)`, a way out through the foundations, which Hint
-tries when nothing else helps. Only Klondike has one.
+A game may also offer `escapeLine(state, mode, seen)`: a line of moves for Hint to play through when nothing
+in front of it helps. Klondike's is a way out through the foundations; Spider's is a few moves that end with a
+card turned over or a run finished. And `joins(card, onto)`: do these two cards, one lying on the other,
+belong to one run? Where a long column would overflow, the table then shows only an edge of the cards inside
+a run (Spider).
+
+`foundationIndex(card, state)` says which foundation a card goes to: its suit's, or for Spider the next
+empty one, which is why it takes the state.
 
 ### The wording (`describe`)
 
 Everything the table says about the game comes from the game, as strings or functions returning strings:
 `summary` (its line in the list of games), `newGame`, `moved`, `autoFinished`, `stuckSummary`, `emptyFoundation`, `foundationBack`, `noMove`,
-`columnRejection`, `foundationRejection`. Games with a stock add `drawn` and `stockHint`; with cells,
+`columnRejection`, `foundationRejection`. Games with a stock add `drawn`, `stockHint`, `stockLabel(state, mode)`
+(what the stock is and what a tap does, for screen readers) and `stockEmpty`; with cells,
 `cellRejection`; with modes, `mode(n)` and `modeLabel`; with levels, `levelNote({ level, listed, range, impossible })`.
-`tableNote` (something kept in view during play), `foundationFixed`, and `winnableNote` (what "Winnable deals
-only" promises, under that option in the New game dialog) have quiet defaults. `rules` is a list of
+`tableNote` (something kept in view during play), `foundationFixed`, `sentHome` (a card, or a run, sent to
+its foundation by hand), `noHint` (Hint found nothing it would suggest, and the game isn't known to be stuck),
+and `winnableNote` (what "Winnable deals only" promises, under that option in the New game dialog) have quiet
+defaults. `rules` is a list of
 sentences, the first the goal, shown in Menu → Rules; `docs/rules.md` repeats them, and a test keeps the two
 the same.
 
@@ -278,7 +300,9 @@ game is covered by registering it.
 3. Add its rules to `docs/rules.md`, under a heading with its name.
 4. The stylesheet names no game. It lays the table out from the shape the game describes (`table.columns`,
    `table.cells`, `table.emptyColumn`), which `layout.js` puts on the page as `--columns`, `data-cells` and
-   `--empty-column`. A table of another shape needs its rules keyed the same way, by shape.
+   `--empty-column`. The foundations lay themselves out for any number of them: a row above the columns, or
+   two wide beside them on a phone on its side. A table of another shape needs its rules keyed the same way,
+   by shape.
 5. Write rule tests beside `tests/freecell.test.js`. The contract test covers the rest.
 6. Run `node tools/stamp.js`, then `node --test`. Then play it.
 
@@ -286,8 +310,8 @@ That covers a game that fits the table as it is. The next section says where eac
 
 ## What the next games need
 
-The table was built around two games, and some of their shape is still built in. These are the places a new
-family would meet it, checked against the code, roughly from least to most work.
+The table was built around Klondike and FreeCell, and some of their shape is still built in. These are the
+places a new family would meet it, checked against the code, roughly from least to most work.
 
 ### Close cousins (Seahaven Towers, Eight Off, Yukon, Russian)
 
@@ -307,22 +331,30 @@ winnable deals. The others need:
 - **Lessons and odds.** Baker's Game has no lessons yet. `sight-player.js` and `tools/odds/run.js` check for
   Klondike and FreeCell by id, so measuring a lesson's odds in a new game needs its own player.
 
-### The Spider family (Spider, Spiderette, Scorpion)
+### The Spider family (Spiderette, Scorpion, and what Spider still lacks)
 
-Spider breaks assumptions the two games share:
+Spider is in, and what it needed is now part of the table: twins told apart (a card's `copy`, and a save code
+of a letter and a digit for each card), any number of foundations that needn't belong to a suit, a stock that
+deals a row with no waste, many cards going home in one move, modes that aren't draw counts (its suits, with
+their own statistics records), and cards sized for long columns. Its relatives need less:
 
-- **Two decks.** `cards.js` names a card by suit and rank, so a second ace of spades has the same id as the
-  first. Saves use one letter per card from 52 (`CARD_CODES`). Spider needs card ids that tell copies apart
-  and a save code with room for 104 cards.
-- **Eight foundations, and completed runs leaving the table.** `renderFoundations` labels foundation *i* with
-  `SUITS[i]`, so it assumes four foundations, one per suit in order. Spider's foundations are where finished
-  runs go, in any order, with no card played to them one at a time.
-- **A stock that deals a row,** one card to each column, not to a waste. `render.js` describes the stock as
-  "Draw three cards" or "Draw a card". The contract's `draw` would serve, but the wording and the motion
-  assume a waste.
-- **Statistics by suit count.** Spider's one-, two- and four-suit versions would most naturally be its draw
-  modes. But `Stats.isBucket` takes only `-draw1` and `-draw3` after a game's id, so those records would need
-  another kind of name.
+- **Spiderette** is Spider with one pack on Klondike's layout: seven columns, four foundations. It would be
+  `spider.js` with its sizes passed in, as `cell-games.js` builds FreeCell and Baker's Game from one set of
+  rules.
+- **Scorpion** moves any face-up card with everything on it, in order or not, and builds by suit. `getRun`
+  and `validSource` already leave "what moves together" to the game; its three face-down cards in four
+  columns and its three-card stock are the game's own business.
+
+What Spider itself still lacks:
+
+- **A solver.** Without one there is no list of winnable deals, no word when a move loses the deal, and Hint
+  judges only by what's in front of it. The searches behind the other games' solvers visit every position
+  they can reach; Spider's positions are far too many for that, and half its cards are face down. A solver
+  for it would be a different kind of search (deep, guided, giving up often), and what it couldn't settle
+  it couldn't promise.
+- **Lessons.** Spider has none, and the lessons' small tables (`js/core/lessons.js`) write cards as one pack.
+- **Small cards on an upright phone.** Ten columns across 390 px leave cards 32 px wide. They can be read and
+  tapped, but FreeCell's eight columns are roomier. A phone on its side has room.
 
 ### Games without columns (Pyramid, Golf, TriPeaks, Clock)
 
