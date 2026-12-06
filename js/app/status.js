@@ -66,7 +66,7 @@
   // under the table says both: "Klondike · Draw One · Deal 5,171".
   function updateTableLabel() {
     const parts = [];
-    if (App.game.drawModes) parts.push(App.game.describe.mode(App.drawMode).name);
+    if (App.game.modes) parts.push(App.game.describe.mode(App.mode).name);
     if (App.lesson) parts.splice(0, parts.length, "Lesson");
     else if (App.dealNumber) {
       const deal = App.dealInfo();

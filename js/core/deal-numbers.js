@@ -4,7 +4,7 @@
   Microsoft FreeCell does, so its numbers mean the same cards as in Windows and in published lists.
 
   Some games also ship named lists of deal numbers checked winnable ahead of time (js/data/<game>-deals.js):
-  Klondike one per draw mode ("draw1", "draw3"), FreeCell one per difficulty level ("easy", "medium", "hard",
+  Klondike one per mode ("draw1", "draw3"), FreeCell one per difficulty level ("easy", "medium", "hard",
   "expert"); a game with neither has one list, "winnable" (Baker's Game). Each is a bitset: bit i of the
   base64 string ("winnable", or "deals" for a list of another kind), least significant bit first, is deal
   number first + i. A game's data may also say which deals are known to be impossible ("impossible"): a few
@@ -57,9 +57,9 @@
     return false;
   }
 
-  // The name of the list a game's deals are checked winnable against, for a game without levels: one per draw
-  // mode where the game has draw modes, otherwise its one list.
-  const winnableList = (game, drawCount) => (game.drawModes ? "draw" + drawCount : "winnable");
+  // The name of the list a game's deals are checked winnable against, for a game without levels: one per mode
+  // where the game has modes ("draw3" for Klondike's Draw Three), otherwise its one list.
+  const winnableList = (game, mode) => (game.modes ? (game.modeKey || "draw") + mode : "winnable");
 
   // The deals a game's data says can't be won, in increasing order: a list of numbers (only the well-formed
   // ones count) or a bitset.

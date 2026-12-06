@@ -6,7 +6,7 @@
   "use strict";
 
   const App = Solitaire.app;
-  const { board, playSound, getRun, validSource, canMoveTo, canPlaceOnFoundation } = App;
+  const { board, playSound, getRun, validSource, canMoveTo } = App;
 
   function runElements(source) {
     if (source.location.startsWith("tableau")) {
@@ -20,7 +20,7 @@
     return column && (column.querySelector(".card:last-child") || column);
   }
 
-  const foundationSlot = (card) => board.querySelector(`.foundation[data-foundation="${App.game.foundationIndex(card)}"]`);
+  const foundationSlot = (card) => board.querySelector(`.foundation[data-foundation="${App.game.foundationIndex(card, App.state)}"]`);
   const cellSlot = (i) => board.querySelector(`.cell[data-cell="${i}"]`);
   const cellIndexes = () => (App.game.table.cells ? App.state.cells.map((_, i) => i) : []);
   const canMoveToCell = (source, i) => App.game.canMoveToCell(App.state, source, i);
@@ -38,7 +38,7 @@
       if (target) target.classList.add("legal-target");
     });
     const run = getRun(App.selected);
-    if (!onlyColumns && run.length === 1 && !App.selected.location.startsWith("foundation") && canPlaceOnFoundation(run[0])) {
+    if (!onlyColumns && !App.selected.location.startsWith("foundation") && App.game.canMoveToFoundation(App.state, App.selected)) {
       const slot = foundationSlot(run[0]);
       if (slot) slot.classList.add("legal-target");
     }

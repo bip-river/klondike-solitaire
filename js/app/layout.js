@@ -34,9 +34,16 @@
     const gap = side || width < 500 ? 4 : Math.round(clamp(width * 0.014, 6, 14));
     const table = App.game.table;
 
+    // On its side, the foundations stand two wide beside the columns: two rows of them, or four for eight.
+    const rows = Math.ceil(table.foundations / 2);
+    // How tall the table is, in card widths: the piles above the columns (unless they stand beside them), a
+    // column's last card, and the cards it overlaps. For a game whose columns grow long (table.depth: Spider),
+    // room for that many at their tightest, where each shows 0.31 of a card's width.
+    const stack = table.depth ? 0.31 * (table.depth - 1) : 0;
+    const tall = side ? (stack ? 1.43 + stack : 3.9) : stack ? 3.08 + stack : 6.3;
     let cardW = side
-      ? Math.min((width - table.sideGaps * gap) / table.sideUnits, (height - gap) / 2.86, height / 3.9)
-      : Math.min((width - (table.columns - 1) * gap) / table.columns, height / 6.3);
+      ? Math.min((width - table.sideGaps * gap) / table.sideUnits, (height - (rows - 1) * gap) / (rows * 1.43), height / tall)
+      : Math.min((width - (table.columns - 1) * gap) / table.columns, height / tall);
     cardW = Math.floor(clamp(cardW, 28, 92));
     const cardH = Math.round(cardW * 1.43);
     const rowGap = side ? 0 : Math.round(Math.max(8, cardW * 0.22));
@@ -56,6 +63,8 @@
 
   // Overlap cards generously when there is room and squeeze a column only when it would overflow:
   // first down to a comfortable strip, then the face-down cards, then down to just the rank and suit.
+  // Last, in a game whose cards join into runs (game.joins: Spider), the cards inside a run, between its first
+  // and its last, show only an edge (`tight`, for the cards in `inner`): a run reads from its two ends.
   function stackSteps(pile) {
     const { cardW, indexSize, stackRoom } = App.layout;
     const comfortableUp = indexSize + cardW * 0.1;
@@ -72,7 +81,16 @@
     if (overflows() && shown) up = Math.max(comfortableUp, (stackRoom - hidden * down) / shown);
     if (overflows() && hidden) down = Math.max(cardW * 0.08, (stackRoom - shown * up) / hidden);
     if (overflows() && shown) up = Math.max(tightestUp, (stackRoom - hidden * down) / shown);
-    return { up, down };
+    const inner = new Set();
+    let tight = up;
+    const joins = App.game.joins;
+    if (overflows() && joins) {
+      for (let i = 1; i < pile.length - 1; i++) {
+        if (pile[i - 1].faceUp && joins(pile[i], pile[i - 1]) && joins(pile[i + 1], pile[i])) inner.add(i);
+      }
+      if (inner.size) tight = Math.min(up, Math.max(cardW * 0.16, (stackRoom - hidden * down - (shown - inner.size) * up) / inner.size));
+    }
+    return { up, down, tight, inner };
   }
 
   let layoutFrame = 0;

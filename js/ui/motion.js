@@ -119,11 +119,12 @@
   // start: milliseconds before anything moves;
   // away(id): where a card no longer shown face up has gone: { el } for a card now face down in a column,
   //   { toStock: true } for a card back in the stock, or null to let it go;
-  // stock: the stock pile, which waits for the cards flying into it when it was empty.
+  // stock: the stock pile, which waits for the cards flying into it when it was empty;
+  // dealt: ids of cards the stock just dealt to the columns (a game without a waste).
   // Cards that appear in the waste with nowhere to come from came out of the stock, and turn over on the way.
   // Returns { land, flip, lands } in seconds from now: when the last moving card lands, when the first card
   // starts to turn over (null when none does), and when each moving card lands.
-  function glide(board, before, { speed, revealed = new Set(), order = [], stagger = 0, start = 0, revealAfter = 110, away = () => null, stock = null }) {
+  function glide(board, before, { speed, revealed = new Set(), order = [], stagger = 0, start = 0, revealAfter = 110, away = () => null, stock = null, dealt = [] }) {
     const timing = { land: 0, flip: null, lands: new Map() };
     const landsAt = (id, ms) => {
       if (id) timing.lands.set(id, ms / 1000);
@@ -134,6 +135,7 @@
     };
     const present = new Set();
     const fromStock = [];
+    const toColumns = [];
     // Cards still flying from the last move arrive at once, so the two moves don't cross.
     if (layer) layer.querySelectorAll(".ghost").forEach((ghost) => ghost.getAnimations().forEach((animation) => animation.finish()));
 
@@ -150,6 +152,7 @@
       }
       if (!was) {
         if (el.dataset.location === "waste" && before.has("__stock")) fromStock.push(el);
+        else if (dealt.includes(id) && before.has("__stock")) toColumns.push(el);
         return;
       }
       const to = placeOf(el);
@@ -197,6 +200,21 @@
         landsAt(el.dataset.card, delay + TRAVEL_TURN * 0.9 * speed);
       });
 
+    // Dealt to the columns: the same, a card to each column from the left.
+    toColumns
+      .sort((a, b) => dealt.indexOf(a.dataset.card) - dealt.indexOf(b.dataset.card))
+      .forEach((el, k) => {
+        const to = placeOf(el);
+        const delay = (start + k * 45) * speed;
+        const zIndex = el.style.zIndex;
+        el.style.zIndex = String(500 + Number(zIndex || 0));
+        const animation = turn(ghostFlying(null, stockRect), el, { dx: to.left - stockRect.left, dy: to.top - stockRect.top, delay, duration: TRAVEL_TURN * speed });
+        animation.onfinish = animation.oncancel = () => {
+          el.style.zIndex = zIndex;
+        };
+        landsAt(el.dataset.card, delay + TRAVEL_TURN * 0.9 * speed);
+      });
+
     // Cards no longer face up: turned face down where they lie, or flown back into the stock.
     const leaving = [...before.keys()].filter((id) => id !== "__stock" && !present.has(id));
     const toStock = [];
@@ -212,7 +230,9 @@
         toStock.push(was);
       }
     });
-    toStock.slice(-MOST_GHOSTS).forEach((was, k, all) => {
+    // Cards going back from the columns (a dealt row taken back) each lie somewhere else, so all of them fly.
+    const fromColumns = toStock.filter((was) => was.el && (was.el.dataset.location || "").startsWith("tableau")).length;
+    toStock.slice(-Math.max(MOST_GHOSTS, fromColumns)).forEach((was, k, all) => {
       const delay = (start + (all.length - 1 - k) * 25) * speed; // the top card first
       const face = ghostFlying(was.el, was.rect);
       const back = ghostFlying(null, stockRect);
@@ -320,8 +340,9 @@
   };
   let lastCelebration = "";
 
-  // slots[i] is the rectangle of the foundation for suit i; makeCard(suit, rank) builds a face-up card element.
-  // Returns how long to wait before the dialog.
+  // slots: each foundation's rectangle and the suit it holds, { rect, suit }; makeCard(suit, rank) builds a
+  // face-up card element. With more than four foundations the cards set off closer together, so the whole
+  // takes as long. Returns how long to wait before the dialog.
   function celebrate(slots, speed, makeCard) {
     const ways = Object.keys(CELEBRATIONS).filter((name) => name !== lastCelebration);
     const way = ways[Math.floor(Math.random() * ways.length)];
@@ -334,9 +355,8 @@
     let longest = 0;
     let k = 0;
     for (let rank = 13; rank >= 1; rank--) {
-      Solitaire.cards.SUITS.forEach((suit, i) => {
-        const from = slots[i];
-        const path = CELEBRATIONS[way](from, k++);
+      slots.forEach(({ rect: from, suit }) => {
+        const path = CELEBRATIONS[way](from, (k++ * 4) / slots.length);
         const el = makeCard(suit, rank);
         el.style.left = path.start.left + "px";
         el.style.top = path.start.top + "px";

@@ -1,5 +1,5 @@
 /*
-  The New game dialog, for the game on the table: its options (draw mode, winnable deals only, difficulty),
+  The New game dialog, for the game on the table: its options (its mode, winnable deals only, difficulty),
   built from what the game has; a deal number checked as it's typed; a warning when dealing would end a game
   that counts; and Restart this deal. Another game is chosen from the Games list (js/app/games-dialog.js).
 */
@@ -11,7 +11,7 @@
   const { $, isWon } = App;
 
   function readGameOptions() {
-    App.drawMode = App.game.modeOf(Number($("draw-mode").value));
+    App.mode = App.game.modeOf(Number($("draw-mode").value));
     App.winnableOnly = $("winnable-only").checked;
     if (App.game.levels && App.isLevel(App.game, $("deal-level").value)) App.level = $("deal-level").value;
   }
@@ -36,8 +36,8 @@
     });
   }
 
-  // Does the game ship a list of deals checked winnable (one per draw mode, where it has draw modes)? A game
-  // with levels deals from those instead.
+  // Does the game ship a list of deals checked winnable (one per mode, where it has modes)? A game with levels
+  // deals from those instead.
   const hasWinnableList = (game) => !game.levels && DealNumbers.listed(game.id, DealNumbers.winnableList(game, game.modeOf())).length > 0;
 
   // The typed deal number, checked as it is typed: what it is, and the button that plays it.
@@ -52,12 +52,12 @@
     let text = "";
     if (asked === false) text = `Deal numbers run from 1 to ${DealNumbers.RANGE.toLocaleString("en-US")}.`;
     else if (asked) {
-      const draw = game.modeOf(Number($("draw-mode").value));
-      const deal = App.describeDeal(game, asked, draw);
+      const chosen = game.modeOf(Number($("draw-mode").value));
+      const deal = App.describeDeal(game, asked, chosen);
       if (deal.impossible) text = `Deal ${deal.label} can't be won: every way of playing it has been tried.`;
       else if (deal.level) text = `Deal ${deal.label} is rated ${deal.level.name}: it needs ${deal.level.needs}.`;
-      else if (game.drawModes || hasWinnableList(game)) {
-        const mode = game.drawModes ? ` in ${game.describe.mode(draw).name}` : "";
+      else if (hasWinnableList(game)) {
+        const mode = game.modes ? ` in ${game.describe.mode(chosen).name}` : "";
         text = deal.winnable ? `Deal ${deal.label} is checked winnable${mode}.` : `Deal ${deal.label} hasn't been checked winnable${mode}.`;
       }
     }
@@ -76,9 +76,10 @@
   function openNewGameDialog() {
     const game = App.game;
     $("new-game-title").textContent = `New ${game.asGame}`;
-    $("draw-mode-row").hidden = !game.drawModes;
-    $("draw-mode").replaceChildren(...(game.drawModes || []).map((n) => option(String(n), game.describe.mode(n).name)));
-    if (game.drawModes) $("draw-mode").value = String(App.drawMode);
+    $("draw-mode-row").hidden = !game.modes;
+    $("draw-mode-row").querySelector("label").textContent = game.describe.modeLabel;
+    $("draw-mode").replaceChildren(...(game.modes || []).map((n) => option(String(n), game.describe.mode(n).name)));
+    if (game.modes) $("draw-mode").value = String(App.mode);
     // Offered for games with a checked-winnable list, with what the list promises in the game's own words.
     $("winnable-row").hidden = !hasWinnableList(game);
     $("winnable-row").querySelector(".menu-note").textContent = game.describe.winnableNote;

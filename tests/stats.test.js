@@ -12,6 +12,17 @@ test("each game and draw mode has its own record", () => {
   assert.ok(!S.isBucket("klondike-draw2") && !S.isBucket("__proto__") && !S.isBucket(7));
 });
 
+test("a mode of another kind (Spider's suits) names its records by what it counts", () => {
+  assert.equal(S.bucket("spider", 2, "suits"), "spider-suits2");
+  assert.equal(S.bucket("spider", 3, "suits"), "spider", "not a number of suits there is");
+  assert.equal(S.bucket("spider", 2, "__proto__"), "spider");
+  assert.ok(S.isBucket("spider-suits1") && S.isBucket("spider-suits4") && !S.isBucket("spider-suits3") && !S.isBucket("spider-suits12"));
+  assert.deepEqual(S.parts("spider-suits4"), { gameId: "spider", key: "suits", mode: 4 });
+  assert.deepEqual(S.parts("klondike-draw3"), { gameId: "klondike", key: "draw", mode: 3 });
+  assert.deepEqual(S.parts("freecell"), { gameId: "freecell", key: null, mode: null });
+  assert.deepEqual(S.parts("klondike-draw2"), { gameId: "", key: null, mode: null }, "not a record's name");
+});
+
 test("wins and games not won add up, and a game not won ends the streak", () => {
   let all = S.empty();
   all = S.won(all, "klondike-draw1", { seconds: 300, moves: 120 }).stats;

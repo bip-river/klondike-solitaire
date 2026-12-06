@@ -17,10 +17,11 @@ test("a winnable list decodes from its bitset, and lookups agree with it", () =>
   assert.deepEqual(D.listed("nolist", "draw1"), [], "no list, no claims");
 });
 
-test("a game's winnable list is named by draw mode where it has draw modes, and is its one list otherwise", () => {
-  assert.equal(D.winnableList({ drawModes: [1, 3] }, 3), "draw3");
-  assert.equal(D.winnableList({ drawModes: [1, 3] }, 1), "draw1");
-  assert.equal(D.winnableList({ drawModes: null }, 1), "winnable");
+test("a game's winnable list is named by mode where it has modes, and is its one list otherwise", () => {
+  assert.equal(D.winnableList({ modes: [1, 3], modeKey: "draw" }, 3), "draw3");
+  assert.equal(D.winnableList({ modes: [1, 3], modeKey: "draw" }, 1), "draw1");
+  assert.equal(D.winnableList({ modes: [1, 2, 4], modeKey: "suits" }, 2), "suits2");
+  assert.equal(D.winnableList({ modes: null }, 1), "winnable");
 });
 
 test("a deal comes from the list when asked, and is any number otherwise", () => {

@@ -33,3 +33,14 @@ The same rules are shown in the game (Menu → Rules), from each game's module (
 - A sequence moves together when there is room to move it one card at a time: one more card than the empty free cells, doubled for each empty column that isn't the destination.
 - A card goes to its foundation automatically as soon as it fits: with columns built by suit, no other card can need it. This can be turned off in Settings (Send cards home when there's nothing to decide).
 - About one deal in four can't be won. New games are dealt from deals checked winnable, unless you turn that off in New game.
+
+## Spider
+
+- Goal: build eight runs from King down to Ace, each in one suit. A finished run leaves the table for a foundation.
+- Two packs, 104 cards: ten columns with the top card of each face up, and a stock of fifty.
+- Build tableau columns downward on any suit (for example, any 8 on any 9).
+- Only cards in one suit and in order move together (for example, the 8, 7 and 6 of spades).
+- Any card, or any such run, can start an empty column.
+- Tap the stock to deal one more card to every column. You can deal at any time, even with an empty column.
+- A finished run goes to its foundation automatically. This can be turned off in Settings (Send cards home when there's nothing to decide); then tap the finished run to send it.
+- Play with one suit, two suits or four: the more suits, the harder the game.

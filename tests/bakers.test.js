@@ -21,7 +21,7 @@ test("Baker's Game is played on FreeCell's table, with FreeCell's numbered deals
   for (const n of [1, 617, 32000, 1000000]) assert.equal(B.encode(B.numbered(n)), F.encode(F.numbered(n)), `deal ${n} is the same cards in both`);
   assert.equal(B.encode(B.deal(seeded(4))), F.encode(F.deal(seeded(4))));
   assert.equal(B.levels, null, "no difficulty levels: its deals are checked winnable or not");
-  assert.equal(B.drawModes, null);
+  assert.equal(B.modes, null);
   assert.ok(B.groupAutoMoves && B.hintFollowsSolver);
 });
 

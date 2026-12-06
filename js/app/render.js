@@ -38,27 +38,25 @@
     el.setAttribute("aria-hidden", "true");
   }
 
+  // The stock shows one back. A stock without a waste deals a card to each column, and shows a back for each
+  // deal left, fanned a little, so the player can see how many there are.
   function renderStock() {
     const stock = $("stock");
+    const table = App.game.table;
     stock.replaceChildren();
-    if (App.state.stock.length) {
+    const backs = table.waste ? Math.min(1, App.state.stock.length) : Math.ceil(App.state.stock.length / table.columns);
+    for (let i = 0; i < backs; i++) {
       const back = document.createElement("div");
       back.className = "card face-down";
       back.setAttribute("aria-hidden", "true");
+      if (i) back.style.left = `calc(var(--card-w) * ${(i * 0.11).toFixed(2)})`;
       stock.append(back);
     }
-    const canRecycle = !App.state.stock.length && App.state.waste.length > 0;
+    const canRecycle = table.waste && !App.state.stock.length && App.state.waste.length > 0;
     stock.classList.toggle("is-empty", !App.state.stock.length);
     stock.classList.toggle("can-recycle", canRecycle);
     stock.tabIndex = App.state.stock.length || canRecycle ? 0 : -1;
-    stock.setAttribute(
-      "aria-label",
-      App.state.stock.length
-        ? `Stock, ${App.state.stock.length} cards left. Draw ${App.drawMode === 3 ? "three cards" : "a card"}`
-        : canRecycle
-          ? "Recycle the waste pile into the stock"
-          : "Stock is empty",
-    );
+    stock.setAttribute("aria-label", App.game.describe.stockLabel(App.state, App.mode));
   }
 
   // The whole waste is drawn, squared up under the last cards drawn, so a card is always there under one
@@ -66,7 +64,7 @@
   function renderWaste() {
     const waste = $("waste");
     waste.replaceChildren();
-    const first = Math.max(0, App.state.waste.length - App.drawMode);
+    const first = Math.max(0, App.state.waste.length - App.mode);
     App.state.waste.forEach((card, i) => {
       const el = createCardElement(card, "waste", i);
       el.style.left = `calc(var(--card-w) * ${(Math.max(0, i - first) * 0.22).toFixed(2)})`;
@@ -113,18 +111,21 @@
     });
   }
 
+  // Each foundation is one suit's and marked with it, or (table.suitFoundations false) they are numbered and
+  // take what the game sends them in turn: Spider's finished runs.
   function renderFoundations() {
     const wrap = $("foundations");
     wrap.replaceChildren();
     App.state.foundations.forEach((pile, i) => {
-      const suit = SUITS[i];
+      const suit = App.game.table.suitFoundations ? SUITS[i] : null;
       const slot = document.createElement("div");
-      slot.className = "pile foundation" + (RED.has(suit) ? " red-suit" : "");
+      slot.className = "pile foundation" + (suit && RED.has(suit) ? " red-suit" : "");
       slot.dataset.foundation = String(i);
-      slot.dataset.suit = suitText(suit);
+      if (suit) slot.dataset.suit = suitText(suit);
       slot.tabIndex = 0;
       slot.setAttribute("role", "button");
-      slot.setAttribute("aria-label", `${capitalize(SUIT_NAMES[suit])} foundation, ${pile.length ? cardName(topOf(pile)) + " on top" : "empty"}`);
+      const name = suit ? `${capitalize(SUIT_NAMES[suit])} foundation` : `Foundation ${i + 1}`;
+      slot.setAttribute("aria-label", `${name}, ${pile.length ? cardName(topOf(pile)) + " on top" : "empty"}`);
       slot.classList.toggle("is-empty", !pile.length);
       // The whole pile is drawn, so the card under one landing or leaving stays in sight.
       pile.forEach((card, index) => {
@@ -157,14 +158,14 @@
       column.tabIndex = 0;
       column.setAttribute("role", "button");
       column.setAttribute("aria-label", columnLabel(pile, col));
-      const { up, down } = App.stackSteps(pile);
+      const { up, down, tight, inner } = App.stackSteps(pile);
       let offset = 0;
       pile.forEach((card, index) => {
         const el = createCardElement(card, "tableau" + col, index);
         el.style.top = offset.toFixed(1) + "px";
         el.style.zIndex = String(index + 1);
         column.append(el);
-        if (index < pile.length - 1) offset += card.faceUp ? up : down;
+        if (index < pile.length - 1) offset += !card.faceUp ? down : inner.has(index) ? tight : up;
       });
       column.style.minHeight = (App.layout.cardH + offset).toFixed(1) + "px";
       wrap.append(column);
@@ -178,14 +179,12 @@
     const before = animate && App.motion() > 0 ? Motion.measure(board, $("stock")) : null;
     const focus = captureFocus();
     $("stock-waste").hidden = !App.game.table.stock;
-    if (App.game.table.stock) {
-      renderStock();
-      renderWaste();
-    } else {
-      // Games without a stock leave no cards behind in it from a game played before.
-      $("stock").replaceChildren();
-      $("waste").replaceChildren();
-    }
+    $("waste").hidden = App.game.table.stock && !App.game.table.waste;
+    // Games without a stock, or without a waste, leave no cards behind there from a game played before.
+    if (App.game.table.stock) renderStock();
+    else $("stock").replaceChildren();
+    if (App.game.table.waste) renderWaste();
+    else $("waste").replaceChildren();
     renderCells();
     renderFoundations();
     renderTableau();

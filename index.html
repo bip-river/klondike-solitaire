@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#123d32">
-  <meta name="description" content="Classic, mobile-friendly solitaire: Klondike, FreeCell and Baker's Game.">
+  <meta name="description" content="Classic, mobile-friendly solitaire: Klondike, FreeCell, Baker's Game and Spider.">
   <title>Solitaire</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,40 +12,42 @@
   <link rel="stylesheet" href="style.css?v=da41fb56">
   <!-- Plain scripts, run in this order, so the game opens straight from disk with no build step. -->
   <script src="js/core/cards.js?v=df1d9b0c" defer></script>
-  <script src="js/core/deal-numbers.js?v=bd08f2cb" defer></script>
+  <script src="js/core/deal-numbers.js?v=4aad05ac" defer></script>
   <script src="js/data/klondike-deals.js?v=013d0185" defer></script>
   <script src="js/data/freecell-deals.js?v=6c9d1b26" defer></script>
   <script src="js/data/bakers-deals.js?v=98c1b7a8" defer></script>
-  <script src="js/core/stats.js?v=ab299a56" defer></script>
+  <script src="js/data/spider-deals.js?v=52ebbff1" defer></script>
+  <script src="js/core/stats.js?v=922eebb4" defer></script>
   <script src="js/core/preferences.js?v=63801dab" defer></script>
   <script src="js/core/sound.js?v=515b9b36" defer></script>
-  <script src="js/ui/motion.js?v=31e669e3" defer></script>
-  <script src="js/games/registry.js?v=2158cd2d" defer></script>
-  <script src="js/games/klondike.js?v=d6f999e5" defer></script>
+  <script src="js/ui/motion.js?v=7f77c364" defer></script>
+  <script src="js/games/registry.js?v=c4e435c4" defer></script>
+  <script src="js/games/klondike.js?v=129f7915" defer></script>
   <script src="js/games/cell-games.js?v=9ab2e3cf" defer></script>
   <script src="js/games/freecell.js?v=859cf513" defer></script>
   <script src="js/games/bakers.js?v=1089518f" defer></script>
-  <script src="js/core/hints.js?v=8564024c" defer></script>
+  <script src="js/games/spider.js?v=e5e89b9a" defer></script>
+  <script src="js/core/hints.js?v=0fb97001" defer></script>
   <script src="js/solvers/klondike-solver.js?v=3334b7e2" defer></script>
   <script src="js/solvers/cell-solver.js?v=b5fba688" defer></script>
   <script src="js/core/lost-move.js?v=bd5bfb64" defer></script>
   <script src="js/core/lessons.js?v=3382e382" defer></script>
   <script src="js/data/lessons.js?v=119237f0" defer></script>
   <script src="js/data/odds.js?v=735b8be7" defer></script>
-  <script src="js/app/context.js?v=79c0f688" defer></script>
-  <script src="js/app/storage.js?v=1c46afb5" defer></script>
-  <script src="js/app/status.js?v=0199c76f" defer></script>
-  <script src="js/app/layout.js?v=07b476a2" defer></script>
-  <script src="js/app/animation.js?v=7f19d896" defer></script>
-  <script src="js/app/render.js?v=8de706ce" defer></script>
-  <script src="js/app/selection.js?v=012de777" defer></script>
-  <script src="js/app/moves.js?v=78903111" defer></script>
-  <script src="js/app/advice.js?v=93bf014c" defer></script>
-  <script src="js/app/input.js?v=2534675f" defer></script>
-  <script src="js/app/statistics.js?v=5d6f5619" defer></script>
-  <script src="js/app/lesson-mode.js?v=5f4f6851" defer></script>
-  <script src="js/app/dealing.js?v=87ea9fe0" defer></script>
-  <script src="js/app/new-game-dialog.js?v=b8f5661b" defer></script>
+  <script src="js/app/context.js?v=8344df1e" defer></script>
+  <script src="js/app/storage.js?v=0fb2ae3a" defer></script>
+  <script src="js/app/status.js?v=d38b1212" defer></script>
+  <script src="js/app/layout.js?v=03d8391e" defer></script>
+  <script src="js/app/animation.js?v=becc53cc" defer></script>
+  <script src="js/app/render.js?v=247fcfc5" defer></script>
+  <script src="js/app/selection.js?v=aa9da3e2" defer></script>
+  <script src="js/app/moves.js?v=bc46b1de" defer></script>
+  <script src="js/app/advice.js?v=4d762e52" defer></script>
+  <script src="js/app/input.js?v=70527f2d" defer></script>
+  <script src="js/app/statistics.js?v=3aac4ee4" defer></script>
+  <script src="js/app/lesson-mode.js?v=29cf0c37" defer></script>
+  <script src="js/app/dealing.js?v=58860d9f" defer></script>
+  <script src="js/app/new-game-dialog.js?v=900073e2" defer></script>
   <script src="js/app/games-dialog.js?v=76f607e0" defer></script>
   <script src="js/app/rules-dialog.js?v=77a549a3" defer></script>
   <script src="js/app/settings-dialog.js?v=8a791b3f" defer></script>

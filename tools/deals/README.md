@@ -138,3 +138,70 @@ The last run, on 4 cores, took 6 minutes and found no disagreement:
 |---|---|---|
 | impossible | all 7,960 | no win in any position that can be reached; the largest took 166,776 positions to exhaust |
 | winnable | 2,004, evenly spread | 2,002 won; 2 not settled within 300,000 positions; none proved impossible |
+
+# Spider: winnable deals for each number of suits
+
+`spider.js` writes `js/data/spider-deals.js`: three lists of Spider deals offered by "Winnable deals only", one for each number of suits.
+
+```sh
+node tools/deals/spider.js --suits 1 --workers 4
+node tools/deals/spider.js --suits 2 --workers 4
+node tools/deals/spider.js --suits 4 --workers 4
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--suits` | 1 | one, two or four suits; each run replaces that version's list and keeps the others |
+| `--first`, `--count` | 1, 5000 | the deal numbers to check |
+| `--tries` | 12 | how many times the solver may try each deal (12 at most) |
+| `--workers` | one per CPU | parallel solver threads |
+| `--resume` | | a file to keep each deal's result in as it comes, and to pick up from |
+
+Deal N is two packs shuffled with `Solitaire.cards.seededRandom(N)` and read in that many suits, so a number has the same ranks in the same places in all three versions. For each deal:
+
+1. `js/solvers/spider-solver.js` looks for a win with every card known: the face-down cards and the stock too.
+2. A win is replayed, move by move, through the game's own rules in `js/games/spider.js`, sending each finished run home as the table does. Only a replay that ends with the game won puts the deal on the list.
+3. If any win fails its replay, the tool writes nothing and exits with an error.
+
+Unlike the other games' solvers, this one never proves a deal lost. Spider's positions are far too many to try them all, so it searches where a position looks most promising, and when that finds nothing, nothing is known. A deal left off the list wasn't won by the solver; it may well be winnable.
+
+## Runs that take hours
+
+Four suits takes about six seconds of one processor a deal: two hours for 5,000 deals on four cores. The list is only written once every deal is checked, so a run that is stopped would lose everything. Give it a file to keep its progress in:
+
+```sh
+node tools/deals/spider.js --suits 4 --workers 4 --resume /tmp/spider-four-suits.jsonl
+```
+
+Each deal's result is added to the file as it comes. Run the same command again and it picks up where the last one stopped; give it a larger `--count` and it checks only the deals that are new. The file is only good for the shuffle, the rules and the solver it was made with: it records a mark of those three files, and a run refuses a file whose mark differs. Delete it once the list is written.
+
+## Several tries
+
+The search is fickle: a small change early on sends it down another road, and the roads differ more than any change to how positions are judged. So a deal is tried up to twelve times, each try with its own small nudge to the judging, the first six giving up early on a stage that isn't getting anywhere and the last six patient. The output records how many deals were first won at each try (`stats.byTry`).
+
+The last run, deals 1 to 5,000 on 4 cores:
+
+| Version | Listed | Won at the first try | Needed all twelve | Time |
+|---|---|---|---|---|
+| One suit | 5,000 (100%) | 4,964 | 0 | 3 minutes |
+| Two suits | 4,974 (99.5%) | 3,775 | 4 | 12 minutes |
+| Four suits | 4,207 (84.1%) | 560 | 69 | 1 hour 52 minutes |
+
+The tries are a tradeoff, as Klondike's effort limit is. In four suits each further try still adds deals (the twelfth added 69), so more tries would list more, at a few seconds a try; and the deals the solver wins sooner are, roughly, the ones with more ways to win, so the list leans toward those.
+
+## How far Hint gets
+
+A checked-winnable deal was won with every card known. `spider-hint.js` measures the other end: how many deals are won by pressing Hint and making the move it shows, and nothing else. Hint sees only the face-up cards.
+
+```sh
+node tools/deals/spider-hint.js --suits 2 --count 200
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--suits` | 1 | one, two or four suits |
+| `--first`, `--count` | 1, 200 | the deal numbers to play |
+
+The last run, deals 1 to 200 of each version: 173 won in one suit, 84 in two and 11 in four, where the solver won 200, 199 and 164. Run it again after changing Hint (`candidateMoves` and what it rests on in `js/games/spider.js`, or `js/core/hints.js`), and update the figures in `docs/hint-and-lost-deals.md`.
+
+`tests/spider-deals.test.js` checks the counts and wins a sample of each list again; `tests/spider-solver.test.js` checks the solver and its replay. Regenerate all three lists whenever Spider's rules, the numbered shuffle, or anything the solver's search depends on changes (`small` in `js/games/spider.js` and the solver itself): a different search wins a different set of deals, and the tests' sampled deals would stop being won at the recorded number of tries. Needs Node 18 or later and nothing else.

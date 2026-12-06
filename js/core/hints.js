@@ -11,7 +11,8 @@
   (escapeLine); and last a card the ranking holds back from its foundation (Klondike's holdingBack). A way out
   is a line of moves, and Hint remembers it so the next presses follow it through rather than suggest
   sending a borrowed card straight back up. It is dropped as soon as the table differs from where the line
-  expects it to be.
+  expects it to be. In Spider every ranked move is the first of a line (move.line): a few moves that together
+  lead somewhere better, remembered and followed the same way.
 
   Hint never suggests a move back to a position the game has already had (memory.seen), so it can't go round
   in circles; a draw is the exception, since going round the stock comes back to where it started.
@@ -85,7 +86,10 @@
     }
     const moves = (ranking ? ranking() : game.candidateMoves(state)).filter(fresh);
     const best = moves.find((move) => !move.reason.heldBack);
-    if (best) return best;
+    if (best) {
+      if (best.line && best.line.length > 1) memory.line = keyed(game, state, best.line, drawCount);
+      return best;
+    }
     if (game.stockCouldHelp(state, drawCount)) return { draw: true };
     const line = lines && game.escapeLine && game.escapeLine(state, drawCount, seen);
     if (line) {

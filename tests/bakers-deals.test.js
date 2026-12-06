@@ -12,7 +12,7 @@ const data = deals.bakers;
 test("the shipped lists are as counted, share no deal, and account for every deal checked", () => {
   const winnable = D.listed("bakers", "winnable");
   const impossible = D.impossible("bakers");
-  assert.equal(D.winnableList(B, 1), "winnable", "the game's one list, since it has no draw modes or levels");
+  assert.equal(D.winnableList(B, 1), "winnable", "the game's one list, since it has no modes or levels");
   assert.equal(winnable.length, data.stats.winnable);
   assert.equal(winnable.length, data.winnable.stats.winnable);
   assert.equal(impossible.length, data.stats.impossible);

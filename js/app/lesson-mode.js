@@ -296,11 +296,11 @@
     }
     const kept = App.lesson
       ? App.lesson.kept
-      : { game: App.game, state: App.game.encode(App.state), history: App.history, initialDeal: App.initialDeal, dealNumber: App.dealNumber, winnableOnly: App.winnableOnly, level: App.level, tally: App.tally, moves: App.moves, seconds: App.seconds, drawMode: App.drawMode, lastBests: App.lastBests };
+      : { game: App.game, state: App.game.encode(App.state), history: App.history, initialDeal: App.initialDeal, dealNumber: App.dealNumber, winnableOnly: App.winnableOnly, level: App.level, tally: App.tally, moves: App.moves, seconds: App.seconds, mode: App.mode, lastBests: App.lastBests };
     App.lesson = { def, kept, index: 0, phase: "do", dim: [], marks: [], built: null, start: "", pending: null, auto: false, timer: null };
     App.game = games[def.game];
     document.documentElement.dataset.game = App.game.id;
-    App.drawMode = 1;
+    App.mode = 1;
     document.body.classList.add("in-lesson");
     $("lesson-panel").hidden = false;
     lessonLabels(true);
@@ -321,7 +321,7 @@
     $("stock-waste").classList.remove("lesson-dim");
     $("stock-waste").inert = false;
     lessonLabels(false);
-    ({ game: App.game, history: App.history, initialDeal: App.initialDeal, dealNumber: App.dealNumber, winnableOnly: App.winnableOnly, level: App.level, tally: App.tally, moves: App.moves, seconds: App.seconds, drawMode: App.drawMode, lastBests: App.lastBests } = kept);
+    ({ game: App.game, history: App.history, initialDeal: App.initialDeal, dealNumber: App.dealNumber, winnableOnly: App.winnableOnly, level: App.level, tally: App.tally, moves: App.moves, seconds: App.seconds, mode: App.mode, lastBests: App.lastBests } = kept);
     App.state = App.game.decode(kept.state);
     document.documentElement.dataset.game = App.game.id;
     App.clearSelection();

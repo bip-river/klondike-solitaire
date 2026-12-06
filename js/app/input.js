@@ -8,7 +8,7 @@
   const App = Solitaire.app;
   const { motion: Motion } = Solitaire;
   const { topOf, cardName } = Solitaire.cards;
-  const { board, boardWrap, playSound, getPile, getRun, validSource, canMoveTo, canPlaceOnFoundation, sameSource } = App;
+  const { board, boardWrap, playSound, getPile, validSource, canMoveTo, sameSource } = App;
 
   let suppressClick = false;
 
@@ -244,7 +244,6 @@
     const overlap = (other) =>
       Math.max(0, Math.min(rect.right, other.right) - Math.max(rect.left, other.left)) *
       Math.max(0, Math.min(rect.bottom, other.bottom) - Math.max(rect.top, other.top));
-    const run = getRun(current.source);
     const candidates = [];
     board.querySelectorAll(".column").forEach((column) => {
       const col = Number(column.dataset.column);
@@ -253,7 +252,7 @@
     });
     if (!current.source.location.startsWith("foundation")) {
       const area = [...board.querySelectorAll(".foundation")].reduce((sum, slot) => sum + overlap(slot.getBoundingClientRect()), 0);
-      candidates.push({ type: "foundation", area, legal: run.length === 1 && canPlaceOnFoundation(run[0]) });
+      candidates.push({ type: "foundation", area, legal: App.game.canMoveToFoundation(App.state, current.source) });
     }
     App.cellIndexes().forEach((index) => {
       if (current.source.location === "cell" + index) return;

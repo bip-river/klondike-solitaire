@@ -11,7 +11,7 @@
 - [ ] Tap a foundation card, then a highlighted column, and verify it moves back down. Tap a foundation card, then another foundation, and verify that one's card is chosen instead.
 - [ ] Verify undo restores the previous board.
 - [ ] Use New game → Restart this deal and verify the same cards are dealt.
-- [ ] Verify the game, draw mode and deal number show at the top of the table (on a phone on its side, on the line under the table), the deal in the New game dialog ("checked winnable" for Klondike with Winnable deals only on), and in the win message with the time and moves.
+- [ ] Verify the game, its mode (Klondike's draw mode, Spider's suits) and deal number show at the top of the table (on a phone on its side, on the line under the table), the deal in the New game dialog ("checked winnable" for Klondike with Winnable deals only on), and in the win message with the time and moves.
 - [ ] Turn Winnable deals only off, deal, and verify the dialog no longer says "checked winnable"; reload and verify the setting is kept.
 - [ ] Play a few moves and verify the line under the table stays quiet; verify it explains a refused move.
 - [ ] Reload the page and verify the current game is restored; reload a won game and verify the win message shows the same time.
@@ -38,6 +38,14 @@
 - [ ] In Baker's Game's New game dialog, verify Winnable deals only is offered and on, with its note; type 22 and verify it says the deal can't be won, type 1 and verify "checked winnable", type 40000 and verify it says the deal hasn't been checked. Deal 22 and press Hint: it should say there's no way to win.
 - [ ] In Baker's Game, press Hint and make the move it shows, again and again, and verify it wins the deal.
 - [ ] Deal Baker's Game #1 and press Hint before any move: it shouldn't suggest the 9 of clubs onto the 10 of clubs. Make that move yourself and verify the line under the table says it lost the deal, and that its Undo takes it back.
+- [ ] Choose Spider from the list: verify ten columns with the top card of each face up, eight empty foundations, and a stock showing five backs with no waste beside it. On a phone held upright, verify the cards can be read and tapped (they are small: ten columns across).
+- [ ] In Spider, put a card on the next higher card of another suit and verify it goes; try to move both together and read the reason. Move a run of one suit as one.
+- [ ] Tap Spider's stock: verify a card flies to each column, the stock shows one back fewer, and Undo takes all ten back. Deal with a column empty and verify it's allowed.
+- [ ] In Spider's New game dialog, verify Suits offers One, Two and Four, that Winnable deals only is offered and on, with its note, and that no Difficulty is offered. Type 3 and verify "checked winnable in One suit"; choose Four suits, type 4 and verify it "hasn't been checked winnable in Four suits". Deal a new game in each number of suits and verify the status line says "checked winnable". Deal 617 in two suits, then New game → Suits: One suit → Restart this deal: verify the same ranks in the same places, all spades.
+- [ ] Finish a run in Spider (one suit is quickest; follow Hint): verify the thirteen cards go to a foundation one after another, King on top, and that Undo brings them back along with the move that finished the run. With Settings → Send cards home when there's nothing to decide off, verify the run waits, and a tap on any of its cards sends it.
+- [ ] In Spider, press Hint when no single move helps and verify it lights a move, and that the next presses follow on to a card turned over or a run finished. Press it when nothing on the table helps and verify it lights the stock.
+- [ ] Build a long column in Spider (eighteen cards or more) and verify the table still fits without scrolling, with the cards inside a run showing only an edge.
+- [ ] Win a Spider game and verify the celebration, the win message, and that Statistics shows the game under its own number of suits.
 - [ ] Open the list of games again and verify Klondike says "Game in progress"; choose it and verify it is exactly where you left it; reload and verify the last game played opens.
 - [ ] On a phone on its side, open Menu → Games and switch games; from New game → Play another game, do the same.
 - [ ] Start a lesson, then choose another game from the list: verify the lesson ends and that game comes up as you left it.

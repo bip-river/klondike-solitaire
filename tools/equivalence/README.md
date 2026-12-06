@@ -2,7 +2,7 @@
 
 A safety net for refactoring: it proves a change leaves the game behaving exactly as before.
 
-`run.js` plays a seeded random walk of real player actions against one copy of the game in headless Chromium. The actions include taps, mouse drags, the keyboard, following hints, undo, pause (or the menu, in versions without Pause), new and restarted deals, Draw Three, settings, five screen sizes, and reloads. The walk starts from fresh deals, near-win positions, old-format saves and damaged saves, in Klondike, FreeCell and Baker's Game, and some scenarios switch between games (in the New game dialog in older versions, from the Games list in later ones; Settings likewise closes with Save or Cancel in older versions, with Done or Escape in later ones). Across a change to how a player gets somewhere, the two versions take different paths, so the check can only prove sameness between versions that share them. The "extras" scenarios also take lessons (choosing one from the list, playing the move Show me lights, and the lesson's own buttons), open Statistics and erase it, take the first visit's offer of a lesson, and use the New game dialog's deal numbers, difficulty levels and options. After every action it records what a player could observe:
+`run.js` plays a seeded random walk of real player actions against one copy of the game in headless Chromium. The actions include taps, mouse drags, the keyboard, following hints, undo, pause (or the menu, in versions without Pause), new and restarted deals, each game's modes (Draw Three, Spider's suits), settings, five screen sizes, and reloads. The walk starts from fresh deals, near-win positions, old-format saves and damaged saves, in Klondike, FreeCell, Baker's Game and Spider, and some scenarios switch between games (in the New game dialog in older versions, from the Games list in later ones; Settings likewise closes with Save or Cancel in older versions, with Done or Escape in later ones). Across a change to how a player gets somewhere, the two versions take different paths, so the check can only prove sameness between versions that share them. The "extras" scenarios also take lessons (choosing one from the list, playing the move Show me lights, and the lesson's own buttons), open Statistics and erase it, take the first visit's offer of a lesson, and use the New game dialog's deal numbers, difficulty levels and options. After every action it records what a player could observe:
 
 - the board's HTML
 - the saved game, and the statistics, finished lessons and places in the deal lists kept beside it
@@ -14,7 +14,7 @@ A safety net for refactoring: it proves a change leaves the game behaving exactl
 - keyboard focus
 - the card sizes
 
-Timers and `Math.random` are faked and seeded, so the same version always produces the same trace (about 8,700 steps). Two versions that behave identically produce byte-identical traces.
+Timers and `Math.random` are faked and seeded, so the same version always produces the same trace (about 10,200 steps over 40 scenarios). Two versions that behave identically produce byte-identical traces.
 
 ## Use
 
@@ -25,7 +25,7 @@ tools/equivalence/check.sh origin/main near    # only scenarios whose name conta
 AFTER=HEAD tools/equivalence/check.sh origin/main   # compare two revisions
 ```
 
-It plays every scenario twice, 15 to 20 minutes each time. It ends with "All scenarios identical", or names the first step where each scenario differs, shows both versions of what changed, and counts the steps that differ.
+It plays every scenario twice, from 4 to 20 minutes each time, by the machine. It ends with "All scenarios identical", or names the first step where each scenario differs, shows both versions of what changed, and counts the steps that differ.
 
 To run the pieces yourself:
 
@@ -57,9 +57,16 @@ npx playwright install chromium
     --ignore '<p class="menu-note">[^<]*</p>'
   ```
 
+  Adding Spider put three more sections there, one for each number of suits, and nothing else differed:
+
+  ```sh
+  node tools/equivalence/compare.js before.json after.json \
+    --ignore '<section class="stats-group"><h3>Spider [^<]*</h3>.*?</section>'
+  ```
+
   Ignore as little as will do, and say what was ignored.
-- A scenario can name a file it `requires` (for example a game's rules module). It is skipped for versions without that file, and `compare.js` lists it as only in one trace. The FreeCell scenarios require `js/games/freecell.js`, and the Baker's Game ones `js/games/bakers.js`.
-- Random choices that only make sense with free cells (tapping a cell, dragging to one) are drawn only when the table has cells, so Klondike scenarios play the same walk whichever games a version has.
+- A scenario can name a file it `requires` (for example a game's rules module). It is skipped for versions without that file, and `compare.js` lists it as only in one trace. The FreeCell scenarios require `js/games/freecell.js`, the Baker's Game ones `js/games/bakers.js`, and the Spider ones `js/games/spider.js`.
+- Random choices that only make sense with free cells (tapping a cell, dragging to one) are drawn only when the table has cells, so Klondike scenarios play the same walk whichever games a version has. A mode is picked from the ones the New game dialog offers for the game on the table, so the same walk suits Klondike's draw counts and Spider's suits.
 - Preferences are recorded apart from the saved game, from wherever the version keeps them, and the footer by its visible text. That's so versions from before and after the move to app-wide preferences still compare.
 - With animation on, cards move on the browser's own frame clock. Those scenarios ignore the inline `z-index` and `transform` that animation leaves mid-flight.
 - A control disabled while it has focus (Undo, say) loses focus on the browser's frame clock too, so focus on a disabled control is recorded as focus on the page.
