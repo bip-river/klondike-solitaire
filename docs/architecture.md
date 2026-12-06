@@ -32,7 +32,8 @@ cache, below). `node --test` fails until it has been run.
 - `stats.js`: lifetime statistics. It keeps the record for each game and each of its modes (wins, games not won,
   streaks, personal bests) and checks stored figures.
 - `preferences.js`: the device preferences every game shares, and checking saved ones.
-- `sound.js`: the synthesized card sounds, and which of them the Calm and Lively feels play.
+- `sound.js`: the synthesized card sounds, and which of them the Calm and Lively feels play. It also starts
+  sound afresh on the first touch after the page has been in the background, since an iPhone can leave it stuck.
 - `lessons.js`: the working parts of the lessons. It sets out a lesson's table, names, finds and checks moves,
   and runs the search behind plan steps (is the goal still in reach, and the shortest way there).
 - `lost-move.js`: noticing the move that lost a deal. Working from the game's positions so far, a little at a
