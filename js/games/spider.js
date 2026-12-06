@@ -442,7 +442,7 @@
         if (!child.turns) push(heap, child);
       });
     }
-    return firsts.filter((first) => first.value > root.h).sort((a, b) => b.value - a.value || a.best.depth - b.best.depth);
+    return firsts.filter((first) => first.value > root.h).sort((a, b) => b.value - a.value);
   }
 
   // The moves that help on the table as it stands (not counting the stock), best first, each with the reason:

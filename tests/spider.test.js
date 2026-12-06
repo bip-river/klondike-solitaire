@@ -348,19 +348,47 @@ test("Hint tries a few moves together before the stock, then the stock, and foll
   assert.ok(S.stockCouldHelp(dull, 2) && !S.stockCouldHelp(spiderPosition({ tableau: ["K♠"] }), 2));
 });
 
-test("following Hint wins a one-suit deal", () => {
-  const state = S.numbered(2, 1);
+// Press Hint and make the move it shows until the game is won or Hint has nothing: every move must be one the
+// rules allow. With `home` false, finished runs wait for Hint to send them.
+function followHint(number, suits, { home = true } = {}) {
+  const state = S.numbered(number, suits);
   const memory = { seen: new Set([S.encode(state)]) };
-  let moves = 0;
-  for (; moves < 400 && !S.isWon(state); moves++) {
-    const move = Hints.next(S, state, 1, memory);
-    assert.ok(move, `Hint has a move after ${moves}`);
-    Hints.apply(S, state, move, 1);
-    for (const source of S.autoFinishSources(state)) S.moveToFoundation(state, source);
+  const made = { moves: 0, deals: 0, sent: 0, inLine: 0 };
+  for (let turn = 0; turn < 1000 && !S.isWon(state); turn++) {
+    const move = Hints.next(S, state, suits, memory);
+    if (!move) break;
+    if (move.draw) assert.ok(S.canDraw(state, suits), `deal ${number}: a row can be dealt`);
+    else if (move.target.type === "foundation") assert.ok(S.canMoveToFoundation(state, move.source), `deal ${number}: the run can go home`);
+    else assert.ok(S.canMoveToColumn(state, move.source, move.target.col), `deal ${number}, turn ${turn}: ${JSON.stringify(move.source)} to column ${move.target.col}`);
+    made[move.draw ? "deals" : move.target.type === "foundation" ? "sent" : "moves"]++;
+    if (memory.line) made.inLine++;
+    Hints.apply(S, state, move, suits);
+    if (home) for (const source of S.autoFinishSources(state)) S.moveToFoundation(state, source);
+    assert.ok(!memory.seen.has(S.encode(state)), `deal ${number}, turn ${turn}: never back to a position the game has had`);
     memory.seen.add(S.encode(state));
     assert.equal(all(state).length, 104);
   }
-  assert.ok(S.isWon(state), `won in ${moves} moves`);
+  return { won: S.isWon(state), ...made };
+}
+
+test("following Hint wins a one-suit deal, and a two-suit one", () => {
+  const one = followHint(2, 1);
+  assert.ok(one.won, `one suit: ${JSON.stringify(one)}`);
+  assert.equal(one.deals, 5);
+  assert.ok(one.inLine > 0, "some of its moves were the later moves of a line");
+  assert.ok(followHint(3, 2).won);
+});
+
+test("every move Hint makes through a whole game is one the rules allow, won or not, in each number of suits", () => {
+  for (const suits of [1, 2, 4]) {
+    for (const number of [1, 4, 6]) followHint(number, suits);
+  }
+});
+
+test("with runs left for the player to send home, Hint sends each as soon as it is finished", () => {
+  const game = followHint(2, 1, { home: false });
+  assert.ok(game.won);
+  assert.equal(game.sent, 8);
 });
 
 // ---------------------------------------------------------------------------
